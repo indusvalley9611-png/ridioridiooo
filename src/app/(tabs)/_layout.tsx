@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { Tabs } from 'expo-router';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, typography, borderRadius } from '@/theme/tokens';
+import { colors, borderRadius } from '@/theme/tokens';
 import { useLanguage } from '@/context/LanguageContext';
 
 export default function TabLayout() {
@@ -15,14 +15,14 @@ export default function TabLayout() {
       return [
         styles.tabBar,
         {
-          height: 86,
-          paddingTop: 6,
-          paddingBottom: 28,
+          height: 68,
+          paddingTop: 4,
+          paddingBottom: 8,
         },
       ];
     }
-    const safeBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 28 : 16);
-    const height = Platform.OS === 'ios' ? 88 : 72 + safeBottom;
+    const safeBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 8);
+    const height = Platform.OS === 'ios' ? 84 : 64 + safeBottom;
     return [
       styles.tabBar,
       {
@@ -36,10 +36,10 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textTertiary,
+        tabBarActiveTintColor: '#0F172A',
+        tabBarInactiveTintColor: '#64748B',
+        tabBarShowLabel: true,
         tabBarStyle,
-        tabBarLabelStyle: styles.tabBarLabel,
         tabBarItemStyle: styles.tabBarItem,
       }}
     >
@@ -47,12 +47,17 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('find_ride'),
-          tabBarIcon: ({ color, focused }) => (
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabLabelText, focused && styles.tabLabelTextActive]} numberOfLines={1}>
+              {t('find_ride')}
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
               <Ionicons
                 name={focused ? 'search' : 'search-outline'}
-                size={21}
-                color={focused ? colors.primary : String(color || colors.textTertiary)}
+                size={20}
+                color="#0F172A"
               />
             </View>
           ),
@@ -62,12 +67,17 @@ export default function TabLayout() {
         name="publish"
         options={{
           title: t('publish_ride'),
-          tabBarIcon: ({ color, focused }) => (
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabLabelText, focused && styles.tabLabelTextActive]} numberOfLines={1}>
+              {t('publish_ride')}
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, styles.publishContainer, focused && styles.iconContainerActive]}>
               <Ionicons
                 name={focused ? 'add-circle' : 'add-circle-outline'}
-                size={23}
-                color={focused ? colors.primary : '#0284C7'}
+                size={22}
+                color={focused ? '#0F172A' : '#0284C7'}
               />
             </View>
           ),
@@ -77,12 +87,17 @@ export default function TabLayout() {
         name="rides"
         options={{
           title: t('my_rides'),
-          tabBarIcon: ({ color, focused }) => (
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabLabelText, focused && styles.tabLabelTextActive]} numberOfLines={1}>
+              {t('my_rides')}
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
               <MaterialCommunityIcons
                 name={focused ? 'ticket' : 'ticket-outline'}
-                size={21}
-                color={focused ? colors.primary : String(color || colors.textTertiary)}
+                size={20}
+                color={focused ? '#0F172A' : '#64748B'}
               />
             </View>
           ),
@@ -92,12 +107,17 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: t('profile'),
-          tabBarIcon: ({ color, focused }) => (
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabLabelText, focused && styles.tabLabelTextActive]} numberOfLines={1}>
+              {t('profile')}
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
               <Ionicons
                 name={focused ? 'person' : 'person-outline'}
-                size={22}
-                color={focused ? colors.primary : String(color || colors.textTertiary)}
+                size={20}
+                color={focused ? '#0F172A' : '#64748B'}
               />
             </View>
           ),
@@ -109,40 +129,43 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopColor: '#E2E8F0',
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.06,
     shadowRadius: 4,
   },
-  tabBarLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 2,
-    marginBottom: 0,
-    lineHeight: 14,
-  },
   tabBarItem: {
-    paddingTop: 6,
-    paddingBottom: 16,
-    justifyContent: 'flex-start',
-    alignItems: 'center',
-  },
-  iconContainer: {
-    width: 36,
-    height: 26,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: borderRadius.md,
+    paddingVertical: 2,
+  },
+  tabLabelText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  tabLabelTextActive: {
+    color: '#0F172A',
+    fontWeight: '800',
+  },
+  iconContainer: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   iconContainerActive: {
-    backgroundColor: colors.accent,
+    backgroundColor: '#D9F99D', // vibrant lime-green pill from BlaBlaCar
   },
   publishContainer: {
     backgroundColor: '#EFF6FF',
-    borderRadius: borderRadius.lg,
+    borderRadius: 13,
   },
 });
