@@ -1,17 +1,19 @@
 /**
  * NEXORA RIDE — Welcome & Authentication Screen
  *
- * Implements exact requested format:
+ * Clean 'One last thing' Profile & Verification Flow:
  * 1. Top user avatar icon in circle
- * 2. Heading: "One last thing" / "Welcome to NEXORA"
+ * 2. Heading: "One last thing"
  * 3. 1. Your name ("Full name")
- * 4. 2. Your country ("Country *" with flag & selector) & City ("Your city *" with picker)
+ * 4. 2. Your country ("Country *" with flag & selector)
  * 5. 3. Mobile number * (with country code + phone input)
  * 6. 4. Invite code (optional) ("If a friend invited you")
  * 7. Action: "Save and continue" CTA button
  * 8. Privacy reassurance note: "Your number is shared only with the other person on a confirmed booking."
  * 9. Sub-action: "Explore without sign in instead"
  * 10. OTP verification step with 6 auto-advancing digit boxes, resend timer, demo 123456 autofill, and Twilio support.
+ *
+ * Web UX: Completely eliminates browser focus outline rectangle boxes (outline: none).
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -32,12 +34,36 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
 import { kycService } from '@/services/kycService';
 import { triggerHaptic } from '@/utils/haptics';
+
+// Inject web CSS to completely remove browser default input focus rectangles
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const styleId = 'nexora-no-outline-reset';
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.textContent = `
+      input, textarea, select {
+        outline: none !important;
+        outline-style: none !important;
+        outline-width: 0 !important;
+        box-shadow: none !important;
+      }
+      input:focus, textarea:focus, select:focus {
+        outline: none !important;
+        outline-style: none !important;
+        outline-width: 0 !important;
+        box-shadow: none !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+}
 
 type TextInputKeyPressEventData = { key: string };
 
@@ -64,23 +90,6 @@ const COUNTRIES: CountryOption[] = [
   { name: 'Qatar', code: 'QA', flag: '🇶🇦', phoneCode: '+974' },
 ];
 
-const POPULAR_CITIES = [
-  'Bengaluru (Bangalore)',
-  'Mumbai',
-  'Delhi NCR',
-  'Hyderabad',
-  'Chennai',
-  'Pune',
-  'Ahmedabad',
-  'Kolkata',
-  'Jaipur',
-  'Chandigarh',
-  'Coimbatore',
-  'Kochi',
-  'Mysuru',
-  'Goa',
-];
-
 export default function WelcomeScreen() {
   const router = useRouter();
 
@@ -90,15 +99,15 @@ export default function WelcomeScreen() {
   // Form Fields
   const [fullName, setFullName] = useState('');
   const [selectedCountry, setSelectedCountry] = useState<CountryOption>(COUNTRIES[0]);
-  const [selectedCity, setSelectedCity] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [inviteCode, setInviteCode] = useState('');
 
-  // Modals for country and city picker
+  // Active focused input for clean styled border (no native black rectangle)
+  const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'invite' | null>(null);
+
+  // Modal for country picker
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
-  const [isCityModalOpen, setIsCityModalOpen] = useState(false);
   const [countrySearchQuery, setCountrySearchQuery] = useState('');
-  const [citySearchQuery, setCitySearchQuery] = useState('');
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
@@ -265,7 +274,6 @@ export default function WelcomeScreen() {
 
     if (res.verified) {
       triggerHaptic.success();
-      // Ensure user profile has correct name
       try {
         await kycService.saveUserProfile({
           fullName: fullName.trim() || 'NEXORA Member',
@@ -286,15 +294,11 @@ export default function WelcomeScreen() {
     router.replace('/(tabs)');
   };
 
-  // Filtered Country & City Lists
+  // Filtered Country List
   const filteredCountries = COUNTRIES.filter(
     (c) =>
       c.name.toLowerCase().includes(countrySearchQuery.toLowerCase()) ||
       c.phoneCode.includes(countrySearchQuery)
-  );
-
-  const filteredCities = POPULAR_CITIES.filter((city) =>
-    city.toLowerCase().includes(citySearchQuery.toLowerCase())
   );
 
   return (
@@ -340,7 +344,10 @@ export default function WelcomeScreen() {
                 {/* 1. Your Name */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Your name *</Text>
-                  <View style={styles.textInputBox}>
+                  <View style={[
+                    styles.textInputBox,
+                    focusedField === 'name' && styles.textInputBoxFocused,
+                  ]}>
                     <Ionicons name="person" size={18} color="#94A3B8" style={styles.fieldIcon} />
                     <TextInput
                       style={styles.textInput}
@@ -351,13 +358,15 @@ export default function WelcomeScreen() {
                         setFullName(text);
                         if (error) setError(null);
                       }}
+                      onFocus={() => setFocusedField('name')}
+                      onBlur={() => setFocusedField(null)}
                       autoCapitalize="words"
                       returnKeyType="next"
                     />
                   </View>
                 </View>
 
-                {/* 2. Country & City */}
+                {/* 2. Your Country */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Your country *</Text>
                   <TouchableOpacity
@@ -378,32 +387,6 @@ export default function WelcomeScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {/* City Picker */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Your city *</Text>
-                  <TouchableOpacity
-                    style={styles.selectBox}
-                    onPress={() => {
-                      triggerHaptic.selection();
-                      setIsCityModalOpen(true);
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.selectLeft}>
-                      <Ionicons name="location-outline" size={18} color="#94A3B8" style={{ marginRight: 6 }} />
-                      <Text
-                        style={[
-                          styles.selectValueText,
-                          !selectedCity ? styles.placeholderText : null,
-                        ]}
-                      >
-                        {selectedCity || 'Choose your city'}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-                  </TouchableOpacity>
-                </View>
-
                 {/* 3. Mobile Number */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
@@ -417,7 +400,10 @@ export default function WelcomeScreen() {
                       <Text style={styles.prefixCode}>{selectedCountry.phoneCode}</Text>
                       <Ionicons name="chevron-down" size={12} color="#64748B" />
                     </TouchableOpacity>
-                    <View style={styles.phoneNumberBox}>
+                    <View style={[
+                      styles.phoneNumberBox,
+                      focusedField === 'phone' && styles.textInputBoxFocused,
+                    ]}>
                       <TextInput
                         style={styles.phoneTextInput}
                         placeholder="98765 43210"
@@ -426,6 +412,8 @@ export default function WelcomeScreen() {
                         maxLength={10}
                         value={phoneNumber}
                         onChangeText={handlePhoneChange}
+                        onFocus={() => setFocusedField('phone')}
+                        onBlur={() => setFocusedField(null)}
                         returnKeyType="done"
                       />
                     </View>
@@ -435,7 +423,10 @@ export default function WelcomeScreen() {
                 {/* 4. Invite Code (Optional) */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Invite code (optional)</Text>
-                  <View style={styles.textInputBox}>
+                  <View style={[
+                    styles.textInputBox,
+                    focusedField === 'invite' && styles.textInputBoxFocused,
+                  ]}>
                     <Ionicons name="gift-outline" size={18} color="#94A3B8" style={styles.fieldIcon} />
                     <TextInput
                       style={styles.textInput}
@@ -443,6 +434,8 @@ export default function WelcomeScreen() {
                       placeholderTextColor="#94A3B8"
                       value={inviteCode}
                       onChangeText={setInviteCode}
+                      onFocus={() => setFocusedField('invite')}
+                      onBlur={() => setFocusedField(null)}
                       autoCapitalize="characters"
                     />
                   </View>
@@ -654,67 +647,6 @@ export default function WelcomeScreen() {
           </View>
         </SafeAreaView>
       </Modal>
-
-      {/* ─── City Selection Modal ─── */}
-      <Modal
-        visible={isCityModalOpen}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsCityModalOpen(false)}
-      >
-        <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Choose your city</Text>
-              <TouchableOpacity
-                onPress={() => setIsCityModalOpen(false)}
-                hitSlop={10}
-              >
-                <Ionicons name="close" size={24} color="#0F172A" />
-              </TouchableOpacity>
-            </View>
-
-            {/* City search input */}
-            <View style={styles.modalSearchBox}>
-              <Ionicons name="search" size={18} color="#94A3B8" />
-              <TextInput
-                style={styles.modalSearchInput}
-                placeholder="Search your city..."
-                placeholderTextColor="#94A3B8"
-                value={citySearchQuery}
-                onChangeText={setCitySearchQuery}
-                clearButtonMode="while-editing"
-              />
-            </View>
-
-            <FlatList
-              data={filteredCities}
-              keyExtractor={(item) => item}
-              keyboardShouldPersistTaps="handled"
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.modalListItem,
-                    selectedCity === item && styles.modalListItemActive,
-                  ]}
-                  onPress={() => {
-                    triggerHaptic.selection();
-                    setSelectedCity(item);
-                    setIsCityModalOpen(false);
-                    setCitySearchQuery('');
-                  }}
-                >
-                  <Ionicons name="location" size={18} color="#10B981" style={{ marginRight: 10 }} />
-                  <Text style={styles.modalItemTitle}>{item}</Text>
-                  {selectedCity === item && (
-                    <Ionicons name="checkmark" size={20} color="#10B981" />
-                  )}
-                </TouchableOpacity>
-              )}
-            />
-          </View>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -824,6 +756,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 48,
   },
+  textInputBoxFocused: {
+    borderColor: '#10B981', // Clean smooth green highlight on active input
+    backgroundColor: '#FFFFFF',
+  },
   fieldIcon: {
     marginRight: 8,
   },
@@ -833,6 +769,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#0F172A',
     padding: 0,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+        outlineWidth: 0,
+      } as any,
+    }),
   },
 
   // Select Box (Dropdown style)
@@ -860,10 +802,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#0F172A',
-  },
-  placeholderText: {
-    color: '#94A3B8',
-    fontWeight: '400',
   },
 
   // Phone Input Row
@@ -907,6 +845,12 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     padding: 0,
     letterSpacing: 0.5,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+        outlineWidth: 0,
+      } as any,
+    }),
   },
 
   // Save & Continue Button
@@ -915,7 +859,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.accent, // Electric lime brand accent
+    backgroundColor: colors.accent,
     height: 52,
     borderRadius: borderRadius.pill,
     marginTop: 8,
@@ -1007,6 +951,12 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     backgroundColor: '#F8FAFC',
     textAlign: 'center',
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+        outlineWidth: 0,
+      } as any,
+    }),
   },
   otpBoxFilled: {
     borderColor: colors.accent,
@@ -1085,6 +1035,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0F172A',
     padding: 0,
+    ...Platform.select({
+      web: {
+        outlineStyle: 'none',
+        outlineWidth: 0,
+      } as any,
+    }),
   },
   modalListItem: {
     flexDirection: 'row',
