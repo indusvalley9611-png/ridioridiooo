@@ -1,12 +1,36 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Tabs } from 'expo-router';
 import { View, StyleSheet, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, typography, borderRadius } from '@/theme/tokens';
 import { useLanguage } from '@/context/LanguageContext';
 
 export default function TabLayout() {
   const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
+
+  const tabBarStyle = useMemo(() => {
+    if (Platform.OS === 'web') {
+      return [
+        styles.tabBar,
+        {
+          height: 74,
+          paddingTop: 6,
+          paddingBottom: 16,
+        },
+      ];
+    }
+    const safeBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 10);
+    const height = Platform.OS === 'ios' ? 84 : 68 + safeBottom;
+    return [
+      styles.tabBar,
+      {
+        height,
+        paddingBottom: safeBottom,
+      },
+    ];
+  }, [insets.bottom]);
 
   return (
     <Tabs
@@ -14,7 +38,7 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textTertiary,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle,
         tabBarLabelStyle: styles.tabBarLabel,
         tabBarItemStyle: styles.tabBarItem,
       }}
@@ -88,9 +112,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    height: Platform.OS === 'ios' ? 88 : 70,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
@@ -98,12 +119,15 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   tabBarLabel: {
-    fontSize: typography.fontSizes.xs,
-    fontWeight: typography.fontWeights.bold,
+    fontSize: 11,
+    fontWeight: '700',
     marginTop: 2,
+    marginBottom: 2,
   },
   tabBarItem: {
     paddingVertical: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   iconContainer: {
     width: 36,

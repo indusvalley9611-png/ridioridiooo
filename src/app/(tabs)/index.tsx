@@ -568,7 +568,7 @@ export default function HomeScreen() {
           <Ionicons name="arrow-forward-circle" size={26} color="#0284C7" />
         </TouchableOpacity>
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 60 }} />
       </ScrollView>
 
       {/* ─── Location Picker Modal (Exhaustive Cities + Live Search) ─── */}
