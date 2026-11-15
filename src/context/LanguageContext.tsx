@@ -14,6 +14,11 @@ interface LanguageContextType {
   setLanguage: (lang: SupportedLanguage) => Promise<void>;
   t: (key: string) => string;
   supportedLanguages: LanguageOption[];
+  getLanguagesForCountry: (countryCode?: string) => {
+    countryName: string;
+    flag: string;
+    languages: LanguageOption[];
+  };
 }
 
 const LanguageContext = createContext<LanguageContextType>({
@@ -21,6 +26,7 @@ const LanguageContext = createContext<LanguageContextType>({
   setLanguage: async () => {},
   t: (key: string) => key,
   supportedLanguages: SUPPORTED_LANGUAGES,
+  getLanguagesForCountry: () => i18n.getLanguagesForCountry('IN'),
 });
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -31,7 +37,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     (async () => {
       const stored = await i18n.getLanguage();
       if (isMounted) {
-        setLangState(stored);
+        setLangState(stored || 'en');
       }
     })();
     return () => {
@@ -48,6 +54,10 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     return i18n.t(key, language);
   };
 
+  const getLanguagesForCountry = (countryCode?: string) => {
+    return i18n.getLanguagesForCountry(countryCode || 'IN');
+  };
+
   return (
     <LanguageContext.Provider
       value={{
@@ -55,6 +65,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
         setLanguage,
         t,
         supportedLanguages: SUPPORTED_LANGUAGES,
+        getLanguagesForCountry,
       }}
     >
       {children}

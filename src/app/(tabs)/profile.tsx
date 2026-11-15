@@ -41,16 +41,9 @@ function getAvatarColor(name: string): string {
   return AVATAR_COLORS[idx] ?? '#6366F1';
 }
 
-// ── Mock reviews ─────────────────────────────────────────────────────────────
-const MOCK_REVIEWS = [
-  { id: '1', reviewer: 'Priya S.', rating: 5, comment: 'Great co-passenger! Very punctual and pleasant to travel with.', date: 'Nov 2024' },
-  { id: '2', reviewer: 'Rahul M.', rating: 5, comment: 'Smooth ride, good conversation. Would share again!', date: 'Oct 2024' },
-  { id: '3', reviewer: 'Anjali K.', rating: 4, comment: 'Arrived on time, polite and tidy. Recommended!', date: 'Sep 2024' },
-];
-
 export default function ProfileScreen() {
   const router = useRouter();
-  const { language, setLanguage, t, supportedLanguages } = useLanguage();
+  const { language, setLanguage, t, supportedLanguages, getLanguagesForCountry } = useLanguage();
 
   const [chattiness, setChattiness] = useState<ChattinessLevel>('BlaBla');
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
@@ -68,6 +61,7 @@ export default function ProfileScreen() {
 
   // Language modal
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
 
   // PIN reveal toggle
   const [pinRevealed, setPinRevealed] = useState(false);
@@ -199,14 +193,14 @@ export default function ProfileScreen() {
             </Text>
           </View>
 
-          {/* 3 Stat chips row */}
+          {/* Real Member Stat chips row */}
           <View style={styles.statChipsRow}>
             <View style={styles.statChip}>
-              <Text style={styles.statChipText}>⭐ 4.8 Rating</Text>
+              <Text style={styles.statChipText}>⭐ New Member</Text>
             </View>
             <View style={styles.statChipDivider} />
             <View style={styles.statChip}>
-              <Text style={styles.statChipText}>🛣 23 Trips</Text>
+              <Text style={styles.statChipText}>🛣 0 Trips</Text>
             </View>
             <View style={styles.statChipDivider} />
             <View style={styles.statChip}>
@@ -259,11 +253,11 @@ export default function ProfileScreen() {
         <View style={styles.carbonCard}>
           <Ionicons name="leaf" size={22} color="#059669" />
           <View style={{ flex: 1, marginLeft: spacing.sm }}>
-            <Text style={styles.carbonTitle}>🌱 You've saved 12 kg CO₂</Text>
-            <Text style={styles.carbonSub}>Equivalent to planting 2 trees this year</Text>
+            <Text style={styles.carbonTitle}>🌱 Carbon Savings</Text>
+            <Text style={styles.carbonSub}>Share trips to cut emissions and earn green commuter badges</Text>
           </View>
           <View style={styles.carbonBadge}>
-            <Text style={styles.carbonBadgeText}>Eco Hero</Text>
+            <Text style={styles.carbonBadgeText}>Eco Ride</Text>
           </View>
         </View>
 
@@ -358,28 +352,15 @@ export default function ProfileScreen() {
         {/* ── MY REVIEWS ── */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>MY REVIEWS</Text>
-          {MOCK_REVIEWS.map((review, idx) => (
-            <View key={review.id}>
-              <View style={styles.reviewItem}>
-                <View style={[styles.reviewAvatar, { backgroundColor: getAvatarColor(review.reviewer) }]}>
-                  <Text style={styles.reviewAvatarText}>{review.reviewer.charAt(0)}</Text>
-                </View>
-                <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                  <View style={styles.reviewHeaderRow}>
-                    <Text style={styles.reviewerName}>{review.reviewer}</Text>
-                    <View style={styles.reviewStarsRow}>
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Ionicons key={s} name="star" size={11} color={s <= review.rating ? '#F59E0B' : colors.border} />
-                      ))}
-                    </View>
-                  </View>
-                  <Text style={styles.reviewComment}>{review.comment}</Text>
-                  <Text style={styles.reviewDate}>{review.date}</Text>
-                </View>
-              </View>
-              {idx < MOCK_REVIEWS.length - 1 && <Divider />}
+          <View style={styles.emptyReviewsContainer}>
+            <View style={styles.emptyReviewsIconBadge}>
+              <Ionicons name="chatbox-ellipses-outline" size={24} color="#94A3B8" />
             </View>
-          ))}
+            <Text style={styles.emptyReviewsTitle}>No reviews yet</Text>
+            <Text style={styles.emptyReviewsSubtitle}>
+              Reviews from verified co-passengers will appear here after completed trips.
+            </Text>
+          </View>
         </View>
 
         {/* ── SIGN OUT ── */}
@@ -455,9 +436,21 @@ export default function ProfileScreen() {
                 <Ionicons name="close" size={24} color={colors.textPrimary} />
               </TouchableOpacity>
             </View>
+
+            {/* Country Badge */}
+            <View style={styles.countryLangBadge}>
+              <Text style={styles.countryLangBadgeText}>
+                {getLanguagesForCountry(userProfile.country || 'IN').flag} Regional Languages for {getLanguagesForCountry(userProfile.country || 'IN').countryName} & English
+              </Text>
+            </View>
+
             <Text style={styles.langSubtitle}>{t('select_pref_lang')}</Text>
+
             <View style={styles.langGrid}>
-              {supportedLanguages.map((lang) => {
+              {(showAllLanguages
+                ? supportedLanguages
+                : getLanguagesForCountry(userProfile.country || 'IN').languages
+              ).map((lang) => {
                 const isSelected = language === lang.code;
                 return (
                   <TouchableOpacity
@@ -476,6 +469,24 @@ export default function ProfileScreen() {
                 );
               })}
             </View>
+
+            {/* Toggle between Country Languages & All Global Languages */}
+            <TouchableOpacity
+              style={styles.toggleAllLangBtn}
+              onPress={() => setShowAllLanguages(!showAllLanguages)}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name={showAllLanguages ? 'flag-outline' : 'globe-outline'}
+                size={15}
+                color="#0284C7"
+              />
+              <Text style={styles.toggleAllLangBtnText}>
+                {showAllLanguages
+                  ? `Show ${getLanguagesForCountry(userProfile.country || 'IN').countryName} languages only`
+                  : 'Browse all world languages'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -977,5 +988,63 @@ const styles = StyleSheet.create({
   },
   langEnglishTextActive: {
     color: 'rgba(255,255,255,0.85)',
+  },
+
+  /* Empty Reviews */
+  emptyReviewsContainer: {
+    alignItems: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 12,
+  },
+  emptyReviewsIconBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  emptyReviewsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  emptyReviewsSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 16,
+  },
+
+  /* Country Language Picker */
+  countryLangBadge: {
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginBottom: 12,
+    alignSelf: 'flex-start',
+  },
+  countryLangBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  toggleAllLangBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 14,
+    paddingVertical: 8,
+  },
+  toggleAllLangBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0284C7',
   },
 });

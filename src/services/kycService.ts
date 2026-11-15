@@ -58,6 +58,7 @@ export interface UserPersonalProfile {
   phone: string;
   email: string;
   avatarUrl?: string;
+  country?: string;
 }
 
 const STORAGE_KEY_DRIVER_KYC = '@nexora_driver_kyc_profile_real';

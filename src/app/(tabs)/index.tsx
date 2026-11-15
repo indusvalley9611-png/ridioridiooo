@@ -442,50 +442,6 @@ export default function HomeScreen() {
           <Ionicons name="arrow-forward-circle" size={26} color="#0284C7" />
         </TouchableOpacity>
 
-        {/* ─── Popular Intercity Routes ─── */}
-        <View style={styles.popularSection}>
-          <Text style={styles.sectionTitle}>Popular Intercity Carpools</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {[
-              { from: 'Bengaluru', to: 'Chennai', price: '₹450', time: '5h 30m' },
-              { from: 'Bengaluru', to: 'Mysuru', price: '₹220', time: '2h 15m' },
-              { from: 'Mumbai', to: 'Pune', price: '₹280', time: '2h 45m' },
-              { from: 'Delhi', to: 'Jaipur', price: '₹380', time: '4h 30m' },
-              { from: 'Hyderabad', to: 'Vijayawada', price: '₹350', time: '4h' },
-            ].map((route, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.routePillCard}
-                onPress={() => {
-                  setFromLocation({
-                    placeId: `pop-from-${i}`,
-                    name: route.from,
-                    address: `${route.from}, India`,
-                    coordinates: { latitude: 12.9716, longitude: 77.5946 },
-                    isDemo: false,
-                  });
-                  setToLocation({
-                    placeId: `pop-to-${i}`,
-                    name: route.to,
-                    address: `${route.to}, India`,
-                    coordinates: { latitude: 13.0827, longitude: 80.2707 },
-                    isDemo: false,
-                  });
-                  triggerHaptic.selection();
-                }}
-              >
-                <Text style={styles.routePillName}>
-                  {route.from} → {route.to}
-                </Text>
-                <View style={styles.routePillMeta}>
-                  <Text style={styles.routePillPrice}>from {route.price}</Text>
-                  <Text style={styles.routePillTime}>⏱ {route.time}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
         <View style={{ height: 40 }} />
       </ScrollView>
 

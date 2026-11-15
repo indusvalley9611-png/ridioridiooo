@@ -39,6 +39,7 @@ import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
 import { kycService } from '@/services/kycService';
+import { i18n } from '@/services/i18nService';
 import { triggerHaptic } from '@/utils/haptics';
 
 // Inject web CSS to completely remove browser default input focus rectangles
@@ -225,6 +226,7 @@ export default function WelcomeScreen() {
       await kycService.saveUserProfile({
         fullName: fullName.trim(),
         phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
+        country: selectedCountry.code,
       });
     } catch {
       // Non-blocking
@@ -278,6 +280,7 @@ export default function WelcomeScreen() {
         await kycService.saveUserProfile({
           fullName: fullName.trim() || 'NEXORA Member',
           phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
+          country: selectedCountry.code,
         });
       } catch {
         // Non-blocking
@@ -289,7 +292,15 @@ export default function WelcomeScreen() {
     }
   };
 
-  const handleQuickExplore = () => {
+  const handleQuickExplore = async () => {
+    try {
+      await i18n.setLanguage('en');
+      await kycService.saveUserProfile({
+        country: selectedCountry?.code || 'IN',
+      });
+    } catch {
+      // Non-blocking
+    }
     triggerHaptic.impactLight();
     router.replace('/(tabs)');
   };
