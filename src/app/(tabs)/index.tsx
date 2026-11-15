@@ -34,7 +34,7 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -119,7 +119,7 @@ export default function HomeScreen() {
   const { trip, setPickup, setDestination } = useTrip();
 
   // User Greeting
-  const [userName, setUserName] = useState('Shivam');
+  const [userName, setUserName] = useState('User');
 
   // Search Card State (Exact Calendar Dates)
   const [fromLocation, setFromLocation] = useState<ResolvedLocation | null>(trip.pickup || null);
@@ -149,22 +149,40 @@ export default function HomeScreen() {
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<any>(null);
 
-  // Load user name & recents on mount
-  useEffect(() => {
-    (async () => {
-      try {
-        const user = await kycService.getUserProfile();
-        if (user && user.fullName) {
-          const first = user.fullName.split(' ')[0];
-          setUserName(first);
-        }
-      } catch {
-        // Fallback
+  // Load user name on mount & whenever screen focuses
+  const refreshUserName = useCallback(async () => {
+    try {
+      const user = await kycService.getUserProfile();
+      if (
+        user &&
+        user.fullName &&
+        user.fullName.trim() &&
+        user.fullName.trim().toLowerCase() !== 'nexora member' &&
+        user.fullName.trim().toLowerCase() !== 'nexora user'
+      ) {
+        const first = user.fullName.trim().split(' ')[0];
+        setUserName(first);
+      } else {
+        setUserName('User');
       }
+    } catch {
+      setUserName('User');
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshUserName();
+    (async () => {
       const recents = await getRecentSearches();
       setRecentList(recents);
     })();
-  }, []);
+  }, [refreshUserName]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshUserName();
+    }, [refreshUserName])
+  );
 
   // Sync with TripContext if populated
   useEffect(() => {

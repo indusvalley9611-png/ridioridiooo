@@ -296,6 +296,7 @@ export default function WelcomeScreen() {
     try {
       await i18n.setLanguage('en');
       await kycService.saveUserProfile({
+        fullName: 'User',
         country: selectedCountry?.code || 'IN',
       });
     } catch {
