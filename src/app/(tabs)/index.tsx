@@ -43,6 +43,7 @@ import { triggerHaptic } from '@/utils/haptics';
 import { RealGeocodingProvider, COMPREHENSIVE_CITIES } from '@/services/geocoding';
 import { getRecentSearches, addRecentSearch } from '@/services/recentSearches';
 import { kycService } from '@/services/kycService';
+import { useAuth } from '@/context/AuthContext';
 import { useTrip } from '@/context/TripContext';
 import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/types';
 
@@ -118,8 +119,9 @@ export default function HomeScreen() {
   const router = useRouter();
   const { trip, setPickup, setDestination } = useTrip();
 
+  const { user: authUser, isAuthenticated } = useAuth();
   // User Greeting
-  const [userName, setUserName] = useState('User');
+  const [userName, setUserName] = useState('');
 
   // Search Card State (Exact Calendar Dates)
   const [fromLocation, setFromLocation] = useState<ResolvedLocation | null>(trip.pickup || null);
@@ -151,6 +153,11 @@ export default function HomeScreen() {
 
   // Load user name on mount & whenever screen focuses
   const refreshUserName = useCallback(async () => {
+    if (authUser && authUser.fullName && authUser.fullName.trim()) {
+      const first = authUser.fullName.trim().split(' ')[0];
+      setUserName(first);
+      return;
+    }
     try {
       const user = await kycService.getUserProfile();
       if (
@@ -158,17 +165,18 @@ export default function HomeScreen() {
         user.fullName &&
         user.fullName.trim() &&
         user.fullName.trim().toLowerCase() !== 'nexora member' &&
-        user.fullName.trim().toLowerCase() !== 'nexora user'
+        user.fullName.trim().toLowerCase() !== 'nexora user' &&
+        user.fullName.trim().toLowerCase() !== 'user'
       ) {
         const first = user.fullName.trim().split(' ')[0];
         setUserName(first);
       } else {
-        setUserName('User');
+        setUserName('');
       }
     } catch {
-      setUserName('User');
+      setUserName('');
     }
-  }, []);
+  }, [authUser]);
 
   useEffect(() => {
     refreshUserName();
@@ -377,12 +385,14 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ─── Top Greeting: Speech bubble + "Hello, Shivam!" (Exact Reference) ─── */}
+        {/* ─── Top Greeting: Speech bubble + User Name (or Welcome if exploring) ─── */}
         <View style={styles.greetingRow}>
           <View style={styles.quoteIconBadge}>
             <Ionicons name="chatbubbles" size={24} color="#0284C7" />
           </View>
-          <Text style={styles.greetingText}>Hello, {userName}!</Text>
+          <Text style={styles.greetingText}>
+            {userName ? `Hello, ${userName}!` : 'Welcome to NEXORA!'}
+          </Text>
         </View>
 
         {/* ─── Punchy Hero Headline (Exact Reference) ─── */}

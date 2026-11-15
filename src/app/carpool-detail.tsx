@@ -21,6 +21,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
 import { kycService } from '@/services/kycService';
+import { authService } from '@/services/authService';
 import type { CarpoolRide } from '@/models/carpool';
 import { triggerHaptic } from '@/utils/haptics';
 
@@ -72,15 +73,27 @@ export default function CarpoolDetailScreen() {
     setIsBooking(true);
     try {
       triggerHaptic.impactMedium();
-      const user = await kycService.getUserProfile();
-      const passengerName = user.fullName && user.fullName !== 'NEXORA Rider' ? user.fullName : 'Passenger';
-      const passengerPhone = user.phone || '9876543210';
+      const authUser = await authService.getCurrentUser();
+      if (!authUser || !authUser.phone) {
+        Alert.alert(
+          'Sign In Required',
+          'Please sign in with your mobile number to confirm your seat.',
+          [
+            { text: 'Sign In', onPress: () => router.push('/welcome' as any) },
+            { text: 'Cancel', style: 'cancel' },
+          ]
+        );
+        return;
+      }
+      const passengerName = authUser.fullName || 'Passenger';
+      const passengerPhone = authUser.phone;
 
       const ticket = await CarpoolService.bookRide(
         ride.id,
         selectedSeats,
         passengerName,
-        passengerPhone
+        passengerPhone,
+        authUser.id
       );
       triggerHaptic.success();
 

@@ -1,19 +1,17 @@
 /**
- * NEXORA RIDE — Welcome & Authentication Screen
+ * NEXORA RIDE — Production Authentication Screen
  *
- * Clean 'One last thing' Profile & Verification Flow:
- * 1. Top user avatar icon in circle
- * 2. Heading: "One last thing"
- * 3. 1. Your name ("Full name")
- * 4. 2. Your country ("Country *" with flag & selector)
- * 5. 3. Mobile number * (with country code + phone input)
- * 6. 4. Invite code (optional) ("If a friend invited you")
- * 7. Action: "Save and continue" CTA button
- * 8. Privacy reassurance note: "Your number is shared only with the other person on a confirmed booking."
- * 9. Sub-action: "Explore without sign in instead"
- * 10. OTP verification step with 6 auto-advancing digit boxes, resend timer, demo 123456 autofill, and Twilio support.
- *
- * Web UX: Completely eliminates browser focus outline rectangle boxes (outline: none).
+ * Real Phone OTP Verification:
+ * 1. Heading: "One last thing"
+ * 2. Full Name
+ * 3. Country selector (default: India +91)
+ * 4. Mobile number (validated 10-digit)
+ * 5. Optional invite code
+ * 6. Send OTP with 30s resend timer
+ * 7. 6 auto-advancing OTP digit boxes
+ * 8. Real verification via Supabase / Twilio
+ * 9. Persistent authenticated user session with verified phone number
+ * 10. Zero demo or mock data
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -31,7 +29,7 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -69,7 +67,7 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 type TextInputKeyPressEventData = { key: string };
 
 const OTP_LENGTH = 6;
-const RESEND_TIMEOUT = 45;
+const RESEND_TIMEOUT = 30; // 30-second timer per specification
 
 interface CountryOption {
   name: string;
@@ -93,8 +91,9 @@ const COUNTRIES: CountryOption[] = [
 
 export default function WelcomeScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ redirect?: string }>();
 
-  // Screen step: 'details' (Name, Country, Phone, Invite) -> 'otp'
+  // Screen step: 'details' -> 'otp'
   const [step, setStep] = useState<'details' | 'otp'>('details');
 
   // Form Fields
@@ -103,7 +102,6 @@ export default function WelcomeScreen() {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [inviteCode, setInviteCode] = useState('');
 
-  // Active focused input for clean styled border (no native black rectangle)
   const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'invite' | null>(null);
 
   // Modal for country picker
@@ -112,7 +110,6 @@ export default function WelcomeScreen() {
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [activeMode, setActiveMode] = useState<'twilio' | 'demo'>('twilio');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -122,7 +119,7 @@ export default function WelcomeScreen() {
 
   const otpCode = otpDigits.join('');
 
-  // Resend Timer
+  // 30s Resend Timer
   const startResendTimer = useCallback(() => {
     setResendTimer(RESEND_TIMEOUT);
     if (timerRef.current) clearInterval(timerRef.current);
@@ -144,9 +141,8 @@ export default function WelcomeScreen() {
   }, []);
 
   const formatTimer = (secs: number): string => {
-    const m = Math.floor(secs / 60).toString().padStart(2, '0');
-    const s = (secs % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
+    const s = secs.toString().padStart(2, '0');
+    return `00:${s}`;
   };
 
   const handlePhoneChange = (text: string) => {
@@ -190,13 +186,8 @@ export default function WelcomeScreen() {
     }
   };
 
-  const fillDemoOtp = () => {
-    setOtpDigits('123456'.split(''));
-    if (error) setError(null);
-  };
-
-  // Submit Details -> Send OTP
-  const handleSaveAndContinue = async (mode: 'twilio' | 'demo' = 'twilio') => {
+  // Submit Details -> Send Real OTP
+  const handleSaveAndContinue = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
       setError('Please enter your full name (at least 2 characters)');
       triggerHaptic.error();
@@ -218,49 +209,23 @@ export default function WelcomeScreen() {
 
     setError(null);
     setIsLoading(true);
-    setActiveMode(mode);
     triggerHaptic.impactLight();
 
-    // Pre-save user details into KYC / personal profile service
-    try {
-      await kycService.saveUserProfile({
-        fullName: fullName.trim(),
-        phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
-        country: selectedCountry.code,
-      });
-    } catch {
-      // Non-blocking
-    }
-
-    const res = await authService.sendOtp(phoneNumber, mode);
+    const res = await authService.sendOtp(phoneNumber, selectedCountry.phoneCode);
     setIsLoading(false);
 
     if (res.success) {
       triggerHaptic.success();
       setStep('otp');
       startResendTimer();
-      if (mode === 'demo') {
-        setOtpDigits('123456'.split(''));
-      }
     } else {
       setError(res.message);
       triggerHaptic.error();
-      Alert.alert(
-        'Verification SMS Notice',
-        res.message,
-        [
-          {
-            text: 'Use Demo OTP (123456)',
-            style: 'default',
-            onPress: () => handleSaveAndContinue('demo'),
-          },
-          { text: 'Close', style: 'cancel' },
-        ]
-      );
+      Alert.alert('Verification Notice', res.message);
     }
   };
 
-  // Verify OTP
+  // Verify Real OTP
   const handleVerifyOtp = async () => {
     if (otpCode.length < 6) {
       setError('Please enter the 6-digit verification code.');
@@ -271,23 +236,35 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactMedium();
 
-    const res = await authService.verifyOtp(phoneNumber, otpCode);
+    const res = await authService.verifyOtp(
+      phoneNumber,
+      otpCode,
+      fullName.trim(),
+      selectedCountry.phoneCode
+    );
     setIsLoading(false);
 
     if (res.verified) {
       triggerHaptic.success();
+      // Sync local personal profile
       try {
         await kycService.saveUserProfile({
-          fullName: fullName.trim() || 'NEXORA Member',
+          fullName: fullName.trim(),
           phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
           country: selectedCountry.code,
         });
       } catch {
         // Non-blocking
       }
-      router.replace('/(tabs)');
+
+      // Redirect user back to originally requested route, or tabs
+      if (params.redirect) {
+        router.replace(decodeURIComponent(params.redirect) as any);
+      } else {
+        router.replace('/(tabs)');
+      }
     } else {
-      setError(res.error || 'Invalid code. Try entering 123456 for demo.');
+      setError(res.error || 'Invalid or expired code. Please try again.');
       triggerHaptic.error();
     }
   };
@@ -295,10 +272,6 @@ export default function WelcomeScreen() {
   const handleQuickExplore = async () => {
     try {
       await i18n.setLanguage('en');
-      await kycService.saveUserProfile({
-        fullName: 'User',
-        country: selectedCountry?.code || 'IN',
-      });
     } catch {
       // Non-blocking
     }
@@ -325,7 +298,7 @@ export default function WelcomeScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ─── Top Avatar Icon (Exact Reference Format) ─── */}
+          {/* ─── Top Avatar Icon ─── */}
           <View style={styles.avatarHeaderArea}>
             <View style={styles.avatarCircleOuter}>
               <View style={styles.avatarCircleInner}>
@@ -342,104 +315,95 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>One last thing</Text>
                   <Text style={styles.subheadline}>
-                    Complete your profile to find and book carpool rides with trusted commuters.
+                    Verify your phone number to book and offer rides
                   </Text>
                 </View>
 
                 {error ? (
                   <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle" size={16} color={colors.error} />
+                    <Ionicons name="alert-circle" size={16} color="#DC2626" />
                     <Text style={styles.errorBannerText}>{error}</Text>
                   </View>
                 ) : null}
 
-                {/* 1. Your Name */}
+                {/* 1. Full name */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Your name *</Text>
-                  <View style={[
-                    styles.textInputBox,
-                    focusedField === 'name' && styles.textInputBoxFocused,
-                  ]}>
-                    <Ionicons name="person" size={18} color="#94A3B8" style={styles.fieldIcon} />
+                  <Text style={styles.fieldLabel}>Full name *</Text>
+                  <View
+                    style={[
+                      styles.inputWrapper,
+                      focusedField === 'name' && styles.inputWrapperFocused,
+                    ]}
+                  >
                     <TextInput
                       style={styles.textInput}
-                      placeholder="Full name"
+                      placeholder="e.g. Rahul Sharma"
                       placeholderTextColor="#94A3B8"
                       value={fullName}
-                      onChangeText={(text) => {
-                        setFullName(text);
+                      onChangeText={(t) => {
+                        setFullName(t);
                         if (error) setError(null);
                       }}
                       onFocus={() => setFocusedField('name')}
                       onBlur={() => setFocusedField(null)}
                       autoCapitalize="words"
-                      returnKeyType="next"
                     />
                   </View>
                 </View>
 
-                {/* 2. Your Country */}
+                {/* 2. Country */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Your country *</Text>
+                  <Text style={styles.fieldLabel}>Country *</Text>
                   <TouchableOpacity
-                    style={styles.selectBox}
-                    onPress={() => {
-                      triggerHaptic.selection();
-                      setIsCountryModalOpen(true);
-                    }}
-                    activeOpacity={0.8}
+                    style={styles.countrySelector}
+                    onPress={() => setIsCountryModalOpen(true)}
+                    activeOpacity={0.7}
                   >
-                    <View style={styles.selectLeft}>
-                      <Text style={styles.countryFlag}>{selectedCountry.flag}</Text>
-                      <Text style={styles.selectValueText}>
-                        {selectedCountry.name} ({selectedCountry.phoneCode})
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                    <Text style={styles.countryFlagText}>{selectedCountry.flag}</Text>
+                    <Text style={styles.countryNameText}>{selectedCountry.name}</Text>
+                    <Ionicons name="chevron-down" size={18} color="#64748B" />
                   </TouchableOpacity>
                 </View>
 
-                {/* 3. Mobile Number */}
+                {/* 3. Mobile number */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
-                  <View style={styles.phoneInputRow}>
+                  <View
+                    style={[
+                      styles.phoneInputRow,
+                      focusedField === 'phone' && styles.inputWrapperFocused,
+                    ]}
+                  >
                     <TouchableOpacity
-                      style={styles.phonePrefixPill}
+                      style={styles.phoneCodeBox}
                       onPress={() => setIsCountryModalOpen(true)}
-                      activeOpacity={0.8}
                     >
-                      <Text style={styles.prefixFlag}>{selectedCountry.flag}</Text>
-                      <Text style={styles.prefixCode}>{selectedCountry.phoneCode}</Text>
-                      <Ionicons name="chevron-down" size={12} color="#64748B" />
+                      <Text style={styles.phoneCodeText}>{selectedCountry.phoneCode}</Text>
+                      <Ionicons name="caret-down" size={11} color="#64748B" />
                     </TouchableOpacity>
-                    <View style={[
-                      styles.phoneNumberBox,
-                      focusedField === 'phone' && styles.textInputBoxFocused,
-                    ]}>
-                      <TextInput
-                        style={styles.phoneTextInput}
-                        placeholder="98765 43210"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="phone-pad"
-                        maxLength={10}
-                        value={phoneNumber}
-                        onChangeText={handlePhoneChange}
-                        onFocus={() => setFocusedField('phone')}
-                        onBlur={() => setFocusedField(null)}
-                        returnKeyType="done"
-                      />
-                    </View>
+                    <TextInput
+                      style={styles.phoneTextInput}
+                      placeholder="98765 43210"
+                      placeholderTextColor="#94A3B8"
+                      value={phoneNumber}
+                      onChangeText={handlePhoneChange}
+                      onFocus={() => setFocusedField('phone')}
+                      onBlur={() => setFocusedField(null)}
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
                   </View>
                 </View>
 
-                {/* 4. Invite Code (Optional) */}
+                {/* 4. Invite code */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Invite code (optional)</Text>
-                  <View style={[
-                    styles.textInputBox,
-                    focusedField === 'invite' && styles.textInputBoxFocused,
-                  ]}>
-                    <Ionicons name="gift-outline" size={18} color="#94A3B8" style={styles.fieldIcon} />
+                  <View
+                    style={[
+                      styles.inputWrapper,
+                      focusedField === 'invite' && styles.inputWrapperFocused,
+                    ]}
+                  >
                     <TextInput
                       style={styles.textInput}
                       placeholder="If a friend invited you"
@@ -456,7 +420,7 @@ export default function WelcomeScreen() {
                 {/* Save and Continue Button */}
                 <TouchableOpacity
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
-                  onPress={() => handleSaveAndContinue('twilio')}
+                  onPress={handleSaveAndContinue}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
@@ -466,25 +430,12 @@ export default function WelcomeScreen() {
                   <Ionicons name="arrow-forward" size={18} color="#0A2500" />
                 </TouchableOpacity>
 
-                {/* Instant Demo OTP option */}
-                <TouchableOpacity
-                  style={styles.demoQuickBtn}
-                  onPress={() => handleSaveAndContinue('demo')}
-                  activeOpacity={0.8}
-                  disabled={isLoading}
-                >
-                  <Ionicons name="flash" size={15} color="#10B981" />
-                  <Text style={styles.demoQuickBtnText}>
-                    Instant Demo Mode (Code: 123456)
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Privacy Reassurance Note (Exact Reference) */}
+                {/* Privacy Reassurance Note */}
                 <Text style={styles.privacyNote}>
-                  Your number is shared only with the other person on a confirmed booking.
+                  Your number is shared only with co-passengers on a confirmed booking.
                 </Text>
 
-                {/* Sign Out / Explore Instead (Exact Reference) */}
+                {/* Explore Instead */}
                 <TouchableOpacity
                   style={styles.signOutLink}
                   onPress={handleQuickExplore}
@@ -499,23 +450,9 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>Enter verification code</Text>
                   <Text style={styles.subheadline}>
-                    {activeMode === 'twilio'
-                      ? `Code sent via SMS to ${selectedCountry.phoneCode} ${phoneNumber}`
-                      : `Demo code generated for ${selectedCountry.phoneCode} ${phoneNumber}`}
+                    Code sent via SMS to {selectedCountry.phoneCode} {phoneNumber}
                   </Text>
                 </View>
-
-                {/* Demo autofill badge */}
-                <TouchableOpacity
-                  style={styles.demoHelperPill}
-                  onPress={fillDemoOtp}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="sparkles" size={15} color="#0284C7" />
-                  <Text style={styles.demoHelperText}>
-                    Demo Test Code: <Text style={{ fontWeight: 'bold' }}>123456</Text> (Tap to auto-fill)
-                  </Text>
-                </TouchableOpacity>
 
                 {/* 6-box OTP row */}
                 <View style={styles.otpRow}>
@@ -572,14 +509,10 @@ export default function WelcomeScreen() {
                   {resendTimer > 0 ? (
                     <Text style={styles.resendTimer}>Resend in {formatTimer(resendTimer)}</Text>
                   ) : (
-                    <TouchableOpacity onPress={() => handleSaveAndContinue('twilio')}>
+                    <TouchableOpacity onPress={handleSaveAndContinue}>
                       <Text style={[styles.resendLink, { color: '#0284C7' }]}>Resend OTP</Text>
                     </TouchableOpacity>
                   )}
-
-                  <TouchableOpacity onPress={() => handleSaveAndContinue('demo')}>
-                    <Text style={[styles.resendLink, { color: '#10B981' }]}>Use Demo Code</Text>
-                  </TouchableOpacity>
                 </View>
 
                 {/* Direct Explore Link */}
@@ -588,76 +521,58 @@ export default function WelcomeScreen() {
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.signOutLinkText}>Skip & Explore Directly →</Text>
+                  <Text style={styles.signOutLinkText}>Explore without sign in instead</Text>
                 </TouchableOpacity>
               </>
             )}
           </View>
-
-          <View style={{ height: 30 }} />
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ─── Country Selection Modal ─── */}
-      <Modal
-        visible={isCountryModalOpen}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsCountryModalOpen(false)}
-      >
-        <SafeAreaView style={styles.modalBackdrop}>
+      {/* Country Selection Modal */}
+      <Modal visible={isCountryModalOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Country</Text>
-              <TouchableOpacity
-                onPress={() => setIsCountryModalOpen(false)}
-                hitSlop={10}
-              >
+              <TouchableOpacity onPress={() => setIsCountryModalOpen(false)}>
                 <Ionicons name="close" size={24} color="#0F172A" />
               </TouchableOpacity>
             </View>
 
-            {/* Country search input */}
-            <View style={styles.modalSearchBox}>
-              <Ionicons name="search" size={18} color="#94A3B8" />
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={16} color="#64748B" style={{ marginRight: 8 }} />
               <TextInput
-                style={styles.modalSearchInput}
-                placeholder="Search country or code..."
+                style={styles.searchInput}
+                placeholder="Search country..."
                 placeholderTextColor="#94A3B8"
                 value={countrySearchQuery}
                 onChangeText={setCountrySearchQuery}
-                clearButtonMode="while-editing"
               />
             </View>
 
             <FlatList
               data={filteredCountries}
               keyExtractor={(item) => item.code}
-              keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={[
-                    styles.modalListItem,
-                    selectedCountry.code === item.code && styles.modalListItemActive,
+                    styles.countryItem,
+                    selectedCountry.code === item.code && styles.countryItemActive,
                   ]}
                   onPress={() => {
-                    triggerHaptic.selection();
                     setSelectedCountry(item);
                     setIsCountryModalOpen(false);
-                    setCountrySearchQuery('');
                   }}
                 >
-                  <Text style={styles.modalFlag}>{item.flag}</Text>
-                  <Text style={styles.modalItemTitle}>{item.name}</Text>
-                  <Text style={styles.modalPhoneCode}>{item.phoneCode}</Text>
-                  {selectedCountry.code === item.code && (
-                    <Ionicons name="checkmark" size={20} color="#10B981" />
-                  )}
+                  <Text style={styles.countryItemFlag}>{item.flag}</Text>
+                  <Text style={styles.countryItemName}>{item.name}</Text>
+                  <Text style={styles.countryItemCode}>{item.phoneCode}</Text>
                 </TouchableOpacity>
               )}
             />
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -666,418 +581,318 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F172A', // Sleek midnight background for top avatar
+    backgroundColor: '#F8FAFC',
   },
   keyboardContainer: {
     flex: 1,
   },
   scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 24,
-    paddingBottom: 24,
-  },
-
-  // Avatar Header Area (Exact Reference)
-  avatarHeaderArea: {
+    paddingBottom: 40,
     alignItems: 'center',
+  },
+  avatarHeaderArea: {
     marginBottom: 20,
+    alignItems: 'center',
   },
   avatarCircleOuter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderWidth: 2,
-    borderColor: 'rgba(16, 185, 129, 0.4)',
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
   },
   avatarCircleInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(16, 185, 129, 0.25)',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
-
-  // Main Card
   mainCard: {
+    width: '100%',
+    maxWidth: 420,
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingHorizontal: 20,
     paddingVertical: 24,
-    ...shadows.lg,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
   titleSection: {
     marginBottom: 20,
-    alignItems: 'center',
   },
   headline: {
     fontSize: 22,
     fontWeight: '800',
     color: '#0F172A',
-    marginBottom: 6,
-    textAlign: 'center',
+    letterSpacing: -0.4,
   },
   subheadline: {
     fontSize: 13,
     color: '#64748B',
-    lineHeight: 18,
-    textAlign: 'center',
+    marginTop: 4,
   },
-
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: '#FEE2E2',
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 8,
     marginBottom: 16,
   },
   errorBannerText: {
-    fontSize: 12,
-    color: colors.error,
-    fontWeight: '600',
+    fontSize: 12.5,
+    color: '#DC2626',
+    fontWeight: '500',
     flex: 1,
   },
-
-  // Field Groups
   fieldGroup: {
     marginBottom: 16,
   },
   fieldLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#334155',
     marginBottom: 6,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
-  textInputBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  inputWrapper: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 48,
-  },
-  textInputBoxFocused: {
-    borderColor: '#10B981', // Clean smooth green highlight on active input
-    backgroundColor: '#FFFFFF',
-  },
-  fieldIcon: {
-    marginRight: 8,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#0F172A',
-    padding: 0,
-    ...Platform.select({
-      web: {
-        outlineStyle: 'none',
-        outlineWidth: 0,
-      } as any,
-    }),
-  },
-
-  // Select Box (Dropdown style)
-  selectBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 48,
-  },
-  selectLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  countryFlag: {
-    fontSize: 18,
-    marginRight: 8,
-  },
-  selectValueText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-
-  // Phone Input Row
-  phoneInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  phonePrefixPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    height: 48,
-  },
-  prefixFlag: {
-    fontSize: 16,
-  },
-  prefixCode: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  phoneNumberBox: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
     height: 48,
     justifyContent: 'center',
   },
-  phoneTextInput: {
+  inputWrapperFocused: {
+    borderColor: '#10B981',
+    backgroundColor: '#FFFFFF',
+  },
+  textInput: {
+    fontSize: 15,
+    color: '#0F172A',
+    padding: 0,
+  },
+  countrySelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  countryFlagText: {
+    fontSize: 20,
+    marginRight: 10,
+  },
+  countryNameText: {
+    flex: 1,
     fontSize: 15,
     fontWeight: '600',
     color: '#0F172A',
-    padding: 0,
-    letterSpacing: 0.5,
-    ...Platform.select({
-      web: {
-        outlineStyle: 'none',
-        outlineWidth: 0,
-      } as any,
-    }),
   },
-
-  // Save & Continue Button
+  phoneInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    height: 48,
+    overflow: 'hidden',
+  },
+  phoneCodeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    borderRightWidth: 1,
+    borderRightColor: '#E2E8F0',
+    height: '100%',
+  },
+  phoneCodeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  phoneTextInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#0F172A',
+    paddingHorizontal: 12,
+  },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.accent,
-    height: 52,
-    borderRadius: borderRadius.pill,
+    backgroundColor: '#C7F36B',
+    borderRadius: 16,
+    height: 50,
     marginTop: 8,
-    marginBottom: 10,
-    ...shadows.glowLime,
-  },
-  saveBtnText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.accentText,
+    shadowColor: '#C7F36B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   btnDisabled: {
     opacity: 0.6,
   },
-
-  demoQuickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingVertical: 10,
-    borderRadius: borderRadius.pill,
-    marginBottom: 16,
+  saveBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0A2500',
+    letterSpacing: -0.2,
   },
-  demoQuickBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#059669',
-  },
-
-  // Privacy note (Exact reference text)
   privacyNote: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 11.5,
+    color: '#94A3B8',
     textAlign: 'center',
-    lineHeight: 17,
-    marginTop: 4,
-    marginBottom: 14,
-    paddingHorizontal: 8,
+    lineHeight: 16,
+    marginTop: 14,
   },
-
-  // Sign out / Skip link
   signOutLink: {
+    marginTop: 18,
     alignItems: 'center',
-    paddingVertical: 4,
   },
   signOutLinkText: {
     fontSize: 13,
+    color: '#64748B',
     fontWeight: '600',
-    color: '#475569',
-  },
-
-  // OTP Screen Styles
-  demoHelperPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    marginBottom: 16,
-    alignSelf: 'center',
-  },
-  demoHelperText: {
-    fontSize: 12,
-    color: '#0284C7',
-    fontWeight: '500',
   },
   otpRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    marginVertical: 18,
   },
   otpBox: {
     width: 44,
     height: 52,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
+    borderColor: '#E2E8F0',
     backgroundColor: '#F8FAFC',
-    textAlign: 'center',
-    ...Platform.select({
-      web: {
-        outlineStyle: 'none',
-        outlineWidth: 0,
-      } as any,
-    }),
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#0F172A',
   },
   otpBoxFilled: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accentSoft,
+    borderColor: '#10B981',
+    backgroundColor: '#FFFFFF',
   },
   otpBoxError: {
-    borderColor: colors.error,
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
   },
   otpError: {
-    color: colors.error,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 12.5,
+    color: '#DC2626',
     textAlign: 'center',
     marginBottom: 12,
   },
   resendRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 14,
-    paddingHorizontal: 4,
-    flexWrap: 'wrap',
-    gap: 8,
+    justifyContent: 'space-between',
+    marginTop: 16,
   },
   resendLink: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0284C7',
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
   },
   resendTimer: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#94A3B8',
   },
-
-  // Modal Styles
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '80%',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 24,
+    padding: 20,
+    maxHeight: '75%',
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    marginBottom: 14,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
     color: '#0F172A',
   },
-  modalSearchBox: {
+  searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
     paddingHorizontal: 12,
     height: 42,
-    marginVertical: 12,
+    marginBottom: 12,
   },
-  modalSearchInput: {
+  searchInput: {
     flex: 1,
     fontSize: 14,
     color: '#0F172A',
-    padding: 0,
-    ...Platform.select({
-      web: {
-        outlineStyle: 'none',
-        outlineWidth: 0,
-      } as any,
-    }),
   },
-  modalListItem: {
+  countryItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
+    borderBottomColor: '#F1F5F9',
   },
-  modalListItemActive: {
-    backgroundColor: '#F0FDF4',
+  countryItemActive: {
+    backgroundColor: '#F0FDFA',
   },
-  modalFlag: {
+  countryItemFlag: {
     fontSize: 22,
     marginRight: 12,
   },
-  modalItemTitle: {
+  countryItemName: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
     color: '#0F172A',
   },
-  modalPhoneCode: {
+  countryItemCode: {
     fontSize: 13,
-    fontWeight: '600',
     color: '#64748B',
-    marginRight: 8,
+    fontWeight: '500',
   },
 });

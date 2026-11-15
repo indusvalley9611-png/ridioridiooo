@@ -1,17 +1,68 @@
 import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useSegments, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TripProvider } from '@/context/TripContext';
 import { LanguageProvider } from '@/context/LanguageContext';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+
+function RouteGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const firstSegment = segments[0] as string | undefined;
+    const secondSegment = segments[1] as string | undefined;
+
+    // Public routes that anyone can view
+    const isPublicLanding =
+      !firstSegment ||
+      firstSegment === 'index' ||
+      firstSegment === 'onboarding' ||
+      firstSegment === 'welcome' ||
+      firstSegment === 'location-search' ||
+      firstSegment === 'carpool-results';
+
+    // Tabs: Home search (index) is public for exploring, but profile, publish, rides require auth!
+    const isTabs = firstSegment === '(tabs)';
+    const isProtectedTab =
+      isTabs && (secondSegment === 'profile' || secondSegment === 'publish' || secondSegment === 'rides');
+
+    const isProtectedDeepRoute =
+      !isPublicLanding &&
+      !isTabs &&
+      (firstSegment === 'carpool-ticket' ||
+        firstSegment === 'driver-verification' ||
+        firstSegment === 'ride-status' ||
+        firstSegment === 'chat');
+
+    if (!isAuthenticated) {
+      if (isProtectedTab) {
+        router.replace({
+          pathname: '/welcome',
+          params: { redirect: `/(tabs)/${secondSegment}` },
+        });
+      } else if (isProtectedDeepRoute) {
+        router.replace({
+          pathname: '/welcome',
+          params: { redirect: `/${segments.join('/')}` },
+        });
+      }
+    }
+  }, [isAuthenticated, isLoading, segments, router]);
+
+  return <>{children}</>;
+}
 
 export default function RootLayout() {
   // Mobile Web Dynamic Viewport Height & Safe Area Fix
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
-      // 1. Ensure viewport-fit=cover so mobile browsers handle safe area bottom
       let meta = document.querySelector('meta[name="viewport"]') as HTMLMetaElement | null;
       if (!meta) {
         meta = document.createElement('meta');
@@ -20,7 +71,6 @@ export default function RootLayout() {
       }
       meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 
-      // 2. Inject global mobile viewport height reset to prevent bottom overflow/cutoff
       const styleId = 'nexora-global-mobile-viewport-reset';
       let styleTag = document.getElementById(styleId) as HTMLStyleElement | null;
       if (!styleTag) {
@@ -71,7 +121,6 @@ export default function RootLayout() {
         document.head.appendChild(styleTag);
       }
 
-      // 3. Dynamic height synchronization with window & visualViewport
       const updateViewportHeight = () => {
         const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         document.documentElement.style.setProperty('--app-height', `${h}px`);
@@ -104,30 +153,34 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <LanguageProvider>
-          <TripProvider>
-            <StatusBar style="auto" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: 'fade',
-                contentStyle: { backgroundColor: '#101828' },
-              }}
-            >
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-              <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
-              <Stack.Screen name="location-search" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
-              <Stack.Screen name="ride-review" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="ride-status" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: 'slide_from_right' }} />
-              <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
-              <Stack.Screen name="chat" options={{ headerShown: false, animation: 'slide_from_right' }} />
-            </Stack>
-          </TripProvider>
-        </LanguageProvider>
+        <AuthProvider>
+          <LanguageProvider>
+            <TripProvider>
+              <StatusBar style="auto" />
+              <RouteGuard>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    animation: 'fade',
+                    contentStyle: { backgroundColor: '#101828' },
+                  }}
+                >
+                  <Stack.Screen name="index" options={{ headerShown: false }} />
+                  <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
+                  <Stack.Screen name="location-search" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+                  <Stack.Screen name="ride-review" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="ride-status" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+                  <Stack.Screen name="chat" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                </Stack>
+              </RouteGuard>
+            </TripProvider>
+          </LanguageProvider>
+        </AuthProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

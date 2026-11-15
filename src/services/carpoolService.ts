@@ -11,6 +11,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { kycService } from '@/services/kycService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
+import { authService } from '@/services/authService';
+import { dbService } from '@/services/dbService';
 import type {
   CarpoolRide,
   CarpoolTicket,
@@ -315,7 +317,8 @@ export class CarpoolService {
     rideId: string,
     seatsCount: number,
     passengerName: string,
-    passengerPhone: string
+    passengerPhone: string,
+    userId?: string
   ): Promise<CarpoolTicket> {
     const all = await this.getAllRides();
     const rideIndex = all.findIndex((r) => r.id === rideId);
@@ -328,6 +331,7 @@ export class CarpoolService {
       throw new Error(`Only ${targetRide.availableSeats} seat(s) available.`);
     }
 
+    const effectiveUserId = userId || (await authService.getCurrentUser())?.id || `usr_${Date.now().toString(36)}`;
     const bookingId = `bkg-${Date.now().toString().slice(-6)}`;
     const randomCode = Math.floor(10000 + Math.random() * 90000);
     const bookingCode = `BLA-${randomCode}`;
@@ -335,7 +339,7 @@ export class CarpoolService {
 
     const newPassenger = {
       id: `p-${Date.now().toString().slice(-4)}`,
-      passengerId: 'usr-customer',
+      passengerId: effectiveUserId,
       passengerName: passengerName || 'Passenger',
       passengerPhone: passengerPhone || '',
       seatsBooked: seatsCount,
@@ -352,16 +356,18 @@ export class CarpoolService {
     const qrData = encodeURIComponent(`NEXORA-CARPOOL:${bookingCode}:${boardingPin}:${targetRide.id}`);
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrData}`;
 
+    const totalAmount = targetRide.pricePerSeat * seatsCount;
+
     const ticket: CarpoolTicket = {
       bookingId,
       bookingCode,
       boardingPin,
       rideId,
-      passengerId: 'usr-customer',
+      passengerId: effectiveUserId,
       passengerName: newPassenger.passengerName,
       passengerPhone: newPassenger.passengerPhone,
       seatsBooked: seatsCount,
-      totalAmount: targetRide.pricePerSeat * seatsCount,
+      totalAmount,
       currency: 'INR',
       status: 'confirmed',
       bookedAt: new Date().toISOString(),
@@ -373,6 +379,20 @@ export class CarpoolService {
     const myTickets = await this.getMyBookings();
     const updatedTickets = [ticket, ...myTickets];
     await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(updatedTickets));
+
+    // Also sync to Supabase via dbService
+    await dbService.createBooking({
+      rideId,
+      userId: effectiveUserId,
+      bookingCode,
+      boardingPin,
+      passengerName: newPassenger.passengerName,
+      passengerPhone: newPassenger.passengerPhone,
+      seatsBooked: seatsCount,
+      totalAmount,
+      status: 'confirmed',
+      qrCodeUrl,
+    });
 
     return ticket;
   }
@@ -392,8 +412,10 @@ export class CarpoolService {
 
   /** Get all rides published by the user */
   static async getMyPublishedRides(): Promise<CarpoolRide[]> {
+    const user = await authService.getCurrentUser();
     const all = await this.getAllRides();
-    return all.filter((r) => r.driver.id === 'usr-driver-host');
+    if (!user) return [];
+    return all.filter((r) => r.driver.id === user.id);
   }
 
   /** Cancel a booked carpool ticket */

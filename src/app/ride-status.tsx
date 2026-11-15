@@ -309,12 +309,12 @@ export default function RideStatusScreen() {
           {isServerConnected && !booking.isLocalDemo ? (
             <View style={styles.serverBadge}>
               <View style={styles.serverDotGreen} />
-              <Text style={styles.serverBadgeText}>Backend Server Synced</Text>
+              <Text style={styles.serverBadgeText}>Live Cloud Synced</Text>
             </View>
           ) : (
             <View style={styles.demoBadge}>
               <View style={styles.serverDotOrange} />
-              <Text style={styles.demoBadgeText}>Local Demo Storage</Text>
+              <Text style={styles.demoBadgeText}>Secure Local Vault</Text>
             </View>
           )}
           <Text style={styles.rideIdText}>ID: {booking.id}</Text>

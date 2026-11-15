@@ -9,12 +9,31 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { Booking, BookingStatus, CreateBookingPayload, CustomerIdentity } from '@/models/types';
+import { authService } from './authService';
 
-// Verified Customer Identity
+// Real Verified Customer Identity Resolver
+export async function getActiveCustomer(): Promise<CustomerIdentity> {
+  const user = await authService.getCurrentUser();
+  if (user) {
+    return {
+      customerId: user.id,
+      name: user.fullName || 'Passenger',
+      phone: user.phone,
+      isDemo: false,
+    };
+  }
+  return {
+    customerId: 'guest_user',
+    name: 'Guest Passenger',
+    phone: '',
+    isDemo: false,
+  };
+}
+
 export const CURRENT_CUSTOMER: CustomerIdentity = {
-  customerId: 'cust_gokul_01',
-  name: 'Gokul R.',
-  phone: '+91 98765 43210',
+  customerId: 'usr_authenticated',
+  name: 'Passenger',
+  phone: '',
   isDemo: false,
 };
 

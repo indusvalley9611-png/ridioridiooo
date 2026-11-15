@@ -94,7 +94,7 @@ export default function SplashScreen() {
           <View style={styles.brandTaglineContainer}>
             <Text style={styles.taglineText}>NEXT-GEN URBAN TRANSIT</Text>
             <View style={styles.limePill}>
-              <Text style={styles.limePillText}>PHASE 1 UI PREVIEW</Text>
+              <Text style={styles.limePillText}>SMART CARPOOL & TRANSIT</Text>
             </View>
           </View>
         </Animated.View>

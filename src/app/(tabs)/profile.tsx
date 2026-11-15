@@ -42,6 +42,7 @@ import type { ChattinessLevel } from '@/models/carpool';
 import { kycService, DriverKycProfile, UserPersonalProfile } from '@/services/kycService';
 import { useLanguage } from '@/context/LanguageContext';
 import { SupportedLanguage } from '@/services/i18nService';
+import { useAuth } from '@/context/AuthContext';
 
 // Redesigned profile subcomponents
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -57,13 +58,14 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { language, setLanguage, t, supportedLanguages, getLanguagesForCountry } = useLanguage();
+  const { user: authUser, signOut: authSignOut, updateProfile: authUpdateProfile } = useAuth();
 
   // State
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
   const [userProfile, setUserProfile] = useState<UserPersonalProfile>({
-    fullName: 'User',
-    phone: '',
-    email: '',
+    fullName: authUser?.fullName || '',
+    phone: authUser?.phone || '',
+    email: authUser?.email || '',
   });
   const [chattiness, setChattiness] = useState<ChattinessLevel>('BlaBla');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -81,9 +83,9 @@ export default function ProfileScreen() {
   const [langSearchQuery, setLangSearchQuery] = useState('');
   const [showAllLanguages, setShowAllLanguages] = useState(false);
 
-  // Edit profile form
-  const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
+  // Edit profile form (Name & Email editable, Phone read-only from auth)
+  const [editName, setEditName] = useState(authUser?.fullName || '');
+  const [editEmail, setEditEmail] = useState(authUser?.email || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Toast feedback
@@ -112,13 +114,18 @@ export default function ProfileScreen() {
         kycService.getUserProfile(),
       ]);
       setKycProfile(kyc);
-      setUserProfile(user);
-      setEditName(user.fullName || kyc.fullName || '');
-      setEditPhone(user.phone || kyc.phone || '');
+      setUserProfile({
+        fullName: authUser?.fullName || user.fullName || kyc.fullName || '',
+        phone: authUser?.phone || user.phone || kyc.phone || '',
+        email: authUser?.email || user.email || '',
+        avatarUrl: authUser?.avatarUrl || user.avatarUrl,
+      });
+      setEditName(authUser?.fullName || user.fullName || kyc.fullName || '');
+      setEditEmail(authUser?.email || user.email || '');
     } catch {
       // Keep fallbacks
     }
-  }, []);
+  }, [authUser]);
 
   useEffect(() => {
     loadData();
@@ -151,11 +158,21 @@ export default function ProfileScreen() {
     }
     setSavingProfile(true);
     try {
+      if (authUpdateProfile) {
+        await authUpdateProfile({
+          fullName: editName.trim(),
+          email: editEmail.trim(),
+        });
+      }
       const updated = await kycService.saveUserProfile({
         fullName: editName.trim(),
-        phone: editPhone.trim(),
+        email: editEmail.trim(),
       });
-      setUserProfile(updated);
+      setUserProfile((prev) => ({
+        ...prev,
+        fullName: editName.trim(),
+        email: editEmail.trim(),
+      }));
       setIsEditProfileOpen(false);
       showToast('Profile details updated');
     } catch {
@@ -227,11 +244,12 @@ export default function ProfileScreen() {
     showToast('Language updated');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setIsLogoutSheetOpen(false);
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     }
+    await authSignOut();
     router.replace('/welcome');
   };
 
@@ -700,7 +718,7 @@ export default function ProfileScreen() {
         </View>
       </ProfileBottomSheet>
 
-      {/* ── BOTTOM SHEET: EDIT PROFILE (NAME & PHONE) ── */}
+      {/* ── BOTTOM SHEET: EDIT PROFILE (NAME & EMAIL; PHONE IS READ-ONLY) ── */}
       <ProfileBottomSheet
         visible={isEditProfileOpen}
         onClose={() => setIsEditProfileOpen(false)}
@@ -717,15 +735,30 @@ export default function ProfileScreen() {
             placeholderTextColor="#94A3B8"
           />
 
-          <Text style={styles.inputLabel}>Mobile Phone Number</Text>
+          <Text style={styles.inputLabel}>Email Address</Text>
           <TextInput
             style={styles.sheetInput}
-            value={editPhone}
-            onChangeText={setEditPhone}
-            placeholder="+91 98765 43210"
+            value={editEmail}
+            onChangeText={setEditEmail}
+            placeholder="name@example.com"
             placeholderTextColor="#94A3B8"
-            keyboardType="phone-pad"
+            keyboardType="email-address"
+            autoCapitalize="none"
           />
+
+          <Text style={styles.inputLabel}>Mobile Phone Number (Verified Account)</Text>
+          <View style={styles.readOnlyPhoneBox}>
+            <Ionicons name="shield-checkmark" size={16} color="#059669" />
+            <Text style={styles.readOnlyPhoneText}>
+              {displayPhone || 'No verified phone'}
+            </Text>
+            <View style={styles.readOnlyBadge}>
+              <Text style={styles.readOnlyBadgeText}>Verified • Read-only</Text>
+            </View>
+          </View>
+          <Text style={styles.readOnlyPhoneHint}>
+            Your mobile number is tied to your verified auth session for passenger safety.
+          </Text>
 
           <TouchableOpacity
             style={styles.primarySheetBtn}
@@ -1164,6 +1197,40 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 15,
     color: '#0F172A',
+  },
+  readOnlyPhoneBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  readOnlyPhoneText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  readOnlyBadge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  readOnlyBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  readOnlyPhoneHint: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 6,
+    marginBottom: 4,
   },
   langSheetContainer: {
     paddingTop: 4,
