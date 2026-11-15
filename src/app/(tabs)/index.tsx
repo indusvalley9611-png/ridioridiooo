@@ -20,7 +20,7 @@
  * 5. Recent searches, popular intercity routes, and Driver publish banner
  */
 
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -49,6 +49,53 @@ import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/t
 const geocoder = new RealGeocodingProvider();
 const DEBOUNCE_MS = 120;
 
+// ── Date Formatting Helpers & Constants ──
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_FULL_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+const DAY_SHORT_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseIsoDate(iso: string): Date {
+  const parts = iso.split('-').map(Number);
+  if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+  return new Date();
+}
+
+function formatDisplayDate(d: Date, showPrefix: boolean = true): string {
+  const now = new Date();
+  const todayIso = toIsoDate(now);
+  const targetIso = toIsoDate(d);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomorrowIso = toIsoDate(tomorrow);
+
+  const dayName = DAY_SHORT_NAMES[d.getDay()];
+  const dayNum = d.getDate();
+  const monthName = MONTH_NAMES[d.getMonth()];
+  const year = d.getFullYear();
+  const nowYear = now.getFullYear();
+  const yearSuffix = year !== nowYear ? ` ${year}` : '';
+
+  if (targetIso === todayIso && showPrefix) {
+    return `Today, ${dayNum} ${monthName}`;
+  }
+  if (targetIso === tomorrowIso && showPrefix) {
+    return `Tomorrow, ${dayNum} ${monthName}`;
+  }
+  return `${dayName}, ${dayNum} ${monthName}${yearSuffix}`;
+}
+
 type SelectingField = 'from' | 'to' | null;
 
 const QUICK_POPULAR_CITIES = [
@@ -74,10 +121,12 @@ export default function HomeScreen() {
   // User Greeting
   const [userName, setUserName] = useState('Shivam');
 
-  // Search Card State
+  // Search Card State (Exact Calendar Dates)
   const [fromLocation, setFromLocation] = useState<ResolvedLocation | null>(trip.pickup || null);
   const [toLocation, setToLocation] = useState<ResolvedLocation | null>(trip.destination || null);
-  const [departureDate, setDepartureDate] = useState('Today');
+  const [departureIso, setDepartureIso] = useState<string>(() => toIsoDate(new Date()));
+  const [departureDate, setDepartureDate] = useState<string>(() => formatDisplayDate(new Date(), true));
+  const [returnIso, setReturnIso] = useState<string | null>(null);
   const [returnDate, setReturnDate] = useState<string | null>(null);
   const [passengerCount, setPassengerCount] = useState(1);
 
@@ -89,9 +138,10 @@ export default function HomeScreen() {
   const [isSearching, setIsSearching] = useState(false);
   const [recentList, setRecentList] = useState<RecentSearch[]>([]);
 
-  // Date Picker Modal
+  // Interactive Date Picker Modal
   const [dateModalVisible, setDateModalVisible] = useState(false);
   const [dateModalTarget, setDateModalTarget] = useState<'departure' | 'return'>('departure');
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
 
   // Passenger Modal
   const [passengerModalVisible, setPassengerModalVisible] = useState(false);
@@ -207,6 +257,77 @@ export default function HomeScreen() {
     setDestination(temp);
   };
 
+  // ── Date Options & Calendar Logic ──
+  const currentSystemDate = useMemo(() => new Date(), []);
+  const todayIso = useMemo(() => toIsoDate(currentSystemDate), [currentSystemDate]);
+
+  // Quick date options (Today, Tomorrow, and upcoming exact dates)
+  const quickDateOptions = useMemo(() => {
+    const now = new Date();
+    const list = [];
+    const baseDate = dateModalTarget === 'return' && departureIso ? parseIsoDate(departureIso) : now;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + i);
+      const iso = toIsoDate(d);
+      list.push({
+        iso,
+        dateObj: d,
+        display: formatDisplayDate(d, true),
+        shortDay:
+          i === 0 && dateModalTarget === 'departure'
+            ? 'Today'
+            : i === 1 && dateModalTarget === 'departure'
+            ? 'Tmrw'
+            : DAY_SHORT_NAMES[d.getDay()],
+        dayNum: d.getDate(),
+        month: MONTH_NAMES[d.getMonth()],
+      });
+    }
+    return list;
+  }, [dateModalTarget, departureIso]);
+
+  const isPrevMonthDisabled = useMemo(() => {
+    return (
+      calendarMonth.getFullYear() === currentSystemDate.getFullYear() &&
+      calendarMonth.getMonth() <= currentSystemDate.getMonth()
+    );
+  }, [calendarMonth, currentSystemDate]);
+
+  const handlePrevMonth = () => {
+    if (isPrevMonthDisabled) return;
+    setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1));
+  };
+
+  const handleSelectDate = (dateObj: Date) => {
+    triggerHaptic.selection();
+    const iso = toIsoDate(dateObj);
+    if (dateModalTarget === 'departure') {
+      setDepartureIso(iso);
+      setDepartureDate(formatDisplayDate(dateObj, true));
+      if (returnIso && returnIso < iso) {
+        setReturnIso(null);
+        setReturnDate(null);
+      }
+    } else {
+      setReturnIso(iso);
+      setReturnDate(formatDisplayDate(dateObj, false));
+    }
+    setDateModalVisible(false);
+  };
+
+  const { startOffset, daysInMonth } = useMemo(() => {
+    const yr = calendarMonth.getFullYear();
+    const mo = calendarMonth.getMonth();
+    const firstWeekday = new Date(yr, mo, 1).getDay(); // 0 is Sun, 1 is Mon...
+    const offset = (firstWeekday + 6) % 7;
+    const totalDays = new Date(yr, mo + 1, 0).getDate();
+    return { startOffset: offset, daysInMonth: totalDays };
+  }, [calendarMonth]);
+
   // Execute Search
   const handleSearch = () => {
     if (!fromLocation) {
@@ -225,7 +346,7 @@ export default function HomeScreen() {
         origin: fromLocation.name,
         destination: toLocation.name,
         seats: String(passengerCount),
-        date: departureDate,
+        date: departureIso,
       },
     });
   };
@@ -332,6 +453,7 @@ export default function HomeScreen() {
               onPress={() => {
                 triggerHaptic.selection();
                 setDateModalTarget('departure');
+                setCalendarMonth(parseIsoDate(departureIso));
                 setDateModalVisible(true);
               }}
               activeOpacity={0.7}
@@ -351,6 +473,7 @@ export default function HomeScreen() {
               onPress={() => {
                 triggerHaptic.selection();
                 setDateModalTarget('return');
+                setCalendarMonth(returnIso ? parseIsoDate(returnIso) : parseIsoDate(departureIso));
                 setDateModalVisible(true);
               }}
               activeOpacity={0.7}
@@ -359,7 +482,10 @@ export default function HomeScreen() {
                 <Text style={styles.rowLabel}>Return</Text>
                 {returnDate && (
                   <TouchableOpacity
-                    onPress={() => setReturnDate(null)}
+                    onPress={() => {
+                      setReturnDate(null);
+                      setReturnIso(null);
+                    }}
                     hitSlop={6}
                   >
                     <Ionicons name="close" size={14} color="#94A3B8" />
@@ -535,45 +661,188 @@ export default function HomeScreen() {
         </SafeAreaView>
       </Modal>
 
-      {/* ─── Departure / Return Date Modal ─── */}
+      {/* ─── BlaBlaCar Interactive Calendar Date Picker Modal ─── */}
       <Modal
         visible={dateModalVisible}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setDateModalVisible(false)}
       >
         <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.datePickerSheet}>
+            {/* Sheet Header */}
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>
-                {dateModalTarget === 'departure' ? 'Select Departure Date' : 'Select Return Date'}
-              </Text>
-              <TouchableOpacity onPress={() => setDateModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#0F172A" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sheetTitle}>
+                  {dateModalTarget === 'departure' ? 'Select Departure Date' : 'Select Return Date'}
+                </Text>
+                <Text style={styles.sheetSubtitle}>
+                  {dateModalTarget === 'departure'
+                    ? 'Pick your exact travel date'
+                    : 'Choose your return trip date'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setDateModalVisible(false)}
+                hitSlop={8}
+                style={styles.closeBtnCircle}
+              >
+                <Ionicons name="close" size={20} color="#0F172A" />
               </TouchableOpacity>
             </View>
 
-            {['Today', 'Tomorrow', 'This Friday', 'This Saturday', 'This Sunday', 'Next Week'].map((option, i) => (
+            {/* Quick Date Chips Bar */}
+            <Text style={styles.sectionMiniLabel}>QUICK SELECT</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quickDateRow}
+            >
+              {quickDateOptions.map((opt) => {
+                const isSelected =
+                  (dateModalTarget === 'departure' ? departureIso : returnIso) === opt.iso;
+                return (
+                  <TouchableOpacity
+                    key={opt.iso}
+                    style={[styles.quickDateChip, isSelected && styles.quickDateChipActive]}
+                    onPress={() => handleSelectDate(opt.dateObj)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.quickDateChipSub,
+                        isSelected && styles.quickDateChipSubActive,
+                      ]}
+                    >
+                      {opt.shortDay}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.quickDateChipMain,
+                        isSelected && styles.quickDateChipMainActive,
+                      ]}
+                    >
+                      {opt.dayNum} {opt.month}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {/* Month Navigation */}
+            <View style={styles.calendarNavRow}>
               <TouchableOpacity
-                key={i}
-                style={styles.dateOptionItem}
-                onPress={() => {
-                  triggerHaptic.selection();
-                  if (dateModalTarget === 'departure') {
-                    setDepartureDate(option);
-                  } else {
-                    setReturnDate(option);
-                  }
-                  setDateModalVisible(false);
-                }}
+                onPress={handlePrevMonth}
+                disabled={isPrevMonthDisabled}
+                style={[styles.monthNavBtn, isPrevMonthDisabled && styles.monthNavBtnDisabled]}
+                hitSlop={8}
               >
-                <Ionicons name="calendar-outline" size={20} color="#0284C7" style={{ marginRight: 12 }} />
-                <Text style={styles.dateOptionText}>{option}</Text>
-                {(dateModalTarget === 'departure' ? departureDate : returnDate) === option && (
-                  <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
-                )}
+                <Ionicons
+                  name="chevron-back"
+                  size={20}
+                  color={isPrevMonthDisabled ? '#CBD5E1' : '#0F172A'}
+                />
               </TouchableOpacity>
-            ))}
+
+              <Text style={styles.monthNavTitle}>
+                {MONTH_FULL_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
+              </Text>
+
+              <TouchableOpacity
+                onPress={handleNextMonth}
+                style={styles.monthNavBtn}
+                hitSlop={8}
+              >
+                <Ionicons name="chevron-forward" size={20} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Weekday Column Headers (Mon - Sun) */}
+            <View style={styles.weekdayHeaderRow}>
+              {WEEKDAY_HEADERS.map((day, idx) => (
+                <View key={idx} style={styles.weekdayHeaderCol}>
+                  <Text style={styles.weekdayHeaderText}>{day}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Calendar Days Grid */}
+            <View style={styles.calendarGrid}>
+              {/* Empty leading cells */}
+              {Array.from({ length: startOffset }).map((_, idx) => (
+                <View key={`empty-${idx}`} style={styles.calendarDayCell} />
+              ))}
+
+              {/* Real month days */}
+              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+                const dayDate = new Date(
+                  calendarMonth.getFullYear(),
+                  calendarMonth.getMonth(),
+                  day
+                );
+                const iso = toIsoDate(dayDate);
+                const isPast = iso < todayIso;
+                const isBeforeDeparture =
+                  dateModalTarget === 'return' && iso < departureIso;
+                const isDisabled = isPast || isBeforeDeparture;
+                const isSelected =
+                  (dateModalTarget === 'departure' ? departureIso : returnIso) === iso;
+                const isToday = iso === todayIso;
+                const isDepartureMark =
+                  dateModalTarget === 'return' && iso === departureIso;
+
+                return (
+                  <TouchableOpacity
+                    key={iso}
+                    style={styles.calendarDayCell}
+                    disabled={isDisabled}
+                    onPress={() => handleSelectDate(dayDate)}
+                    activeOpacity={0.7}
+                  >
+                    <View
+                      style={[
+                        styles.calendarDayInner,
+                        isSelected && styles.calendarDaySelected,
+                        isToday && !isSelected && styles.calendarDayToday,
+                        isDepartureMark && !isSelected && styles.calendarDayDepartureMark,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.calendarDayText,
+                          isDisabled && styles.calendarDayTextDisabled,
+                          isToday && !isSelected && styles.calendarDayTextToday,
+                          isSelected && styles.calendarDayTextSelected,
+                        ]}
+                      >
+                        {day}
+                      </Text>
+                      {isToday && !isSelected && (
+                        <View style={styles.todayIndicatorDot} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Footer / Clear Return Option */}
+            {dateModalTarget === 'return' && (
+              <View style={styles.returnModalFooter}>
+                <TouchableOpacity
+                  style={styles.clearReturnBtn}
+                  onPress={() => {
+                    setReturnIso(null);
+                    setReturnDate(null);
+                    setDateModalVisible(false);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#64748B" style={{ marginRight: 6 }} />
+                  <Text style={styles.clearReturnBtnText}>No Return Trip (One-Way)</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </SafeAreaView>
       </Modal>
@@ -989,15 +1258,182 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 16,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   sheetTitle: {
     fontSize: 17,
     fontWeight: '800',
     color: '#0F172A',
+  },
+  sheetSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  closeBtnCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionMiniLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+    letterSpacing: 0.5,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  quickDateRow: {
+    paddingBottom: 6,
+    gap: 8,
+  },
+  quickDateChip: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    minWidth: 78,
+  },
+  quickDateChipActive: {
+    backgroundColor: '#0284C7',
+    borderColor: '#0284C7',
+  },
+  quickDateChipSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  quickDateChipSubActive: {
+    color: '#E0F2FE',
+  },
+  quickDateChipMain: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  quickDateChipMainActive: {
+    color: '#FFFFFF',
+  },
+  calendarNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  monthNavBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthNavBtnDisabled: {
+    opacity: 0.3,
+  },
+  monthNavTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  weekdayHeaderRow: {
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+  weekdayHeaderCol: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  weekdayHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarDayCell: {
+    width: '14.28%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 2,
+  },
+  calendarDayInner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  calendarDaySelected: {
+    backgroundColor: '#0284C7',
+  },
+  calendarDayToday: {
+    borderWidth: 1.5,
+    borderColor: '#0284C7',
+  },
+  calendarDayDepartureMark: {
+    backgroundColor: '#E0F2FE',
+  },
+  calendarDayText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  calendarDayTextDisabled: {
+    color: '#CBD5E1',
+  },
+  calendarDayTextToday: {
+    color: '#0284C7',
+    fontWeight: '800',
+  },
+  calendarDayTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  todayIndicatorDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#0284C7',
+    position: 'absolute',
+    bottom: 3,
+  },
+  returnModalFooter: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  clearReturnBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+  },
+  clearReturnBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
   },
   dateOptionItem: {
     flexDirection: 'row',

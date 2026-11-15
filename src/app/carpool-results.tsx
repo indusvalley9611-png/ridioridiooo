@@ -337,23 +337,35 @@ export default function CarpoolResultsScreen() {
   const destinationQuery = params.destination || 'Chennai';
   const seatsCount = parseInt(params.seats || '1', 10);
 
-  // ── Date options (next 6 days) ──
+  // ── Date options (next 14 days + dynamic selected date) ──
   const dateOptions = useMemo(() => {
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const list = [];
     const now = new Date();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 14; i++) {
       const d = new Date(now.getTime() + i * 86400000);
       list.push({
         label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`,
-        shortDay: days[d.getDay()],
+        shortDay: i === 0 ? 'Today' : i === 1 ? 'Tmrw' : days[d.getDay()],
         shortDate: `${d.getDate()} ${months[d.getMonth()]}`,
         iso: d.toISOString().split('T')[0],
       });
     }
+    // If params.date is provided and outside the default 14 days, add it
+    if (params.date && !list.some((o) => o.iso === params.date)) {
+      const parsed = new Date(params.date);
+      if (!isNaN(parsed.getTime())) {
+        list.push({
+          label: `${days[parsed.getDay()]}, ${parsed.getDate()} ${months[parsed.getMonth()]}`,
+          shortDay: days[parsed.getDay()],
+          shortDate: `${parsed.getDate()} ${months[parsed.getMonth()]}`,
+          iso: params.date,
+        });
+      }
+    }
     return list;
-  }, []);
+  }, [params.date]);
 
   const [selectedDate, setSelectedDate] = useState(params.date || dateOptions[0].iso);
   const [sortFilter, setSortFilter] = useState<SortFilter>('all');
