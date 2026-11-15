@@ -15,14 +15,14 @@ export default function TabLayout() {
       return [
         styles.tabBar,
         {
-          height: 74,
+          height: 86,
           paddingTop: 6,
-          paddingBottom: 16,
+          paddingBottom: 28,
         },
       ];
     }
-    const safeBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 10);
-    const height = Platform.OS === 'ios' ? 84 : 68 + safeBottom;
+    const safeBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 28 : 16);
+    const height = Platform.OS === 'ios' ? 88 : 72 + safeBottom;
     return [
       styles.tabBar,
       {
@@ -122,16 +122,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     marginTop: 2,
-    marginBottom: 2,
+    marginBottom: 0,
+    lineHeight: 14,
   },
   tabBarItem: {
-    paddingVertical: 2,
-    justifyContent: 'center',
+    paddingTop: 6,
+    paddingBottom: 16,
+    justifyContent: 'flex-start',
     alignItems: 'center',
   },
   iconContainer: {
     width: 36,
-    height: 28,
+    height: 26,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: borderRadius.md,
