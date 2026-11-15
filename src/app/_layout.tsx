@@ -28,11 +28,11 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
       firstSegment === 'location-search' ||
       firstSegment === 'carpool-results';
 
-    // Tabs: Home search (index) is public for exploring, but profile, publish, rides require auth!
+    // Tabs are fully explorable by guests without bounce-back loops.
+    // Each tab provides contextual guest-friendly state and sign-in prompts.
     const isTabs = firstSegment === '(tabs)';
-    const isProtectedTab =
-      isTabs && (secondSegment === 'profile' || secondSegment === 'publish' || secondSegment === 'rides');
 
+    // Deep private actions that strictly require an authenticated account
     const isProtectedDeepRoute =
       !isPublicLanding &&
       !isTabs &&
@@ -41,18 +41,11 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         firstSegment === 'ride-status' ||
         firstSegment === 'chat');
 
-    if (!isAuthenticated) {
-      if (isProtectedTab) {
-        router.replace({
-          pathname: '/welcome',
-          params: { redirect: `/(tabs)/${secondSegment}` },
-        });
-      } else if (isProtectedDeepRoute) {
-        router.replace({
-          pathname: '/welcome',
-          params: { redirect: `/${segments.join('/')}` },
-        });
-      }
+    if (!isAuthenticated && isProtectedDeepRoute) {
+      router.replace({
+        pathname: '/welcome',
+        params: { redirect: `/${segments.join('/')}` },
+      });
     }
   }, [isAuthenticated, isLoading, segments, router]);
 

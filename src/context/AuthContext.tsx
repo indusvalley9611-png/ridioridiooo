@@ -41,7 +41,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshUser();
+    let isMounted = true;
+    (async () => {
+      try {
+        const current = await authService.getCurrentUser();
+        if (isMounted) setUser(current);
+      } catch {
+        if (isMounted) setUser(null);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    })();
 
     // Listen to Supabase auth state change if live
     if (isSupabaseConfigured()) {

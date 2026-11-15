@@ -25,6 +25,7 @@ import { colors, spacing, borderRadius, typography, shadows } from '@/theme/toke
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { rideService } from '@/services/rideService';
 import { CarpoolService } from '@/services/carpoolService';
+import { useAuth } from '@/context/AuthContext';
 import type { Booking } from '@/models/types';
 import type { CarpoolTicket, CarpoolRide } from '@/models/carpool';
 
@@ -267,6 +268,7 @@ function EmptyState({ emoji, title, subtitle, ctaLabel, onCta }: EmptyStateProps
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function MyRidesScreen() {
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const [activeTab, setActiveTab] = useState<TabView>('upcoming');
 
   // Carpool State
@@ -373,6 +375,21 @@ export default function MyRidesScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
         }
       >
+        {!isAuthenticated && (
+          <View style={styles.guestBanner}>
+            <Ionicons name="information-circle-outline" size={18} color="#0D9488" />
+            <Text style={styles.guestBannerText}>
+              Viewing as Guest. Sign in to view and sync your personal rides.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/rides' } })}
+              style={styles.guestBannerBtn}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.guestBannerBtnText}>Sign In</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {isLoading ? (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={colors.primary} />
@@ -528,6 +545,36 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     fontSize: typography.fontSizes.sm,
     color: colors.textSecondary,
+  },
+
+  guestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 16,
+    gap: 8,
+  },
+  guestBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#0F766E',
+    fontWeight: '500',
+    lineHeight: 16,
+  },
+  guestBannerBtn: {
+    backgroundColor: '#0D9488',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  guestBannerBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 
   // ── Empty State ──

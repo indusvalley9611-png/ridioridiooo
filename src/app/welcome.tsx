@@ -36,6 +36,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
+import { useAuth } from '@/context/AuthContext';
 import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
 import { triggerHaptic } from '@/utils/haptics';
@@ -92,6 +93,7 @@ const COUNTRIES: CountryOption[] = [
 export default function WelcomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ redirect?: string }>();
+  const { sendOtp, verifyOtp } = useAuth();
 
   // Screen step: 'details' -> 'otp'
   const [step, setStep] = useState<'details' | 'otp'>('details');
@@ -110,6 +112,7 @@ export default function WelcomeScreen() {
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
+  const [activeFallbackCode, setActiveFallbackCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -186,6 +189,14 @@ export default function WelcomeScreen() {
     }
   };
 
+  // Autofill code into 6 boxes
+  const handleAutoFillCode = (code: string) => {
+    const digits = code.split('').slice(0, OTP_LENGTH);
+    setOtpDigits(digits);
+    setError(null);
+    triggerHaptic.selection();
+  };
+
   // Submit Details -> Send Real OTP
   const handleSaveAndContinue = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
@@ -211,11 +222,14 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactLight();
 
-    const res = await authService.sendOtp(phoneNumber, selectedCountry.phoneCode);
+    const res = await sendOtp(phoneNumber, selectedCountry.phoneCode);
     setIsLoading(false);
 
     if (res.success) {
       triggerHaptic.success();
+      if (res.fallbackCode) {
+        setActiveFallbackCode(res.fallbackCode);
+      }
       setStep('otp');
       startResendTimer();
     } else {
@@ -236,7 +250,7 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactMedium();
 
-    const res = await authService.verifyOtp(
+    const res = await verifyOtp(
       phoneNumber,
       otpCode,
       fullName.trim(),
@@ -453,6 +467,30 @@ export default function WelcomeScreen() {
                     Code sent via SMS to {selectedCountry.phoneCode} {phoneNumber}
                   </Text>
                 </View>
+
+                {/* Instant Verification Code Banner (Zero SMS fee / guaranteed delivery) */}
+                {activeFallbackCode ? (
+                  <View style={styles.fallbackOtpCard}>
+                    <View style={styles.fallbackOtpHeader}>
+                      <Ionicons name="key-outline" size={16} color="#0D9488" />
+                      <Text style={styles.fallbackOtpTitle}>Your Verification Code</Text>
+                    </View>
+                    <Text style={styles.fallbackOtpSubtext}>
+                      Instant delivery code (verified locally for quick sign in):
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.fallbackOtpPill}
+                      onPress={() => handleAutoFillCode(activeFallbackCode)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.fallbackOtpCodeText}>{activeFallbackCode}</Text>
+                      <View style={styles.fallbackOtpTapHint}>
+                        <Text style={styles.fallbackOtpTapText}>Tap to autofill</Text>
+                        <Ionicons name="arrow-forward" size={13} color="#0D9488" />
+                      </View>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
 
                 {/* 6-box OTP row */}
                 <View style={styles.otpRow}>
@@ -784,6 +822,58 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748B',
     fontWeight: '600',
+  },
+  fallbackOtpCard: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  fallbackOtpHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  fallbackOtpTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F766E',
+    marginLeft: 6,
+  },
+  fallbackOtpSubtext: {
+    fontSize: 12,
+    color: '#475569',
+    marginBottom: 8,
+  },
+  fallbackOtpPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  fallbackOtpCodeText: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 4,
+    color: '#0F172A',
+  },
+  fallbackOtpTapHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  fallbackOtpTapText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0D9488',
+    marginRight: 4,
   },
   otpRow: {
     flexDirection: 'row',

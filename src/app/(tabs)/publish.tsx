@@ -31,10 +31,12 @@ import { CarpoolService } from '@/services/carpoolService';
 import { kycService, DriverKycProfile } from '@/services/kycService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAuth } from '@/context/AuthContext';
 
 export default function PublishRideScreen() {
   const router = useRouter();
   const { t } = useLanguage();
+  const { isAuthenticated } = useAuth();
 
   // Driver Profile & KYC
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
@@ -390,12 +392,23 @@ export default function PublishRideScreen() {
 
                 <TouchableOpacity
                   style={styles.gatePrimaryBtn}
-                  onPress={() => router.push('/driver-verification' as any)}
+                  onPress={() => {
+                    if (!isAuthenticated) {
+                      router.push({
+                        pathname: '/welcome',
+                        params: { redirect: '/driver-verification' },
+                      });
+                    } else {
+                      router.push('/driver-verification' as any);
+                    }
+                  }}
                   activeOpacity={0.88}
                 >
                   <Ionicons name="document-attach" size={18} color="#FFFFFF" />
                   <Text style={styles.gatePrimaryBtnText}>
-                    {kycProfile?.status === 'under_review'
+                    {!isAuthenticated
+                      ? 'Sign In to Verify Driver Account'
+                      : kycProfile?.status === 'under_review'
                       ? 'View Uploaded Documents'
                       : 'Submit Documents for Verification'}
                   </Text>

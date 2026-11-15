@@ -340,13 +340,41 @@ export default function ProfileScreen() {
           <Text style={styles.pageTitle}>{t('profile') || 'Profile'}</Text>
           <TouchableOpacity
             style={styles.pageHeaderGear}
-            onPress={() => setIsEditProfileOpen(true)}
+            onPress={() => {
+              if (!authUser) {
+                router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } });
+              } else {
+                setIsEditProfileOpen(true);
+              }
+            }}
             hitSlop={8}
             accessibilityLabel="Edit Profile"
           >
             <Ionicons name="settings-outline" size={21} color="#334155" />
           </TouchableOpacity>
         </View>
+
+        {/* Guest Banner if not authenticated */}
+        {!authUser ? (
+          <View style={styles.guestBanner}>
+            <View style={styles.guestBannerIcon}>
+              <Ionicons name="person-circle-outline" size={26} color="#0D9488" />
+            </View>
+            <View style={styles.guestBannerContent}>
+              <Text style={styles.guestBannerTitle}>Exploring as Guest</Text>
+              <Text style={styles.guestBannerSub}>
+                Sign in with mobile OTP to manage rides, vehicle KYC, and sync bookings.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.guestBannerBtn}
+              onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.guestBannerBtnText}>Sign In</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {/* ── 1. HERO PROFILE HEADER ── */}
         <ProfileHeader
@@ -552,16 +580,27 @@ export default function ProfileScreen() {
           onFindRidePress={() => router.push('/(tabs)' as any)}
         />
 
-        {/* ── 9. LOG OUT BUTTON ── */}
-        <TouchableOpacity
-          style={styles.ghostLogoutBtn}
-          onPress={() => setIsLogoutSheetOpen(true)}
-          activeOpacity={0.7}
-          accessibilityLabel="Log out of account"
-        >
-          <Ionicons name="log-out-outline" size={18} color="#EF4444" />
-          <Text style={styles.ghostLogoutText}>Log Out</Text>
-        </TouchableOpacity>
+        {/* ── 9. AUTH ACTION BUTTON (Sign In for guest, Log Out for authenticated) ── */}
+        {!authUser ? (
+          <TouchableOpacity
+            style={styles.signInCtaBtn}
+            onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
+            activeOpacity={0.88}
+          >
+            <Ionicons name="log-in-outline" size={18} color="#064E3B" />
+            <Text style={styles.signInCtaText}>Sign In / Register with Mobile</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.ghostLogoutBtn}
+            onPress={() => setIsLogoutSheetOpen(true)}
+            activeOpacity={0.7}
+            accessibilityLabel="Log out of account"
+          >
+            <Ionicons name="log-out-outline" size={18} color="#EF4444" />
+            <Text style={styles.ghostLogoutText}>Log Out</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       {/* ── BOTTOM SHEET: AVATAR ACTIONS ── */}
@@ -1044,6 +1083,70 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#334155',
+  },
+  guestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 18,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    padding: 12,
+    gap: 10,
+  },
+  guestBannerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestBannerContent: {
+    flex: 1,
+  },
+  guestBannerTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  guestBannerSub: {
+    fontSize: 11.5,
+    color: '#475569',
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  guestBannerBtn: {
+    backgroundColor: '#0D9488',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  guestBannerBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  signInCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1.5,
+    borderColor: '#6EE7B7',
+    marginHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 20,
+    paddingVertical: 14,
+    borderRadius: 18,
+  },
+  signInCtaText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#064E3B',
   },
   ghostLogoutBtn: {
     flexDirection: 'row',

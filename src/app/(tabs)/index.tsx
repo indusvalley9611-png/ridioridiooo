@@ -391,7 +391,7 @@ export default function HomeScreen() {
             <Ionicons name="chatbubbles" size={24} color="#0284C7" />
           </View>
           <Text style={styles.greetingText}>
-            {userName ? `Hello, ${userName}!` : 'Welcome to NEXORA!'}
+            {userName ? `Hello, ${userName}!` : 'Hello, User!'}
           </Text>
         </View>
 
