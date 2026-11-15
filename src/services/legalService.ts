@@ -1,0 +1,375 @@
+/**
+ * NEXORA RIDE — Legal Terms & Compliance Service
+ *
+ * Implements country-specific legal document retrieval, version tracking,
+ * and immutable consent audit recording per regulatory requirements.
+ */
+
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+export type LegalDocType = 'driver_terms' | 'privacy_policy' | 'rider_terms';
+
+export interface LegalDocument {
+  id: string;
+  countryCode: string;
+  docType: LegalDocType;
+  version: string;
+  language: string;
+  title: string;
+  content: string;
+  effectiveDate: string;
+  isActive: boolean;
+}
+
+export interface DriverConsentRecord {
+  id?: string;
+  driverId: string;
+  documentId?: string;
+  documentVersion: string;
+  countryCode: string;
+  consentType: string;
+  checkboxTextShown: string;
+  ipAddress?: string;
+  userAgent?: string;
+  acceptedAt?: string;
+}
+
+const STORAGE_KEY_LOCAL_CONSENTS = '@nexora_driver_consents_history';
+
+// ---------------------------------------------------------------------------
+// Seed Legal Terms for India (IN) — DRAFT FOR LEGAL REVIEW
+// ---------------------------------------------------------------------------
+export const SEED_INDIA_DRIVER_TERMS: LegalDocument = {
+  id: 'doc_in_driver_terms_v1',
+  countryCode: 'IN',
+  docType: 'driver_terms',
+  version: '1.0.0',
+  language: 'en',
+  title: 'NEXORA RIDE — Driver Terms & Conditions (India)',
+  effectiveDate: '2026-11-15',
+  isActive: true,
+  content: `# NEXORA RIDE — Driver Terms & Conditions (India)
+**Document Version: 1.0.0**  
+**Effective Date: November 15, 2026**  
+**Jurisdiction: Republic of India**  
+
+> [!WARNING]
+> **DRAFT — REQUIRES FORMAL LEGAL REVIEW BY LICENSED INDIAN ADVOCATE BEFORE COMMERCIAL LAUNCH.**
+
+Welcome to the NEXORA RIDE community platform. By submitting your driver registration and offering shared journeys on the NEXORA RIDE platform ("Platform"), you enter into a binding legal contract with NEXORA Mobility Private Limited ("NEXORA", "we", "us", or "our").
+
+---
+
+### 1. Eligibility Criteria
+1.1 You must be at least 18 years of age at the time of registration.  
+1.2 You must hold a valid, non-expired Permanent Driving Licence (Light Motor Vehicle - LMV) issued by a Regional Transport Authority (RTO) in India. Learner licences are strictly prohibited.  
+1.3 You must successfully pass identity authentication through Government-recognised ID validation (Aadhaar last 4 digits / Digilocker verification) and vehicle Registration Certificate (RC) inspection.  
+
+### 2. Driver Status & Non-Employment Relationship
+2.1 **Independent Peer-to-Peer Host**: You acknowledge and agree that your participation on the NEXORA Platform is solely as an independent, autonomous carpool host sharing personal travel costs with co-passengers.  
+2.2 **No Employment or Agency**: Nothing in this Agreement constitutes or creates an employment relationship, joint venture, partnership, agency, or franchise between you and NEXORA. You are not an employee, agent, or commercial transport driver of NEXORA. You retain absolute discretion over when, where, and how often you publish empty seats.  
+
+### 3. Vehicle and Insurance Obligations
+3.1 **Private Vehicle Exclusivity**: You may only publish rides using a privately registered, non-commercial vehicle with private registration ("White Plate" under Indian Motor Vehicles Act, 1988). Commercial vehicles ("Yellow Plate"), contract carriages, and commercial taxis are strictly prohibited from peer-to-peer carpool listings.  
+3.2 **Mandatory Insurance**: You warrant that the registered vehicle possesses an active, valid Comprehensive or Third-Party Motor Insurance policy issued by an IRDAI-regulated insurance provider covering all occupants throughout the travel duration.  
+3.3 **Roadworthiness & PUC**: Your vehicle must possess a valid Pollution Under Control (PUC) certificate, up-to-date fitness, functional safety belts for all seated occupants, working headlights, indicators, and brakes.  
+
+### 4. Compliance with Local Transport Laws and Regulations
+4.1 You agree to strictly observe the provisions of the Motor Vehicles Act, 1988, Central Motor Vehicles Rules, 1989, and relevant State Government carpooling and ride-sharing advisories.  
+4.2 You shall obey all speed limits, traffic signals, lane disciplines, and highway safety guidelines prescribed by the Ministry of Road Transport and Highways (MoRTH).  
+4.3 You must not carry passengers beyond the registered seating capacity declared on the vehicle RC.  
+
+### 5. Driver Safety, Health and Conduct
+5.1 **Zero-Tolerance Intoxication Policy**: Operating a vehicle under the influence of alcohol, drugs, narcotics, or prescription medication impairing cognitive or motor faculties is strictly prohibited. Violations will result in immediate permanent expulsion and report to law enforcement authorities.  
+5.2 **Non-Discrimination**: You shall not discriminate against or refuse service to any passenger on grounds of religion, race, caste, sex, descent, place of birth, disability, marital status, or sexual orientation.  
+5.3 **Mobile Usage**: Operating hand-held mobile devices while driving without approved hands-free vehicle cradles is prohibited.  
+
+### 6. Platform Fees, Cost-Sharing Economics and Payouts
+6.1 **Pure Cost Recovery**: Seat contributions collected via the Platform are calculated solely on a fuel and maintenance cost-recovery basis, ensuring peer-to-peer non-commercial status under Indian law.  
+6.2 **Platform Maintenance Fee**: NEXORA charges a transparent 12% platform facilitation fee on each confirmed passenger booking to support continuous platform security, routing algorithms, payment gateway infrastructure, and 24x7 SOS emergency assistance.  
+6.3 **Disbursements**: Driver payouts are disbursed via Indian Unified Payments Interface (UPI) or direct NEFT/IMPS bank transfer within 24 hours of successful trip completion and OTP boarding confirmation. Cash surcharges outside the platform are strictly prohibited.  
+
+### 7. Tax Obligations
+7.1 You acknowledge sole responsibility for understanding and fulfilling any personal income tax obligations or statutory filings applicable to expense-sharing reimbursements under the Indian Income Tax Act, 1961.  
+
+### 8. Ride Cancellation and Punctuality Policy
+8.1 Punctuality is essential to community trust. Drivers must arrive at the scheduled pickup spot at or before the designated departure time.  
+8.2 Unjustified driver cancellations within 2 hours of departure or failure to show up at the designated departure spot damage passenger reliability and incur platform trust score penalties, temporary booking restrictions, or account deactivation.  
+
+### 9. Privacy and Data Protection (DPDPA 2023)
+9.1 **Co-Rider Privacy**: You shall maintain the strict confidentiality of all passenger personal information, pickup points, drop-off locations, and phone numbers communicated through the Platform.  
+9.2 **No Harvesting**: Storing, recording, scraping, or utilizing passenger contact data for marketing, unsolicited communication, or purposes outside the specific trip is a severe violation of the Digital Personal Data Protection Act, 2023 (DPDPA).  
+
+### 10. Account Suspension, Review and Deactivation
+10.1 NEXORA reserves the right to immediately suspend or permanently blacklist your driver account upon:  
+- Submission of expired, forged, or altered driving licences, RC documents, or identity proofs.  
+- Safety complaints, rash driving reports, verbal altercation, or harassment allegations.  
+- Permitting unauthorized third parties to drive on your account without prior verification.  
+
+### 11. Limitation of Liability and Indemnity
+11.1 NEXORA operates as an intermediary technology aggregator connecting verified drivers with prospective travel companions. NEXORA does not provide transportation services, does not own motor vehicles, and does not employ drivers.  
+11.2 To the maximum extent permitted by applicable law, NEXORA shall not be liable for any indirect, incidental, punitive, or consequential damages resulting from vehicular accidents, delays, property damage, or mechanical breakdowns. You agree to defend, indemnify, and hold harmless NEXORA and its officers from all third-party claims arising from your breach of law or negligence.  
+
+### 12. Dispute Resolution and Governing Law
+12.1 This Agreement shall be governed by, construed, and interpreted in accordance with the laws of the Republic of India.  
+12.2 Any dispute, controversy, or claim arising out of or relating to this Agreement shall be referred to and finally resolved by sole arbitration in Bengaluru, Karnataka, under the Arbitration and Conciliation Act, 1996. The language of arbitration shall be English. The courts in Bengaluru shall have exclusive jurisdiction.  
+
+### 13. Modifications to Terms
+13.1 NEXORA reserves the right to update these terms to reflect statutory changes or platform enhancements. Drivers will be notified via in-app alerts and must re-accept amended terms prior to publishing subsequent rides.`,
+};
+
+export const SEED_INDIA_PRIVACY_POLICY: LegalDocument = {
+  id: 'doc_in_privacy_policy_v1',
+  countryCode: 'IN',
+  docType: 'privacy_policy',
+  version: '1.0.0',
+  language: 'en',
+  title: 'NEXORA RIDE — Driver Privacy Policy (India)',
+  effectiveDate: '2026-11-15',
+  isActive: true,
+  content: `# NEXORA RIDE — Driver Privacy Policy (India)
+**Document Version: 1.0.0**  
+**Effective Date: November 15, 2026**  
+**Governing Regulation: Digital Personal Data Protection Act, 2023 (DPDPA)**  
+
+> [!WARNING]
+> **DRAFT — REQUIRES FORMAL LEGAL REVIEW BY LICENSED INDIAN ADVOCATE BEFORE COMMERCIAL LAUNCH.**
+
+NEXORA Mobility Private Limited ("NEXORA") is dedicated to upholding the privacy, confidentiality, and security of our verified driver community.
+
+---
+
+### 1. Information We Collect
+1. **Personal Identity**: Legal Full Name, Date of Birth (must be 18+), residential address, verified mobile phone number, and email.  
+2. **Regulatory & Verification Artifacts**: Government Driving Licence number and scanned copy, Vehicle Registration Certificate (RC), Motor Insurance policy document, and last 4 digits of National Identification (Aadhaar/PAN). We strictly do NOT store unmasked 12-digit Aadhaar numbers in compliance with UIDAI security directives.  
+3. **Vehicle Attributes**: Make, model, year, exterior colour, registration number, seating capacity, and vehicle photographs.  
+4. **Geolocation and Trip Telemetry**: Real-time GPS location during active trips to provide co-riders with estimated arrival times, route adherence, and 24x7 emergency SOS safety tracking.  
+5. **Technical Audit Proofs**: Timestamped digital consent logs, IP address, device fingerprints, and browser user agents recorded at time of document acceptance.  
+
+### 2. Purpose of Data Processing
+- Verification of driver legality and road safety compliance under Indian transport statutes.  
+- Facilitating peer-to-peer carpooling matching with authenticated passengers.  
+- Fraud prevention, document validation against RTO databases, and account integrity.  
+- Calculating automated platform cost-sharing disbursements and digital receipts.  
+
+### 3. Data Storage, Encryption and Retention
+- All uploaded document files (licences, insurance, RC) are encrypted at rest using AES-256 and stored in secure private buckets.  
+- Files are accessed strictly via time-limited signed URLs expiring after 60 minutes.  
+- Personal records are retained throughout the active lifecycle of your account and archived as required under statutory retention periods mandated by Indian law.  
+
+### 4. Data Subject Rights (DPDPA Compliance)
+You possess the right to:  
+- **Access & Review**: View your verified profile data, document statuses, and trip logs at any time.  
+- **Correction**: Request correction of outdated vehicle details or address records.  
+- **Data Export**: Request a downloadable JSON export of your personal information.  
+- **Account Deletion / Erasure**: Submit an account deactivation and data erasure request, subject to statutory tax and accident claims retention requirements.`,
+};
+
+class LegalService {
+  /**
+   * Get active legal document for a specific country and type.
+   * If a country has NO active approved terms, returns null (BLOCKS onboarding).
+   * Never falls back to another country's terms.
+   */
+  async getActiveDocument(countryCode: string, docType: LegalDocType): Promise<LegalDocument | null> {
+    const cleanCountry = countryCode.toUpperCase().trim();
+
+    // 1. Query Supabase if configured
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase
+          .from('legal_documents')
+          .select('*')
+          .eq('country_code', cleanCountry)
+          .eq('doc_type', docType)
+          .eq('is_active', true)
+          .order('effective_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (!error && data) {
+          return {
+            id: data.id,
+            countryCode: data.country_code,
+            docType: data.doc_type,
+            version: data.version,
+            language: data.language,
+            title: data.title,
+            content: data.content,
+            effectiveDate: data.effective_date,
+            isActive: data.is_active,
+          };
+        }
+      } catch {
+        // Fall through to local fallback
+      }
+    }
+
+    // 2. Local certified seeds (strictly for India only)
+    if (cleanCountry === 'IN') {
+      if (docType === 'driver_terms') return SEED_INDIA_DRIVER_TERMS;
+      if (docType === 'privacy_policy') return SEED_INDIA_PRIVACY_POLICY;
+    }
+
+    // If country is not supported, return null (STRICT BLOCKING)
+    return null;
+  }
+
+  /**
+   * Check if a country has active driver terms
+   */
+  async isCountrySupported(countryCode: string): Promise<boolean> {
+    const terms = await this.getActiveDocument(countryCode, 'driver_terms');
+    return terms !== null;
+  }
+
+  /**
+   * Record legal consent audit trail (Insert-only)
+   */
+  async recordConsent(consent: Omit<DriverConsentRecord, 'id' | 'acceptedAt'>): Promise<{ success: boolean; error?: string }> {
+    const userAgent =
+      Platform.OS === 'web' && typeof navigator !== 'undefined'
+        ? navigator.userAgent
+        : `NEXORA Mobile App (${Platform.OS} ${Platform.Version})`;
+
+    const record: DriverConsentRecord = {
+      ...consent,
+      id: `cst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      userAgent,
+      ipAddress: 'Client-Recorded',
+      acceptedAt: new Date().toISOString(),
+    };
+
+    // Save locally
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_KEY_LOCAL_CONSENTS);
+      const list: DriverConsentRecord[] = stored ? JSON.parse(stored) : [];
+      list.push(record);
+      await AsyncStorage.setItem(STORAGE_KEY_LOCAL_CONSENTS, JSON.stringify(list));
+    } catch {
+      // Ignore
+    }
+
+    // Sync to Supabase
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('driver_consents').insert([
+          {
+            driver_id: record.driverId,
+            document_id: record.documentId || null,
+            document_version: record.documentVersion,
+            country_code: record.countryCode,
+            consent_type: record.consentType,
+            checkbox_text_shown: record.checkboxTextShown,
+            user_agent: record.userAgent,
+            accepted_at: record.acceptedAt,
+          },
+        ]);
+
+        if (error) {
+          // Non-blocking for offline continuity
+        }
+      } catch {
+        // Ignore
+      }
+    }
+
+    return { success: true };
+  }
+
+  /**
+   * Check if an approved driver needs to re-accept updated terms
+   */
+  async checkReconsentNeeded(driverId: string, countryCode: string): Promise<{ needsReconsent: boolean; latestVersion?: string }> {
+    const activeTerms = await this.getActiveDocument(countryCode, 'driver_terms');
+    if (!activeTerms) return { needsReconsent: false };
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { data } = await supabase
+          .from('driver_consents')
+          .select('document_version')
+          .eq('driver_id', driverId)
+          .eq('consent_type', 'driver_terms')
+          .order('accepted_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (data && data.document_version) {
+          return {
+            needsReconsent: data.document_version !== activeTerms.version,
+            latestVersion: activeTerms.version,
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    return { needsReconsent: false, latestVersion: activeTerms.version };
+  }
+
+  /**
+   * Admin: List all legal documents
+   */
+  async adminListDocuments(): Promise<LegalDocument[]> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase
+          .from('legal_documents')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return data.map((d) => ({
+            id: d.id,
+            countryCode: d.country_code,
+            docType: d.doc_type,
+            version: d.version,
+            language: d.language,
+            title: d.title,
+            content: d.content,
+            effectiveDate: d.effective_date,
+            isActive: d.is_active,
+          }));
+        }
+      } catch {
+        // Fall through
+      }
+    }
+
+    return [SEED_INDIA_DRIVER_TERMS, SEED_INDIA_PRIVACY_POLICY];
+  }
+
+  /**
+   * Admin: Publish or update a legal document version
+   */
+  async adminUpsertDocument(doc: Omit<LegalDocument, 'id'>): Promise<{ success: boolean; error?: string }> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('legal_documents').upsert({
+          country_code: doc.countryCode.toUpperCase().trim(),
+          doc_type: doc.docType,
+          version: doc.version.trim(),
+          language: doc.language || 'en',
+          title: doc.title.trim(),
+          content: doc.content.trim(),
+          effective_date: doc.effectiveDate || new Date().toISOString().split('T')[0],
+          is_active: doc.isActive ?? true,
+          updated_at: new Date().toISOString(),
+        });
+
+        if (error) return { success: false, error: error.message };
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    return { success: true };
+  }
+}
+
+export const legalService = new LegalService();

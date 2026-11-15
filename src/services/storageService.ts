@@ -107,8 +107,7 @@ class StorageService {
     if (!isSupabaseConfigured()) {
       return {
         success: true,
-        url: `https://mock-storage.nexoraride.com/documents/${userId}/${docType}.${fileExt}`,
-        path: `${userId}/${docType}.${fileExt}`,
+        path: `${userId}/${docType}_${Date.now()}.${fileExt}`,
       };
     }
 

@@ -84,9 +84,9 @@ export default function PublishRideScreen() {
     try {
       const fresh = await kycService.getDriverProfile();
       setKycProfile(fresh);
-      if (fresh.status === 'verified') {
+      if (fresh.status === 'approved' || fresh.status === 'verified') {
         Alert.alert('🎉 Account Verified!', 'Your driver KYC has been verified and approved by the admin! The publishing studio is now unlocked.');
-      } else if (fresh.status === 'under_review') {
+      } else if (fresh.status === 'under_review' || fresh.status === 'submitted') {
         Alert.alert('Verification In Progress', 'Your documents are currently undergoing safety compliance review. Our team cross-checks every record before approving.');
       } else {
         Alert.alert('Verification Required', 'Please submit your Driving License and Vehicle RC documents.');
@@ -134,10 +134,10 @@ export default function PublishRideScreen() {
 
   const handlePublish = async () => {
     // 0. Strict KYC Approval Gate
-    if (kycProfile?.status !== 'verified') {
+    if (kycProfile?.status !== 'approved' && kycProfile?.status !== 'verified') {
       Alert.alert(
         'Driver Verification Required',
-        kycProfile?.status === 'under_review'
+        kycProfile?.status === 'under_review' || kycProfile?.status === 'submitted'
           ? 'Your documents have been submitted and are under review by our compliance team. You can publish rides as soon as we cross-check and approve your records.'
           : 'Under Indian Motor Vehicles Guidelines, you must submit your Driving License and Vehicle RC before publishing a ride.'
       );
@@ -311,12 +311,12 @@ export default function PublishRideScreen() {
           </View>
 
           {/* KYC Gate: Displayed when driver is NOT verified yet */}
-          {kycProfile?.status !== 'verified' ? (
+          {kycProfile?.status !== 'approved' && kycProfile?.status !== 'verified' ? (
             <View style={styles.gateContainer}>
               <View
                 style={[
                   styles.gateCard,
-                  kycProfile?.status === 'under_review'
+                  kycProfile?.status === 'under_review' || kycProfile?.status === 'submitted'
                     ? styles.gateCardReview
                     : styles.gateCardPending,
                 ]}

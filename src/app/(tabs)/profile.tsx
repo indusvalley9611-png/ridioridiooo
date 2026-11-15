@@ -259,7 +259,7 @@ export default function ProfileScreen() {
     ? 'User'
     : rawDisplayName;
   const displayPhone = userProfile.phone || kycProfile?.phone || '';
-  const isKycVerified = kycProfile?.status === 'verified';
+  const isKycVerified = kycProfile?.status === 'approved' || kycProfile?.status === 'verified';
   const hasDl = isKycVerified || !!kycProfile?.drivingLicenseNumber;
   const hasAadhaar = !!kycProfile?.nationalIdMasked || !!kycProfile?.aadhaarLast4;
 
@@ -530,9 +530,31 @@ export default function ProfileScreen() {
           />
         </View>
 
-        {/* ── 7. SUPPORT SECTION ── */}
+        {/* ── 7. SUPPORT & COMPLIANCE SECTION ── */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>SUPPORT</Text>
+          <Text style={styles.sectionLabel}>SUPPORT & COMPLIANCE</Text>
+
+          <SettingsRow
+            icon="shield-checkmark-outline"
+            iconBg="#F0FDFA"
+            iconColor="#0D9488"
+            title="Driver Verification & KYC"
+            subtitle="Submit licence, vehicle RC & accept country terms"
+            onPress={() => router.push('/driver-verification' as any)}
+          />
+
+          <View style={styles.rowDivider} />
+
+          <SettingsRow
+            icon="construct-outline"
+            iconBg="#F8FAFC"
+            iconColor="#475569"
+            title="Admin Verification Portal"
+            subtitle="Review driver applications & country legal terms"
+            onPress={() => router.push('/admin/drivers' as any)}
+          />
+
+          <View style={styles.rowDivider} />
 
           <SettingsRow
             icon="help-circle-outline"
@@ -561,6 +583,15 @@ export default function ProfileScreen() {
             >
               <Ionicons name="document-text-outline" size={14} color="#0D9488" />
               <Text style={styles.supportChipText}>FAQs</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.supportChip}
+              onPress={() => router.push('/driver-verification' as any)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="document-lock-outline" size={14} color="#0D9488" />
+              <Text style={styles.supportChipText}>Driver Terms</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

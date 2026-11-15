@@ -165,6 +165,9 @@ export default function RootLayout() {
                   <Stack.Screen name="location-search" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
                   <Stack.Screen name="ride-review" options={{ headerShown: false, animation: 'slide_from_right' }} />
                   <Stack.Screen name="ride-status" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="driver-verification" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="admin/drivers" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="admin/terms" options={{ headerShown: false, animation: 'slide_from_right' }} />
                   <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: 'slide_from_right' }} />
                   <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: 'slide_from_right' }} />
                   <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: 'slide_from_bottom' }} />

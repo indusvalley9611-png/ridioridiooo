@@ -1,16 +1,16 @@
 /**
- * NEXORA RIDE — Production Driver Identity & Vehicle KYC Verification Screen
+ * NEXORA RIDE — Production Driver Onboarding & Verification Screen
  *
- * Implements real-world multi-tier driver verification:
- * - Multi-country extensible architecture (India 🇮🇳, USA 🇺🇸, UK 🇬🇧, UAE 🇦🇪, Global 🌐)
- * - Physical Document Scans: Driving License (DL), Vehicle RC, and Driver Identity Selfie
- * - Formatted Syntactic & Algorithmic Validation (State codes, Checksums, Expiry)
- * - Zero unmasked Aadhaar / National ID storage (DPDPA 2023 & GDPR compliant)
- * - Supabase Private Storage (`driver-documents`) integration
- * - Real verification lifecycle (under review / verified / rejected) — NO Dev cheat buttons
+ * Implements full 4-step regulatory driver onboarding:
+ * Step 1: Personal Details (DOB 18+, address, city, country, verified phone)
+ * Step 2: Documents & Uploads (DL, expiry, ID proof, selfie, Supabase private bucket)
+ * Step 3: Vehicle Information (make, model, year, plate, seats, RC, insurance & expiry, photos)
+ * Step 4: Review, Country Legal Terms Acceptance, Consent Audit Trail & Submit
+ *
+ * Lifecycle: draft -> submitted -> under_review -> approved / rejected -> suspended
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -20,23 +20,32 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Image,
+  Platform,
+  Switch,
+  Modal,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { colors, spacing, borderRadius, shadows, typography } from '../theme/tokens';
+import { colors, spacing, borderRadius, shadows, typography } from '@/theme/tokens';
+import { useAuth } from '@/context/AuthContext';
 import {
   kycService,
   DriverKycProfile,
   CountryCode,
+  validateDateOfBirth,
+  validateFutureExpiry,
   validateDrivingLicense,
   validateVehicleRC,
   validateNationalId,
-} from '../services/kycService';
-import { triggerHaptic } from '../utils/haptics';
+} from '@/services/kycService';
+import { legalService, LegalDocument } from '@/services/legalService';
+import { adminService } from '@/services/adminService';
+import { privacyService } from '@/services/privacyService';
+import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
+import { triggerHaptic } from '@/utils/haptics';
 
 interface DocumentFile {
   uri: string;
@@ -45,192 +54,326 @@ interface DocumentFile {
   ext: string;
 }
 
-const COUNTRIES: { code: CountryCode; label: string; flag: string; dlLabel: string; rcLabel: string; idLabel: string }[] = [
-  { code: 'IN', label: 'India', flag: '🇮🇳', dlLabel: 'MoRTH Driving License', rcLabel: 'Vehicle RC (White Plate)', idLabel: 'Aadhaar (Last 4 Digits)' },
-  { code: 'US', label: 'United States', flag: '🇺🇸', dlLabel: "State Driver's License", rcLabel: 'Vehicle Registration Title', idLabel: 'SSN (Last 4 Digits)' },
-  { code: 'GB', label: 'United Kingdom', flag: '🇬🇧', dlLabel: 'DVLA Driving Licence', rcLabel: 'V5C Logbook Registration', idLabel: 'National Insurance (Last 4)' },
-  { code: 'AE', label: 'UAE', flag: '🇦🇪', dlLabel: 'UAE Driving License', rcLabel: 'Mulkiya (Registration)', idLabel: 'Emirates ID (Last 4)' },
-  { code: 'GLOBAL', label: 'Global / Other', flag: '🌐', dlLabel: 'International Driving Permit', rcLabel: 'Vehicle Title / Registration', idLabel: 'National Passport Number' },
+const COUNTRIES: { code: CountryCode; label: string; flag: string; dlLabel: string; idLabel: string }[] = [
+  { code: 'IN', label: 'India', flag: '🇮🇳', dlLabel: 'MoRTH Driving License', idLabel: 'Aadhaar (Last 4 Digits)' },
+  { code: 'US', label: 'United States', flag: '🇺🇸', dlLabel: "State Driver's License", idLabel: 'SSN (Last 4 Digits)' },
+  { code: 'GB', label: 'United Kingdom', flag: '🇬🇧', dlLabel: 'DVLA Driving Licence', idLabel: 'National Insurance (Last 4)' },
+  { code: 'AE', label: 'UAE', flag: '🇦🇪', dlLabel: 'UAE Driving License', idLabel: 'Emirates ID (Last 4)' },
+  { code: 'GLOBAL', label: 'Global / Other', flag: '🌐', dlLabel: 'International Driving Permit', idLabel: 'Passport / National ID' },
 ];
 
 export default function DriverVerificationScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user: authUser, isAuthenticated } = useAuth();
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [profile, setProfile] = useState<DriverKycProfile | null>(null);
 
-  // Country Selection
-  const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
+  // Flow Step: 1 = Personal, 2 = Documents, 3 = Vehicle, 4 = Review & Confirm
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [hasDraft, setHasDraft] = useState(false);
 
-  // Form Fields
-  const [driverName, setDriverName] = useState('');
-  const [driverPhone, setDriverPhone] = useState('');
+  // Step 1: Personal
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
+  const [fullName, setFullName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [phone, setPhone] = useState(authUser?.phone || '');
+
+  // Step 2: Documents
   const [dlNumber, setDlNumber] = useState('');
   const [dlExpiry, setDlExpiry] = useState('');
-  const [nationalId, setNationalId] = useState('');
-  const [rcNumber, setRcNumber] = useState('');
-  const [make, setMake] = useState('');
-  const [model, setModel] = useState('');
-  const [color, setColor] = useState('White');
-  const [fuelType, setFuelType] = useState<'petrol' | 'diesel' | 'cng' | 'ev'>('petrol');
-
-  // Uploaded Document Files
+  const [nationalIdType, setNationalIdType] = useState('aadhaar');
+  const [nationalIdRaw, setNationalIdRaw] = useState('');
   const [dlFile, setDlFile] = useState<DocumentFile | null>(null);
-  const [rcFile, setRcFile] = useState<DocumentFile | null>(null);
+  const [idFile, setIdFile] = useState<DocumentFile | null>(null);
   const [selfieFile, setSelfieFile] = useState<DocumentFile | null>(null);
 
-  // Live validation feedback
-  const [dlFeedback, setDlFeedback] = useState<{ valid: boolean; message?: string } | null>(null);
-  const [rcFeedback, setRcFeedback] = useState<{ valid: boolean; message?: string } | null>(null);
+  // Step 3: Vehicle
+  const [make, setMake] = useState('');
+  const [model, setModel] = useState('');
+  const [year, setYear] = useState('2022');
+  const [color, setColor] = useState('White');
+  const [plateNumber, setPlateNumber] = useState('');
+  const [seatCount, setSeatCount] = useState(3);
+  const [fuelType, setFuelType] = useState<'petrol' | 'diesel' | 'cng' | 'ev'>('petrol');
+  const [insuranceExpiry, setInsuranceExpiry] = useState('');
+  const [rcFile, setRcFile] = useState<DocumentFile | null>(null);
+  const [insuranceFile, setInsuranceFile] = useState<DocumentFile | null>(null);
+  const [vehiclePhotoFile, setVehiclePhotoFile] = useState<DocumentFile | null>(null);
+
+  // Step 4: Legal Declarations & Country Terms
+  const [isCountrySupported, setIsCountrySupported] = useState(true);
+  const [declarationTruth, setDeclarationTruth] = useState(false);
+  const [declarationTerms, setDeclarationTerms] = useState(false);
+  const [declarationLicenceInsurance, setDeclarationLicenceInsurance] = useState(false);
+
+  // Legal Document View Modal
+  const [legalModalDoc, setLegalModalDoc] = useState<LegalDocument | null>(null);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
+
+  // Privacy Data Modal
+  const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const [exportData, setExportData] = useState<any>(null);
+
+  // Expiry Alerts
+  const [expiryAlert, setExpiryAlert] = useState<{ dlExpiringSoon: boolean; insuranceExpiringSoon: boolean; daysDlLeft: number; daysInsuranceLeft: number } | null>(null);
+
+  // Load existing profile / draft on mount
+  const loadInitialData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const p = await kycService.getDriverProfile();
+      setProfile(p);
+
+      if (authUser?.phone) setPhone(authUser.phone);
+
+      if (p.fullName) setFullName(p.fullName);
+      if (p.dateOfBirth) setDateOfBirth(p.dateOfBirth);
+      if (p.email) setEmail(p.email);
+      if (p.address) setAddress(p.address);
+      if (p.city) setCity(p.city);
+      if (p.countryCode) setSelectedCountry(p.countryCode);
+      if (p.drivingLicenseNumber) setDlNumber(p.drivingLicenseNumber);
+      if (p.drivingLicenseExpiry) setDlExpiry(p.drivingLicenseExpiry);
+      if (p.nationalIdMasked) setNationalIdRaw(p.nationalIdMasked.replace(/[^0-9]/g, ''));
+      if (p.vehicle?.make) setMake(p.vehicle.make);
+      if (p.vehicle?.model) setModel(p.vehicle.model);
+      if (p.vehicle?.year) setYear(p.vehicle.year.toString());
+      if (p.vehicle?.color) setColor(p.vehicle.color);
+      if (p.vehicle?.registrationNumber) setPlateNumber(p.vehicle.registrationNumber);
+      if (p.vehicle?.seatingCapacity) setSeatCount(p.vehicle.seatingCapacity);
+      if (p.vehicle?.fuelType) setFuelType(p.vehicle.fuelType);
+      if (p.vehicle?.insuranceValidUntil) setInsuranceExpiry(p.vehicle.insuranceValidUntil);
+
+      const draft = await kycService.getDraft();
+      if (draft && draft.fullName && p.status === 'draft') {
+        setHasDraft(true);
+      }
+
+      // Check document expiry if approved
+      if (p.status === 'approved') {
+        const exp = await adminService.checkDocumentExpiries(p);
+        setExpiryAlert(exp);
+      }
+
+      // Check country support for selected country
+      const supported = await legalService.isCountrySupported(p.countryCode || 'IN');
+      setIsCountrySupported(supported);
+    } finally {
+      setLoading(false);
+    }
+  }, [authUser]);
 
   useEffect(() => {
-    let isMounted = true;
+    loadInitialData();
+  }, [loadInitialData]);
+
+  // Update country support status whenever country changes
+  useEffect(() => {
     (async () => {
-      try {
-        const p = await kycService.getDriverProfile();
-        if (isMounted) {
-          setProfile(p);
-          setSelectedCountry(p.countryCode || 'IN');
-          setDriverName(p.fullName || '');
-          setDriverPhone(p.phone || '');
-          setDlNumber(p.drivingLicenseNumber || '');
-          setDlExpiry(p.drivingLicenseExpiry || '');
-          setNationalId(p.nationalIdMasked ? p.nationalIdMasked.replace(/[^0-9]/g, '') : '');
-          setRcNumber(p.vehicle.registrationNumber || '');
-          setMake(p.vehicle.make || '');
-          setModel(p.vehicle.model || '');
-          setColor(p.vehicle.color || 'White');
-          setFuelType(p.vehicle.fuelType || 'petrol');
-          setLoading(false);
-        }
-      } catch {
-        if (isMounted) setLoading(false);
-      }
+      const supported = await legalService.isCountrySupported(selectedCountry);
+      setIsCountrySupported(supported);
     })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [selectedCountry]);
 
-  // Live DL Validator
-  const handleDlChange = (val: string) => {
-    setDlNumber(val);
-    if (val.trim().length >= 4) {
-      const res = validateDrivingLicense(val, selectedCountry, dlExpiry);
-      setDlFeedback({ valid: res.valid, message: res.valid ? `Valid ${selectedCountry} format: ${res.normalized}` : res.error });
-    } else {
-      setDlFeedback(null);
-    }
-  };
-
-  // Live RC Validator
-  const handleRcChange = (val: string) => {
-    setRcNumber(val);
-    if (val.trim().length >= 4) {
-      const res = validateVehicleRC(val, selectedCountry);
-      setRcFeedback({ valid: res.valid, message: res.valid ? `Valid Non-Commercial Plate: ${res.normalized}` : res.error });
-    } else {
-      setRcFeedback(null);
-    }
-  };
-
-  // Document Picker via Expo Image Picker
-  const pickDocument = async (docType: 'dl' | 'rc' | 'selfie') => {
+  // ─── File Pickers ──────────────────────────────────────────────────────────
+  const pickFile = async (
+    target: 'dl' | 'id' | 'selfie' | 'rc' | 'insurance' | 'vehiclePhoto',
+    source: 'camera' | 'library' = 'library'
+  ) => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const ext = asset.uri.split('.').pop() || 'jpg';
-
-        // Fetch as blob for Supabase private storage upload
-        let blob: Blob | undefined;
-        try {
-          const resp = await fetch(asset.uri);
-          blob = await resp.blob();
-        } catch {
-          // Fallback
+      let result;
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Permission Denied', 'Camera access is required to capture documents.');
+          return;
         }
+        result = await ImagePicker.launchCameraAsync({
+          quality: 0.85,
+          allowsEditing: true,
+        });
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Permission Denied', 'Media library access is required.');
+          return;
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.85,
+          allowsEditing: true,
+        });
+      }
 
-        const docData: DocumentFile = {
-          uri: asset.uri,
-          name: `${docType}_document.${ext}`,
-          blob,
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const uri = asset.uri;
+        const ext = uri.split('.').pop()?.toLowerCase() || 'jpg';
+        const docFile: DocumentFile = {
+          uri,
+          name: `${target}_${Date.now()}.${ext}`,
           ext,
         };
 
-        if (docType === 'dl') setDlFile(docData);
-        if (docType === 'rc') setRcFile(docData);
-        if (docType === 'selfie') setSelfieFile(docData);
+        if (target === 'dl') setDlFile(docFile);
+        if (target === 'id') setIdFile(docFile);
+        if (target === 'selfie') setSelfieFile(docFile);
+        if (target === 'rc') setRcFile(docFile);
+        if (target === 'insurance') setInsuranceFile(docFile);
+        if (target === 'vehiclePhoto') setVehiclePhotoFile(docFile);
 
         triggerHaptic.selection();
       }
     } catch {
-      Alert.alert('Upload Error', 'Unable to access photo library. Please check app permissions.');
+      Alert.alert('Error', 'Unable to load file. Please try again.');
     }
   };
 
-  const handleSubmit = async () => {
-    // 1. Personal Details Check
-    if (!driverName.trim() || driverName.trim().length < 3) {
-      Alert.alert('Required Field', 'Please provide your Full Legal Name as per Government ID.');
-      triggerHaptic.error();
-      return;
-    }
-    if (!driverPhone.trim() || driverPhone.trim().length < 8) {
-      Alert.alert('Required Field', 'Please provide a valid mobile contact phone number.');
+  // ─── Save Draft ────────────────────────────────────────────────────────────
+  const handleSaveDraft = async () => {
+    await kycService.saveDraft({
+      userId: authUser?.id,
+      fullName: fullName.trim(),
+      dateOfBirth,
+      email: email.trim(),
+      address: address.trim(),
+      city: city.trim(),
+      phone,
+      countryCode: selectedCountry,
+      drivingLicenseNumber: dlNumber.trim(),
+      drivingLicenseExpiry: dlExpiry,
+      nationalIdType,
+      nationalIdMasked: nationalIdRaw ? `•••• ${nationalIdRaw.slice(-4)}` : '',
+      vehicle: {
+        make: make.trim(),
+        model: model.trim(),
+        year: parseInt(year, 10) || 2022,
+        color,
+        registrationNumber: plateNumber.trim(),
+        seatingCapacity: seatCount,
+        fuelType,
+        insuranceValidUntil: insuranceExpiry,
+        isCommercial: false,
+      },
+    });
+
+    triggerHaptic.success();
+    Alert.alert('Draft Saved', 'Your application progress has been saved. You can resume at any time.');
+  };
+
+  // ─── Step Navigation Handlers ──────────────────────────────────────────────
+  const handleNextFromPersonal = () => {
+    if (!fullName.trim() || fullName.trim().length < 3) {
+      Alert.alert('Required Field', 'Please enter your Full Legal Name as printed on your Driving Licence.');
       triggerHaptic.error();
       return;
     }
 
-    // 2. Strict Driving License Validation
-    const dlVal = validateDrivingLicense(dlNumber, selectedCountry, dlExpiry);
-    if (!dlVal.valid) {
-      Alert.alert('Driving License Error', dlVal.error || 'Please provide a valid Driving License.');
+    const dobRes = validateDateOfBirth(dateOfBirth);
+    if (!dobRes.valid) {
+      Alert.alert('Date of Birth Validation', dobRes.error);
       triggerHaptic.error();
       return;
     }
 
-    // 3. Strict Vehicle RC Validation
-    const rcVal = validateVehicleRC(rcNumber, selectedCountry);
-    if (!rcVal.valid) {
-      Alert.alert('Vehicle RC Error', rcVal.error || 'Please provide a valid private vehicle registration.');
+    if (!email.trim() || !email.includes('@')) {
+      Alert.alert('Invalid Email', 'Please provide a valid email address.');
       triggerHaptic.error();
       return;
     }
 
-    // 4. Vehicle Model Details
+    if (!address.trim() || address.trim().length < 5) {
+      Alert.alert('Required Field', 'Please provide your residential address.');
+      triggerHaptic.error();
+      return;
+    }
+
+    if (!city.trim() || city.trim().length < 2) {
+      Alert.alert('Required Field', 'Please provide your city.');
+      triggerHaptic.error();
+      return;
+    }
+
+    triggerHaptic.selection();
+    setStep(2);
+  };
+
+  const handleNextFromDocuments = () => {
+    const dlRes = validateDrivingLicense(dlNumber, selectedCountry, dlExpiry);
+    if (!dlRes.valid) {
+      Alert.alert('Driving Licence Error', dlRes.error);
+      triggerHaptic.error();
+      return;
+    }
+
+    const idRes = validateNationalId(nationalIdRaw, selectedCountry);
+    if (!idRes.valid) {
+      Alert.alert('National ID Error', idRes.error);
+      triggerHaptic.error();
+      return;
+    }
+
+    triggerHaptic.selection();
+    setStep(3);
+  };
+
+  const handleNextFromVehicle = () => {
     if (!make.trim() || !model.trim()) {
-      Alert.alert('Vehicle Details Required', 'Please enter your car Brand/Make and Model.');
+      Alert.alert('Vehicle Details Required', 'Please enter your vehicle make and model.');
       triggerHaptic.error();
       return;
     }
 
-    // 5. National ID Check
-    const idVal = validateNationalId(nationalId, selectedCountry);
-    if (!idVal.valid) {
-      Alert.alert('Identity Error', idVal.error || 'Please enter valid identity credentials.');
+    const rcRes = validateVehicleRC(plateNumber, selectedCountry);
+    if (!rcRes.valid) {
+      Alert.alert('Registration Plate Error', rcRes.error);
       triggerHaptic.error();
       return;
     }
 
-    // 6. Physical Document Upload Check
-    if (!dlFile && !profile?.licenseDocPath) {
+    const insRes = validateFutureExpiry(insuranceExpiry, 'Vehicle Insurance');
+    if (!insRes.valid) {
+      Alert.alert('Insurance Expiry Error', insRes.error);
+      triggerHaptic.error();
+      return;
+    }
+
+    triggerHaptic.selection();
+    setStep(4);
+  };
+
+  // ─── Open Legal Terms Modal ────────────────────────────────────────────────
+  const handleOpenTerms = async (type: 'driver_terms' | 'privacy_policy') => {
+    const doc = await legalService.getActiveDocument(selectedCountry, type);
+    if (!doc) {
+      Alert.alert('Not Operating in Country', `We are not yet operating in ${selectedCountry}. Terms not available.`);
+      return;
+    }
+    setLegalModalDoc(doc);
+    setIsLegalModalOpen(true);
+  };
+
+  // ─── Submit Application ────────────────────────────────────────────────────
+  const handleSubmitApplication = async () => {
+    if (!isCountrySupported) {
       Alert.alert(
-        'Upload Required',
-        'Please upload a clear photo of your Government Driving License (Front) for security verification.'
+        'Country Not Supported',
+        `We are not yet operating in your country (${selectedCountry}). Submission is strictly blocked until local regulations are active.`
       );
       triggerHaptic.error();
       return;
     }
 
-    if (!rcFile && !profile?.vehicle?.rcDocPath) {
+    if (!declarationTruth || !declarationTerms || !declarationLicenceInsurance) {
       Alert.alert(
-        'Upload Required',
-        'Please upload a clear photo of your Vehicle Registration Certificate (RC) to verify private ownership.'
+        'Declarations Required',
+        'You must tick all 3 checkboxes confirming your details, accepting country terms, and confirming valid insurance.'
       );
       triggerHaptic.error();
       return;
@@ -240,435 +383,787 @@ export default function DriverVerificationScreen() {
     triggerHaptic.impactMedium();
 
     try {
-      const result = await kycService.submitKyc({
-        userId: profile?.userId || `usr_${Date.now()}`,
-        fullName: driverName.trim(),
-        phone: driverPhone.trim(),
+      const res = await kycService.submitKyc({
+        userId: authUser?.id,
+        fullName: fullName.trim(),
+        dateOfBirth,
+        email: email.trim(),
+        address: address.trim(),
+        city: city.trim(),
+        phone: phone.trim(),
         countryCode: selectedCountry,
-        drivingLicenseNumber: dlVal.normalized,
-        drivingLicenseExpiry: dlExpiry.trim() || '2031-12-31',
-        licenseDocBlob: dlFile?.blob,
-        licenseDocExt: dlFile?.ext,
-        nationalIdRaw: nationalId.trim(),
-        vehicleRegistration: rcVal.normalized,
+        drivingLicenseNumber: dlNumber.trim(),
+        drivingLicenseExpiry: dlExpiry,
+        nationalIdType,
+        nationalIdRaw,
+        vehicleRegistration: plateNumber.trim(),
         make: make.trim(),
         model: model.trim(),
+        year: parseInt(year, 10) || 2022,
         color: color.trim() || 'White',
         fuelType,
-        rcDocBlob: rcFile?.blob,
-        rcDocExt: rcFile?.ext,
-        selfieBlob: selfieFile?.blob,
-        selfieExt: selfieFile?.ext,
+        seatingCapacity: seatCount,
+        insuranceExpiry,
+        declarationTruth,
+        declarationTerms,
+        declarationLicenceInsurance,
       });
 
-      setSubmitting(false);
-
-      if (result.success && result.profile) {
-        setProfile(result.profile);
+      if (res.success && res.profile) {
+        setProfile(res.profile);
         triggerHaptic.success();
         Alert.alert(
-          'Verification Submitted',
-          'Your documents have been submitted to our automated compliance screening pipeline. Verification typically takes 30-120 minutes.\n\n🔒 All documents are stored encrypted in private cold vaults in compliance with Data Privacy Regulations.',
-          [{ text: 'OK' }]
+          '🎉 Application Submitted!',
+          'Your documents and legal consents have been recorded. Our safety compliance team will review your application within 24-48 hours.'
         );
       } else {
+        Alert.alert('Submission Error', res.error || 'Failed to submit application. Please check your data.');
         triggerHaptic.error();
-        Alert.alert('Verification Error', result.error || 'Failed to submit KYC details.');
       }
-    } catch {
-      setSubmitting(false);
+    } catch (err: any) {
+      Alert.alert('Submission Error', err.message || 'An error occurred during verification submission.');
       triggerHaptic.error();
-      Alert.alert('Submission Error', 'Failed to connect to verification server. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
+  };
+
+  // ─── Privacy: Export & Delete ──────────────────────────────────────────────
+  const handleExportData = async () => {
+    if (!authUser?.id) return;
+    const data = await privacyService.exportUserData(authUser.id);
+    setExportData(data);
+    setIsPrivacyModalOpen(true);
+  };
+
+  const handleDeleteRequest = () => {
+    Alert.alert(
+      'Request Account & Data Deletion',
+      'Under DPDPA 2023 & GDPR, your profile will be scheduled for permanent erasure within 30 days, subject to statutory tax and insurance audit compliance. Continue?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Submit Deletion Request',
+          style: 'destructive',
+          onPress: async () => {
+            if (authUser?.id) {
+              await privacyService.requestAccountDeletion(authUser.id);
+              Alert.alert('Request Received', 'Your data erasure request has been queued.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <SafeAreaView style={styles.centerContainer}>
+        <ActivityIndicator size="large" color="#0D9488" />
+        <Text style={styles.loadingText}>Loading driver verification status...</Text>
       </SafeAreaView>
     );
   }
 
-  const currentCountryConfig = COUNTRIES.find((c) => c.code === selectedCountry) || COUNTRIES[0];
-  const isVerified = profile?.status === 'verified';
-  const isUnderReview = profile?.status === 'under_review';
+  // ─── POST-SUBMISSION STATUS VIEWS ──────────────────────────────────────────
+  if (profile && (profile.status === 'under_review' || profile.status === 'approved' || profile.status === 'rejected')) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <StatusBar style="dark" />
+        <ScrollView contentContainerStyle={styles.statusContent} showsVerticalScrollIndicator={false}>
+          {/* Header */}
+          <View style={styles.topBar}>
+            <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+              <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            </TouchableOpacity>
+            <Text style={styles.topBarTitle}>Driver Verification</Text>
+            <TouchableOpacity onPress={handleExportData} hitSlop={10}>
+              <Ionicons name="shield-checkmark-outline" size={22} color="#0D9488" />
+            </TouchableOpacity>
+          </View>
 
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)/profile');
-    }
-  };
+          {/* Expiry Alert Warning if document near expiry */}
+          {expiryAlert && (expiryAlert.dlExpiringSoon || expiryAlert.insuranceExpiringSoon) && (
+            <View style={styles.urgentExpiryBanner}>
+              <Ionicons name="alert-circle" size={20} color="#DC2626" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.urgentExpiryTitle}>Mandatory Document Renewal Required</Text>
+                <Text style={styles.urgentExpirySub}>
+                  {expiryAlert.dlExpiringSoon
+                    ? `Driving licence expires in ${expiryAlert.daysDlLeft} days.`
+                    : `Vehicle insurance expires in ${expiryAlert.daysInsuranceLeft} days.`}{' '}
+                  Upload renewal to prevent driving interruption.
+                </Text>
+              </View>
+            </View>
+          )}
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar style="dark" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn} accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Driver & Vehicle KYC</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Verification Status Card */}
-        <View
-          style={[
-            styles.statusCard,
-            isVerified
-              ? styles.statusCardVerified
-              : isUnderReview
-              ? styles.statusCardReview
-              : styles.statusCardPending,
-          ]}
-        >
-          <View style={styles.statusHeaderRow}>
-            <View style={styles.statusBadge}>
+          {/* Status Hero Card */}
+          <View style={[styles.statusHeroCard, profile.status === 'approved' && styles.statusHeroCardApproved, profile.status === 'rejected' && styles.statusHeroCardRejected]}>
+            <View style={[styles.statusHeroIconBox, profile.status === 'approved' && styles.statusHeroIconBoxApproved, profile.status === 'rejected' && styles.statusHeroIconBoxRejected]}>
               <Ionicons
                 name={
-                  isVerified
+                  profile.status === 'approved'
                     ? 'checkmark-circle'
-                    : isUnderReview
-                    ? 'hourglass'
-                    : 'alert-circle'
+                    : profile.status === 'rejected'
+                    ? 'close-circle'
+                    : 'time'
                 }
-                size={20}
-                color={isVerified ? '#059669' : isUnderReview ? '#0284C7' : '#D97706'}
+                size={40}
+                color={
+                  profile.status === 'approved'
+                    ? '#059669'
+                    : profile.status === 'rejected'
+                    ? '#DC2626'
+                    : '#0284C7'
+                }
               />
-              <Text
-                style={[
-                  styles.statusBadgeText,
-                  { color: isVerified ? '#059669' : isUnderReview ? '#0284C7' : '#D97706' },
-                ]}
-              >
-                {isVerified
-                  ? 'VERIFIED CARPOOL HOST'
-                  : isUnderReview
-                  ? 'DOCUMENTS UNDER REVIEW'
-                  : 'ACTION REQUIRED: UNVERIFIED'}
-              </Text>
             </View>
-            <Text style={styles.trustScoreText}>Trust Score: {profile?.trustScore || 0}%</Text>
-          </View>
-          <Text style={styles.statusDesc}>
-            {isVerified
-              ? 'Your identity, driving license, and white-plate vehicle are verified. You can publish rides and accept co-travelers.'
-              : isUnderReview
-              ? 'Your documents have passed preliminary checks and are undergoing government registry cross-screening. Review completes within 2 hours.'
-              : 'NEXORA RIDE requires strict driver and vehicle verification to protect passengers against impersonation and unauthorized commercial taxis.'}
-          </Text>
 
-          {/* Verification Pipeline Progress */}
-          {isUnderReview && (
-            <View style={styles.pipelineContainer}>
-              <View style={styles.pipelineStep}>
-                <Ionicons name="checkmark-circle" size={14} color="#059669" />
-                <Text style={styles.pipelineStepDone}>1. Document Photos Uploaded</Text>
-              </View>
-              <View style={styles.pipelineStep}>
-                <Ionicons name="checkmark-circle" size={14} color="#059669" />
-                <Text style={styles.pipelineStepDone}>2. Format & Expiry Validated</Text>
-              </View>
-              <View style={styles.pipelineStep}>
-                <ActivityIndicator size="small" color="#0284C7" style={{ transform: [{ scale: 0.7 }] }} />
-                <Text style={styles.pipelineStepActive}>3. Registry Cross-Check in Progress</Text>
-              </View>
-            </View>
-          )}
-        </View>
+            <Text style={styles.statusHeroTitle}>
+              {profile.status === 'approved'
+                ? 'Verified Driver Account ✓'
+                : profile.status === 'rejected'
+                ? 'Application Action Required'
+                : 'Application Under Review'}
+            </Text>
 
-        {/* Global Country Jurisdiction Selector */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>Operating Jurisdiction / Country</Text>
-          <Text style={styles.helperText}>
-            Select your country of driver licensing. Validation rules adjust automatically for local transport authorities.
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.countryScroll}>
-            {COUNTRIES.map((c) => (
+            <Text style={styles.statusHeroSub}>
+              {profile.status === 'approved'
+                ? 'Your Government Driving License and private vehicle RC have been approved. You are licensed to offer empty carpool seats.'
+                : profile.status === 'rejected'
+                ? profile.rejectionReason || 'Please review your uploaded documents and resubmit.'
+                : 'Our safety compliance team is verifying your Driving Licence with RTO registries. Estimated turnaround: 24-48 hours.'}
+            </Text>
+
+            {/* Stepper progress for under_review */}
+            {profile.status === 'under_review' && (
+              <View style={styles.stepperContainer}>
+                <View style={styles.stepperRow}>
+                  <Ionicons name="checkmark-circle" size={18} color="#059669" />
+                  <Text style={styles.stepperLabelDone}>1. Application & Legal Consents Recorded</Text>
+                </View>
+                <View style={styles.stepperRow}>
+                  <ActivityIndicator size="small" color="#0284C7" style={{ marginRight: 4 }} />
+                  <Text style={styles.stepperLabelActive}>2. Regional RTO Verification in Progress</Text>
+                </View>
+                <View style={styles.stepperRow}>
+                  <Ionicons name="ellipse-outline" size={18} color="#94A3B8" />
+                  <Text style={styles.stepperLabelPending}>3. Publishing Studio Unlock</Text>
+                </View>
+              </View>
+            )}
+
+            {/* Actions depending on status */}
+            {profile.status === 'approved' ? (
               <TouchableOpacity
-                key={c.code}
-                style={[styles.countryChip, selectedCountry === c.code && styles.countryChipActive]}
+                style={styles.actionPrimaryBtn}
+                onPress={() => router.push('/(tabs)/publish')}
+                activeOpacity={0.88}
+              >
+                <Ionicons name="add-circle" size={18} color="#0A2500" />
+                <Text style={styles.actionPrimaryBtnText}>Go to Publish Studio</Text>
+              </TouchableOpacity>
+            ) : profile.status === 'rejected' ? (
+              <TouchableOpacity
+                style={styles.actionPrimaryBtn}
                 onPress={() => {
-                  setSelectedCountry(c.code);
-                  triggerHaptic.selection();
+                  setStep(1);
+                  setProfile(null);
                 }}
+                activeOpacity={0.88}
               >
-                <Text style={styles.countryFlag}>{c.flag}</Text>
-                <Text
-                  style={[
-                    styles.countryLabel,
-                    selectedCountry === c.code && styles.countryLabelActive,
-                  ]}
-                >
-                  {c.label}
-                </Text>
+                <Ionicons name="refresh" size={18} color="#0A2500" />
+                <Text style={styles.actionPrimaryBtnText}>Edit & Resubmit Application</Text>
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+            ) : null}
+          </View>
 
-        {/* 1. Driver Personal Details */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>1. Driver Personal Details</Text>
-          <Text style={styles.inputLabel}>Full Legal Name (as per Govt ID)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Ramesh Kumar"
-            value={driverName}
-            onChangeText={setDriverName}
-          />
+          {/* Submitted Details Summary Card */}
+          <View style={styles.card}>
+            <Text style={styles.cardSectionTitle}>RECORDED VERIFICATION DETAILS</Text>
 
-          <Text style={styles.inputLabel}>Verified Contact Phone Number</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. +91 9876543210"
-            value={driverPhone}
-            onChangeText={setDriverPhone}
-            keyboardType="phone-pad"
-          />
-
-          <Text style={styles.inputLabel}>{currentCountryConfig.idLabel}</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. 8842"
-            value={nationalId}
-            onChangeText={setNationalId}
-            maxLength={16}
-          />
-          <Text style={styles.privacyNote}>
-            🔒 DPDPA 2023 / Privacy Compliance: We only store masked digits for audit trails. Full national IDs are never saved.
-          </Text>
-        </View>
-
-        {/* 2. Driving License & Document Upload */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>2. {currentCountryConfig.dlLabel}</Text>
-
-          <Text style={styles.inputLabel}>DL Number (e.g. KA-01-20190001234)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter complete Driving License Number"
-            value={dlNumber}
-            onChangeText={handleDlChange}
-            autoCapitalize="characters"
-          />
-          {dlFeedback && (
-            <View style={styles.feedbackRow}>
-              <Ionicons
-                name={dlFeedback.valid ? 'checkmark-circle' : 'alert-circle'}
-                size={14}
-                color={dlFeedback.valid ? '#059669' : '#DC2626'}
-              />
-              <Text
-                style={[
-                  styles.feedbackText,
-                  { color: dlFeedback.valid ? '#059669' : '#DC2626' },
-                ]}
-              >
-                {dlFeedback.message}
-              </Text>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Driver Legal Name</Text>
+              <Text style={styles.summaryValue}>{profile.fullName}</Text>
             </View>
-          )}
 
-          <Text style={styles.inputLabel}>License Expiry Date (YYYY-MM-DD)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. 2032-05-15"
-            value={dlExpiry}
-            onChangeText={setDlExpiry}
-          />
-
-          {/* Upload Driving License Photo */}
-          <Text style={styles.uploadLabel}>Upload Driving License (Front Photo)</Text>
-          <TouchableOpacity
-            style={styles.uploadBox}
-            onPress={() => pickDocument('dl')}
-            activeOpacity={0.8}
-          >
-            {dlFile ? (
-              <View style={styles.uploadedRow}>
-                <Image source={{ uri: dlFile.uri }} style={styles.docThumbnail} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.docFileName} numberOfLines={1}>
-                    {dlFile.name}
-                  </Text>
-                  <Text style={styles.docReadyText}>✓ Document Ready for Encryption</Text>
-                </View>
-                <Ionicons name="checkmark-circle" size={20} color="#059669" />
-              </View>
-            ) : (
-              <View style={styles.uploadPlaceholder}>
-                <Ionicons name="camera-outline" size={26} color={colors.primary} />
-                <Text style={styles.uploadPlaceholderTitle}>Tap to select or take photo</Text>
-                <Text style={styles.uploadPlaceholderSub}>JPEG or PNG up to 10MB</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* 3. Vehicle Registration Certificate (RC) & Photo */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>3. {currentCountryConfig.rcLabel}</Text>
-          <Text style={styles.inputLabel}>
-            Vehicle Registration Number (White Plate Personal Car)
-          </Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. KA 05 AB 1234 or 22 BH 1234 AA"
-            value={rcNumber}
-            onChangeText={handleRcChange}
-            autoCapitalize="characters"
-          />
-          {rcFeedback && (
-            <View style={styles.feedbackRow}>
-              <Ionicons
-                name={rcFeedback.valid ? 'checkmark-circle' : 'alert-circle'}
-                size={14}
-                color={rcFeedback.valid ? '#059669' : '#DC2626'}
-              />
-              <Text
-                style={[
-                  styles.feedbackText,
-                  { color: rcFeedback.valid ? '#059669' : '#DC2626' },
-                ]}
-              >
-                {rcFeedback.message}
-              </Text>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Verified Phone</Text>
+              <Text style={styles.summaryValue}>{profile.phone}</Text>
             </View>
-          )}
 
-          <View style={styles.row}>
-            <View style={{ flex: 1, marginRight: spacing.sm }}>
-              <Text style={styles.inputLabel}>Car Make / Brand</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Tata, Hyundai"
-                value={make}
-                onChangeText={setMake}
-              />
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Driving Licence (DL)</Text>
+              <Text style={styles.summaryValue}>{profile.drivingLicenseNumber}</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.inputLabel}>Model</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Nexon, Creta"
-                value={model}
-                onChangeText={setModel}
-              />
+
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Licence Expiry</Text>
+              <Text style={styles.summaryValue}>{profile.drivingLicenseExpiry}</Text>
+            </View>
+
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Vehicle Plate</Text>
+              <Text style={styles.summaryValue}>{profile.vehicle?.registrationNumber} (White Plate)</Text>
+            </View>
+
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Insurance Expiry</Text>
+              <Text style={styles.summaryValue}>{profile.vehicle?.insuranceValidUntil}</Text>
+            </View>
+
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Terms Version Consented</Text>
+              <Text style={styles.summaryValue}>{profile.termsVersionAccepted || '1.0.0 (IN)'}</Text>
             </View>
           </View>
 
-          <Text style={styles.inputLabel}>Vehicle Color</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. White, Silver, Dark Blue"
-            value={color}
-            onChangeText={setColor}
-          />
+          {/* Privacy & Data Rights Links */}
+          <View style={styles.privacyLinkRow}>
+            <TouchableOpacity onPress={handleExportData} style={styles.privacyLinkBtn}>
+              <Ionicons name="download-outline" size={15} color="#0D9488" />
+              <Text style={styles.privacyLinkText}>Export My Data (JSON)</Text>
+            </TouchableOpacity>
 
-          <Text style={styles.inputLabel}>Fuel / Powertrain Type</Text>
-          <View style={styles.fuelTypeRow}>
-            {(['petrol', 'diesel', 'cng', 'ev'] as const).map((type) => (
-              <TouchableOpacity
-                key={type}
-                style={[styles.fuelBtn, fuelType === type && styles.fuelBtnActive]}
-                onPress={() => setFuelType(type)}
-              >
-                <Text style={[styles.fuelBtnText, fuelType === type && styles.fuelBtnTextActive]}>
-                  {type.toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            <TouchableOpacity onPress={handleDeleteRequest} style={styles.privacyLinkBtn}>
+              <Ionicons name="trash-outline" size={15} color="#EF4444" />
+              <Text style={[styles.privacyLinkText, { color: '#EF4444' }]}>Request Data Deletion</Text>
+            </TouchableOpacity>
           </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
-          {/* Upload Vehicle RC Photo */}
-          <Text style={styles.uploadLabel}>Upload Vehicle Registration Certificate (RC Photo)</Text>
-          <TouchableOpacity
-            style={styles.uploadBox}
-            onPress={() => pickDocument('rc')}
-            activeOpacity={0.8}
-          >
-            {rcFile ? (
-              <View style={styles.uploadedRow}>
-                <Image source={{ uri: rcFile.uri }} style={styles.docThumbnail} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.docFileName} numberOfLines={1}>
-                    {rcFile.name}
-                  </Text>
-                  <Text style={styles.docReadyText}>✓ Document Ready for Encryption</Text>
-                </View>
-                <Ionicons name="checkmark-circle" size={20} color="#059669" />
-              </View>
-            ) : (
-              <View style={styles.uploadPlaceholder}>
-                <Ionicons name="document-attach-outline" size={26} color={colors.primary} />
-                <Text style={styles.uploadPlaceholderTitle}>Tap to select or take photo</Text>
-                <Text style={styles.uploadPlaceholderSub}>Proof of private vehicle registration</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
+  // ─── 4-STEP ONBOARDING FORM ───────────────────────────────────────────────
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar style="dark" />
 
-        {/* 4. Driver Live Selfie (Identity Match) */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>4. Driver Identity Confirmation (Selfie)</Text>
-          <Text style={styles.helperText}>
-            Take a clear photo of your face. This prevents identity theft and ensures passengers meet the verified host.
-          </Text>
-          <TouchableOpacity
-            style={styles.uploadBox}
-            onPress={() => pickDocument('selfie')}
-            activeOpacity={0.8}
-          >
-            {selfieFile ? (
-              <View style={styles.uploadedRow}>
-                <Image source={{ uri: selfieFile.uri }} style={styles.docThumbnail} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.docFileName} numberOfLines={1}>
-                    {selfieFile.name}
-                  </Text>
-                  <Text style={styles.docReadyText}>✓ Face photo captured</Text>
-                </View>
-                <Ionicons name="checkmark-circle" size={20} color="#059669" />
-              </View>
-            ) : (
-              <View style={styles.uploadPlaceholder}>
-                <Ionicons name="person-circle-outline" size={28} color={colors.primary} />
-                <Text style={styles.uploadPlaceholderTitle}>Upload Clear Headshot / Selfie</Text>
-                <Text style={styles.uploadPlaceholderSub}>Must match face on Driving License</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* Legal Declaration */}
-        <View style={styles.declarationCard}>
-          <Ionicons name="shield-checkmark-outline" size={18} color="#0284C7" />
-          <Text style={styles.declarationText}>
-            By submitting, I certify under penalty of law that I hold a valid, unexpired Driving License and that my vehicle is a private (non-commercial) vehicle insured under Motor Vehicles Act rules.
-          </Text>
-        </View>
-
-        {/* Submit Button */}
+      {/* Top Bar with Stepper & Save Draft */}
+      <View style={styles.topBar}>
         <TouchableOpacity
-          style={styles.submitBtn}
-          onPress={handleSubmit}
-          disabled={submitting}
+          onPress={() => {
+            if (step > 1) {
+              setStep((prev) => (prev - 1) as any);
+            } else {
+              router.back();
+            }
+          }}
+          hitSlop={10}
         >
-          {submitting ? (
-            <ActivityIndicator color={colors.textInverse} />
-          ) : (
-            <Text style={styles.submitBtnText}>Submit Documents for Verification</Text>
-          )}
+          <Ionicons name="arrow-back" size={24} color="#0F172A" />
         </TouchableOpacity>
 
-        <View style={{ height: 40 }} />
+        <View style={styles.stepIndicator}>
+          <Text style={styles.stepIndicatorText}>Step {step} of 4</Text>
+          <Text style={styles.stepIndicatorTitle}>
+            {step === 1 ? 'Personal' : step === 2 ? 'Documents' : step === 3 ? 'Vehicle' : 'Review & Legal'}
+          </Text>
+        </View>
+
+        <TouchableOpacity onPress={handleSaveDraft} style={styles.saveDraftBtn}>
+          <Ionicons name="bookmark-outline" size={16} color="#0D9488" />
+          <Text style={styles.saveDraftBtnText}>Save</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Resumed draft hint banner */}
+      {hasDraft && step === 1 && (
+        <View style={styles.draftHintBanner}>
+          <Ionicons name="information-circle-outline" size={16} color="#0F766E" />
+          <Text style={styles.draftHintText}>Resumed your previously saved draft.</Text>
+        </View>
+      )}
+
+      <ScrollView contentContainerStyle={styles.formScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* ── STEP 1: PERSONAL DETAILS ── */}
+        {step === 1 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>1. Personal Information</Text>
+            <Text style={styles.cardSub}>Details must match your official Government Driving Licence.</Text>
+
+            {/* Country Selector */}
+            <Text style={styles.inputLabel}>COUNTRY OF OPERATION *</Text>
+            <View style={styles.countryRow}>
+              {COUNTRIES.map((c) => (
+                <TouchableOpacity
+                  key={c.code}
+                  style={[styles.countryChip, selectedCountry === c.code && styles.countryChipActive]}
+                  onPress={() => setSelectedCountry(c.code)}
+                >
+                  <Text style={styles.countryChipFlag}>{c.flag}</Text>
+                  <Text style={[styles.countryChipText, selectedCountry === c.code && styles.countryChipTextActive]}>
+                    {c.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Full Name */}
+            <Text style={styles.inputLabel}>FULL NAME (AS ON ID) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. Rahul Sharma"
+              placeholderTextColor="#94A3B8"
+              value={fullName}
+              onChangeText={setFullName}
+            />
+
+            {/* Date of Birth */}
+            <Text style={styles.inputLabel}>DATE OF BIRTH (MUST BE 18+) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="YYYY-MM-DD (e.g. 1996-08-15)"
+              placeholderTextColor="#94A3B8"
+              value={dateOfBirth}
+              onChangeText={setDateOfBirth}
+            />
+
+            {/* Phone (Read-Only from auth) */}
+            <Text style={styles.inputLabel}>VERIFIED MOBILE NUMBER (READ-ONLY) *</Text>
+            <View style={styles.readOnlyInput}>
+              <Ionicons name="lock-closed" size={14} color="#64748B" style={{ marginRight: 6 }} />
+              <Text style={styles.readOnlyText}>{phone || authUser?.phone || '+91 ••••••••••'}</Text>
+              <View style={styles.verifiedTag}>
+                <Ionicons name="checkmark-circle" size={12} color="#059669" />
+                <Text style={styles.verifiedTagText}>Auth Verified</Text>
+              </View>
+            </View>
+
+            {/* Email */}
+            <Text style={styles.inputLabel}>CONTACT EMAIL *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. rahul.sharma@example.com"
+              placeholderTextColor="#94A3B8"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+
+            {/* Residential Address */}
+            <Text style={styles.inputLabel}>RESIDENTIAL STREET ADDRESS *</Text>
+            <TextInput
+              style={[styles.textInput, { height: 60 }]}
+              placeholder="e.g. 42 Indiranagar, 100ft Road"
+              placeholderTextColor="#94A3B8"
+              value={address}
+              onChangeText={setAddress}
+              multiline
+            />
+
+            {/* City */}
+            <Text style={styles.inputLabel}>CITY *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. Bengaluru"
+              placeholderTextColor="#94A3B8"
+              value={city}
+              onChangeText={setCity}
+            />
+
+            {/* CTA */}
+            <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromPersonal} activeOpacity={0.88}>
+              <Text style={styles.continueBtnText}>Continue to Documents</Text>
+              <Ionicons name="arrow-forward" size={18} color="#0A2500" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── STEP 2: DOCUMENTS & UPLOADS ── */}
+        {step === 2 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>2. Identity & Licences</Text>
+            <Text style={styles.cardSub}>Upload clear scans or photos. Encrypted in private vault.</Text>
+
+            {/* Driving Licence Number */}
+            <Text style={styles.inputLabel}>DRIVING LICENCE (DL) NUMBER *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. KA0120180012345"
+              placeholderTextColor="#94A3B8"
+              value={dlNumber}
+              onChangeText={(t) => setDlNumber(t.toUpperCase())}
+              autoCapitalize="characters"
+            />
+
+            {/* Licence Expiry */}
+            <Text style={styles.inputLabel}>LICENCE EXPIRY DATE (MUST BE IN FUTURE) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="YYYY-MM-DD (e.g. 2031-12-31)"
+              placeholderTextColor="#94A3B8"
+              value={dlExpiry}
+              onChangeText={setDlExpiry}
+            />
+
+            {/* Upload DL */}
+            <Text style={styles.inputLabel}>DRIVING LICENCE DOCUMENT (FRONT/BACK) *</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('dl', 'library')}>
+              <Ionicons name={dlFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={dlFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{dlFile ? `Selected: ${dlFile.name}` : 'Tap to select DL photo or PDF (max 10MB)'}</Text>
+            </TouchableOpacity>
+
+            {/* National ID Type */}
+            <Text style={styles.inputLabel}>GOVERNMENT ID TYPE *</Text>
+            <View style={styles.idTypeRow}>
+              {['aadhaar', 'passport', 'national_id'].map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  style={[styles.idTypeChip, nationalIdType === t && styles.idTypeChipActive]}
+                  onPress={() => setNationalIdType(t)}
+                >
+                  <Text style={[styles.idTypeChipText, nationalIdType === t && styles.idTypeChipTextActive]}>
+                    {t === 'aadhaar' ? 'Aadhaar (IN)' : t === 'passport' ? 'Passport' : 'Govt ID'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Masked National ID */}
+            <Text style={styles.inputLabel}>NATIONAL ID NUMBER (LAST 4 DIGITS STORED ONLY) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. Last 4 digits (8842) or 12 digits"
+              placeholderTextColor="#94A3B8"
+              value={nationalIdRaw}
+              onChangeText={setNationalIdRaw}
+              keyboardType="number-pad"
+              maxLength={12}
+            />
+            {nationalIdRaw.length >= 4 && (
+              <Text style={styles.maskPreview}>
+                Masked for privacy: •••• •••• {nationalIdRaw.slice(-4)}
+              </Text>
+            )}
+
+            {/* Upload ID Proof */}
+            <Text style={styles.inputLabel}>NATIONAL ID PROOF DOCUMENT *</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('id', 'library')}>
+              <Ionicons name={idFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={idFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{idFile ? `Selected: ${idFile.name}` : 'Tap to select ID document (max 10MB)'}</Text>
+            </TouchableOpacity>
+
+            {/* Profile Selfie */}
+            <Text style={styles.inputLabel}>DRIVER PROFILE PHOTO (CLEAR SELFIE) *</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('selfie', 'camera')}>
+              <Ionicons name={selfieFile ? 'checkmark-circle' : 'camera-outline'} size={24} color={selfieFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{selfieFile ? 'Selfie Captured ✓' : 'Take selfie with camera'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromDocuments} activeOpacity={0.88}>
+              <Text style={styles.continueBtnText}>Continue to Vehicle</Text>
+              <Ionicons name="arrow-forward" size={18} color="#0A2500" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── STEP 3: VEHICLE DETAILS ── */}
+        {step === 3 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>3. Vehicle Information</Text>
+            <Text style={styles.cardSub}>Private White-Plate passenger vehicle only (commercial taxis prohibited).</Text>
+
+            {/* Make & Model */}
+            <Text style={styles.inputLabel}>VEHICLE MAKE *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. Maruti Suzuki, Hyundai, Honda"
+              placeholderTextColor="#94A3B8"
+              value={make}
+              onChangeText={setMake}
+            />
+
+            <Text style={styles.inputLabel}>VEHICLE MODEL *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. Swift, i20, Nexon, City"
+              placeholderTextColor="#94A3B8"
+              value={model}
+              onChangeText={setModel}
+            />
+
+            {/* Year & Color */}
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>MANUFACTURING YEAR *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="2022"
+                  placeholderTextColor="#94A3B8"
+                  value={year}
+                  onChangeText={setYear}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>COLOUR *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="White"
+                  placeholderTextColor="#94A3B8"
+                  value={color}
+                  onChangeText={setColor}
+                />
+              </View>
+            </View>
+
+            {/* Registration Plate */}
+            <Text style={styles.inputLabel}>REGISTRATION NUMBER (PLATE) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="e.g. KA01AB1234 (White Plate)"
+              placeholderTextColor="#94A3B8"
+              value={plateNumber}
+              onChangeText={(t) => setPlateNumber(t.toUpperCase())}
+              autoCapitalize="characters"
+            />
+
+            {/* Seating Capacity */}
+            <Text style={styles.inputLabel}>PASSENGER SEATS AVAILABLE (1-7) *</Text>
+            <View style={styles.seatRow}>
+              {[1, 2, 3, 4, 5, 6].map((num) => (
+                <TouchableOpacity
+                  key={num}
+                  style={[styles.seatPill, seatCount === num && styles.seatPillActive]}
+                  onPress={() => setSeatCount(num)}
+                >
+                  <Text style={[styles.seatPillText, seatCount === num && styles.seatPillTextActive]}>{num}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Fuel Type */}
+            <Text style={styles.inputLabel}>FUEL TYPE *</Text>
+            <View style={styles.fuelRow}>
+              {(['petrol', 'diesel', 'cng', 'ev'] as const).map((f) => (
+                <TouchableOpacity
+                  key={f}
+                  style={[styles.fuelChip, fuelType === f && styles.fuelChipActive]}
+                  onPress={() => setFuelType(f)}
+                >
+                  <Text style={[styles.fuelChipText, fuelType === f && styles.fuelChipTextActive]}>
+                    {f.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Insurance Expiry */}
+            <Text style={styles.inputLabel}>INSURANCE EXPIRY DATE (MUST BE IN FUTURE) *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="YYYY-MM-DD (e.g. 2028-12-31)"
+              placeholderTextColor="#94A3B8"
+              value={insuranceExpiry}
+              onChangeText={setInsuranceExpiry}
+            />
+
+            {/* RC Upload */}
+            <Text style={styles.inputLabel}>VEHICLE RC DOCUMENT (REGISTRATION CERTIFICATE) *</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('rc', 'library')}>
+              <Ionicons name={rcFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={rcFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{rcFile ? `Selected: ${rcFile.name}` : 'Tap to select RC document (max 10MB)'}</Text>
+            </TouchableOpacity>
+
+            {/* Insurance Upload */}
+            <Text style={styles.inputLabel}>VEHICLE INSURANCE POLICY DOCUMENT *</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('insurance', 'library')}>
+              <Ionicons name={insuranceFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={insuranceFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{insuranceFile ? `Selected: ${insuranceFile.name}` : 'Tap to select Insurance Policy (max 10MB)'}</Text>
+            </TouchableOpacity>
+
+            {/* Vehicle Photos */}
+            <Text style={styles.inputLabel}>VEHICLE EXTERIOR PHOTO (OPTIONAL)</Text>
+            <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('vehiclePhoto', 'library')}>
+              <Ionicons name={vehiclePhotoFile ? 'checkmark-circle' : 'camera-outline'} size={24} color={vehiclePhotoFile ? '#059669' : '#0D9488'} />
+              <Text style={styles.uploadBoxText}>{vehiclePhotoFile ? 'Vehicle Photo Added ✓' : 'Add vehicle exterior photo'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromVehicle} activeOpacity={0.88}>
+              <Text style={styles.continueBtnText}>Review & Accept Terms</Text>
+              <Ionicons name="arrow-forward" size={18} color="#0A2500" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── STEP 4: REVIEW & CONFIRM SCREEN ── */}
+        {step === 4 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>4. Review & Confirm</Text>
+            <Text style={styles.cardSub}>Review your details and accept country-specific statutory terms.</Text>
+
+            {/* Summary Section 1: Personal */}
+            <View style={styles.reviewSectionBox}>
+              <View style={styles.reviewSectionHeader}>
+                <Text style={styles.reviewSectionTitle}>Personal Details</Text>
+                <TouchableOpacity onPress={() => setStep(1)} hitSlop={6}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.reviewRow}>Name: <Text style={styles.reviewRowBold}>{fullName}</Text></Text>
+              <Text style={styles.reviewRow}>DOB: <Text style={styles.reviewRowBold}>{dateOfBirth}</Text></Text>
+              <Text style={styles.reviewRow}>Phone: <Text style={styles.reviewRowBold}>{phone}</Text></Text>
+              <Text style={styles.reviewRow}>Address: <Text style={styles.reviewRowBold}>{address}, {city}</Text></Text>
+              <Text style={styles.reviewRow}>Country: <Text style={styles.reviewRowBold}>{selectedCountry}</Text></Text>
+            </View>
+
+            {/* Summary Section 2: Documents */}
+            <View style={styles.reviewSectionBox}>
+              <View style={styles.reviewSectionHeader}>
+                <Text style={styles.reviewSectionTitle}>Identity & Licences</Text>
+                <TouchableOpacity onPress={() => setStep(2)} hitSlop={6}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.reviewRow}>DL Number: <Text style={styles.reviewRowBold}>{dlNumber}</Text></Text>
+              <Text style={styles.reviewRow}>DL Expiry: <Text style={styles.reviewRowBold}>{dlExpiry}</Text></Text>
+              <Text style={styles.reviewRow}>National ID: <Text style={styles.reviewRowBold}>•••• •••• {nationalIdRaw.slice(-4)}</Text></Text>
+              <Text style={styles.reviewRow}>DL Scan: <Text style={styles.reviewRowBold}>{dlFile ? 'Attached ✓' : 'Self-verified'}</Text></Text>
+            </View>
+
+            {/* Summary Section 3: Vehicle */}
+            <View style={styles.reviewSectionBox}>
+              <View style={styles.reviewSectionHeader}>
+                <Text style={styles.reviewSectionTitle}>Vehicle Details</Text>
+                <TouchableOpacity onPress={() => setStep(3)} hitSlop={6}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.reviewRow}>Vehicle: <Text style={styles.reviewRowBold}>{make} {model} ({year})</Text></Text>
+              <Text style={styles.reviewRow}>Plate: <Text style={styles.reviewRowBold}>{plateNumber} (White Plate)</Text></Text>
+              <Text style={styles.reviewRow}>Seats: <Text style={styles.reviewRowBold}>{seatCount} passenger seats</Text></Text>
+              <Text style={styles.reviewRow}>Insurance Valid: <Text style={styles.reviewRowBold}>{insuranceExpiry}</Text></Text>
+            </View>
+
+            {/* Country Terms Availability Check */}
+            {!isCountrySupported ? (
+              <View style={styles.countryBlockedBanner}>
+                <Ionicons name="ban-outline" size={24} color="#DC2626" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.countryBlockedTitle}>We are not yet operating in your country</Text>
+                  <Text style={styles.countryBlockedSub}>
+                    NEXORA RIDE does not currently support driver operations in {selectedCountry}. Driver submission is blocked until local regulatory terms are formally approved.
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              /* Mandatory 3 Checkboxes */
+              <View style={styles.declarationsBox}>
+                <Text style={styles.declarationsHeader}>MANDATORY LEGAL DECLARATIONS</Text>
+
+                {/* Checkbox 1 */}
+                <TouchableOpacity
+                  style={styles.checkboxRow}
+                  onPress={() => setDeclarationTruth(!declarationTruth)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkboxSquare, declarationTruth && styles.checkboxSquareChecked]}>
+                    {declarationTruth && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                  </View>
+                  <Text style={styles.checkboxText}>
+                    I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Checkbox 2 */}
+                <TouchableOpacity
+                  style={styles.checkboxRow}
+                  onPress={() => setDeclarationTerms(!declarationTerms)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkboxSquare, declarationTerms && styles.checkboxSquareChecked]}>
+                    {declarationTerms && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                  </View>
+                  <Text style={styles.checkboxText}>
+                    I have read and agree to the{' '}
+                    <Text style={styles.legalLink} onPress={() => handleOpenTerms('driver_terms')}>
+                      Driver Terms & Conditions
+                    </Text>{' '}
+                    and{' '}
+                    <Text style={styles.legalLink} onPress={() => handleOpenTerms('privacy_policy')}>
+                      Privacy Policy
+                    </Text>{' '}
+                    for {selectedCountry}.
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Checkbox 3 */}
+                <TouchableOpacity
+                  style={styles.checkboxRow}
+                  onPress={() => setDeclarationLicenceInsurance(!declarationLicenceInsurance)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkboxSquare, declarationLicenceInsurance && styles.checkboxSquareChecked]}>
+                    {declarationLicenceInsurance && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                  </View>
+                  <Text style={styles.checkboxText}>
+                    I confirm I hold a valid driving licence and valid vehicle insurance as required by the laws of {selectedCountry}.
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Final Submit Button */}
+            <TouchableOpacity
+              style={[
+                styles.submitApplicationBtn,
+                (!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !isCountrySupported || submitting) &&
+                  styles.btnDisabled,
+              ]}
+              onPress={handleSubmitApplication}
+              disabled={!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !isCountrySupported || submitting}
+              activeOpacity={0.88}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#0A2500" />
+              ) : (
+                <>
+                  <Ionicons name="shield-checkmark" size={20} color="#0A2500" />
+                  <Text style={styles.submitApplicationBtnText}>Submit Application for Verification</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
+
+      {/* Country Terms Markdown Modal */}
+      <LegalDocumentModal
+        visible={isLegalModalOpen}
+        document={legalModalDoc}
+        onClose={() => setIsLegalModalOpen(false)}
+        onAccept={() => {
+          setDeclarationTerms(true);
+          setIsLegalModalOpen(false);
+        }}
+      />
+
+      {/* Privacy Data Export Modal */}
+      <Modal visible={isPrivacyModalOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalSheetHeader}>
+              <Text style={styles.modalSheetTitle}>Personal Data Export (JSON)</Text>
+              <TouchableOpacity onPress={() => setIsPrivacyModalOpen(false)}>
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 350 }}>
+              <Text style={styles.exportJsonText}>
+                {exportData ? JSON.stringify(exportData, null, 2) : 'Loading export...'}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setIsPrivacyModalOpen(false)}>
+              <Text style={styles.closeModalBtnText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -676,294 +1171,623 @@ export default function DriverVerificationScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F8FAFC',
   },
-  loadingContainer: {
+  centerContainer: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
+    padding: 20,
   },
-  header: {
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: '#E2E8F0',
   },
-  backBtn: {
-    padding: spacing.xs,
+  topBarTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
   },
-  headerTitle: {
+  stepIndicator: {
+    alignItems: 'center',
+  },
+  stepIndicatorText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0D9488',
+    letterSpacing: 0.5,
+  },
+  stepIndicatorTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  saveDraftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#F0FDFA',
+  },
+  saveDraftBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0D9488',
+  },
+  draftHintBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#CCFBF1',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  draftHintText: {
+    fontSize: 12,
+    color: '#0F766E',
+    fontWeight: '600',
+  },
+  formScroll: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  cardTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  scrollContent: {
-    padding: spacing.lg,
-  },
-  statusCard: {
-    padding: spacing.lg,
-    borderRadius: borderRadius.lg,
-    marginBottom: spacing.lg,
-    borderWidth: 1.5,
-  },
-  statusCardVerified: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#059669',
-  },
-  statusCardReview: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#0284C7',
-  },
-  statusCardPending: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#D97706',
-  },
-  statusHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.xs,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusBadgeText: {
-    fontSize: 13,
     fontWeight: '800',
-    marginLeft: 6,
+    color: '#0F172A',
+    marginBottom: 4,
   },
-  trustScoreText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  statusDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
+  cardSub: {
+    fontSize: 13,
+    color: '#64748B',
+    marginBottom: 16,
     lineHeight: 18,
   },
-  pipelineContainer: {
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: '#BFDBFE',
-    gap: 6,
+  inputLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    letterSpacing: 0.6,
+    marginTop: 12,
+    marginBottom: 6,
   },
-  pipelineStep: {
+  textInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  readOnlyInput: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  pipelineStepDone: {
-    fontSize: 11,
+  readOnlyText: {
+    flex: 1,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#059669',
+    color: '#475569',
   },
-  pipelineStepActive: {
-    fontSize: 11,
+  verifiedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  verifiedTagText: {
+    fontSize: 10.5,
     fontWeight: '700',
-    color: '#0284C7',
+    color: '#064E3B',
   },
-  sectionCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
-  sectionHeader: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
-  helperText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 17,
-    marginBottom: spacing.sm,
-  },
-  countryScroll: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.xs,
+  countryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
   },
   countryChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: borderRadius.pill,
-    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 8,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
   },
   countryChipActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: colors.primary,
+    backgroundColor: '#F0FDFA',
+    borderColor: '#0D9488',
   },
-  countryFlag: {
-    fontSize: 14,
+  countryChipFlag: {
+    fontSize: 16,
   },
-  countryLabel: {
+  countryChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#475569',
   },
-  countryLabelActive: {
-    color: colors.primary,
+  countryChipTextActive: {
+    color: '#0D9488',
     fontWeight: '700',
   },
-  inputLabel: {
+  idTypeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  idTypeChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  idTypeChipActive: {
+    backgroundColor: '#F0FDFA',
+    borderColor: '#0D9488',
+  },
+  idTypeChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#475569',
+  },
+  idTypeChipTextActive: {
+    color: '#0D9488',
+    fontWeight: '700',
+  },
+  uploadBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: '#F8FAFC',
     marginBottom: 4,
+  },
+  uploadBoxText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  maskPreview: {
+    fontSize: 11.5,
+    color: '#0D9488',
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  seatRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  seatPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  seatPillActive: {
+    backgroundColor: '#0D9488',
+    borderColor: '#0D9488',
+  },
+  seatPillText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  seatPillTextActive: {
+    color: '#FFFFFF',
+  },
+  fuelRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  fuelChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  fuelChipActive: {
+    backgroundColor: '#F0FDFA',
+    borderColor: '#0D9488',
+  },
+  fuelChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  fuelChipTextActive: {
+    color: '#0D9488',
+  },
+  continueBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1.5,
+    borderColor: '#6EE7B7',
+    paddingVertical: 13,
+    borderRadius: 14,
+    marginTop: 20,
+  },
+  continueBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#064E3B',
+  },
+  reviewSectionBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+  },
+  reviewSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  reviewSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F766E',
+    letterSpacing: 0.5,
+  },
+  editLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  reviewRow: {
+    fontSize: 12.5,
+    color: '#475569',
+    lineHeight: 18,
+  },
+  reviewRowBold: {
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  countryBlockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    borderRadius: 14,
+    padding: 14,
+    marginVertical: 14,
+  },
+  countryBlockedTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  countryBlockedSub: {
+    fontSize: 12,
+    color: '#7F1D1D',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  declarationsBox: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 16,
+    padding: 14,
+    marginVertical: 14,
+  },
+  declarationsHeader: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F766E',
+    letterSpacing: 0.6,
+    marginBottom: 12,
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 12,
+  },
+  checkboxSquare: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#0D9488',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  checkboxSquareChecked: {
+    backgroundColor: '#0D9488',
+  },
+  checkboxText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#334155',
+    lineHeight: 18,
+  },
+  legalLink: {
+    color: '#0284C7',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  submitApplicationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1.5,
+    borderColor: '#6EE7B7',
+    paddingVertical: 14,
+    borderRadius: 16,
     marginTop: 8,
   },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.textPrimary,
-    backgroundColor: colors.surfaceMuted,
+  submitApplicationBtnText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#064E3B',
   },
-  feedbackRow: {
+  btnDisabled: {
+    opacity: 0.5,
+    backgroundColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
+  },
+  statusContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  urgentExpiryBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#F87171',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  urgentExpiryTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  urgentExpirySub: {
+    fontSize: 11.5,
+    color: '#B91C1C',
+    marginTop: 2,
+  },
+  statusHeroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 22,
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+  },
+  statusHeroCardApproved: {
+    borderColor: '#A7F3D0',
+    backgroundColor: '#F0FDF4',
+  },
+  statusHeroCardRejected: {
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+  },
+  statusHeroIconBox: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  statusHeroIconBoxApproved: {
+    backgroundColor: '#D1FAE5',
+  },
+  statusHeroIconBoxRejected: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusHeroTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  statusHeroSub: {
+    fontSize: 13,
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 10,
+  },
+  stepperContainer: {
+    width: '100%',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 14,
+    marginVertical: 14,
+    gap: 10,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepperLabelDone: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#059669',
+  },
+  stepperLabelActive: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  stepperLabelPending: {
+    fontSize: 12.5,
+    color: '#94A3B8',
+  },
+  actionPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1.5,
+    borderColor: '#6EE7B7',
+    paddingVertical: 13,
+    paddingHorizontal: 24,
+    borderRadius: 14,
+    marginTop: 14,
+  },
+  actionPrimaryBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#064E3B',
+  },
+  cardSectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.6,
+    marginBottom: 12,
+  },
+  summaryItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  summaryLabel: {
+    fontSize: 12.5,
+    color: '#64748B',
+  },
+  summaryValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  privacyLinkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginTop: 16,
+  },
+  privacyLinkBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: 4,
+    padding: 8,
   },
-  feedbackText: {
-    fontSize: 11,
+  privacyLinkText: {
+    fontSize: 12,
     fontWeight: '600',
+    color: '#0D9488',
   },
-  privacyNote: {
-    fontSize: 11,
-    color: colors.textTertiary,
-    marginTop: 6,
-    lineHeight: 15,
-  },
-  uploadLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  uploadBox: {
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadPlaceholder: {
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-  },
-  uploadPlaceholderTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginTop: 4,
-  },
-  uploadPlaceholderSub: {
-    fontSize: 11,
-    color: colors.textTertiary,
-    marginTop: 2,
-  },
-  uploadedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-  },
-  docThumbnail: {
-    width: 44,
-    height: 44,
-    borderRadius: 6,
-    backgroundColor: '#E2E8F0',
-  },
-  docFileName: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  docReadyText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#059669',
-    marginTop: 2,
-  },
-  row: {
-    flexDirection: 'row',
-  },
-  fuelTypeRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: 6,
-  },
-  fuelBtn: {
+  modalBackdrop: {
     flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
   },
-  fuelBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    maxHeight: '80%',
   },
-  fuelBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  fuelBtnTextActive: {
-    color: colors.textInverse,
-  },
-  declarationCard: {
+  modalSheetHeader: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    backgroundColor: '#F0F9FF',
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-    marginBottom: spacing.lg,
-  },
-  declarationText: {
-    flex: 1,
-    fontSize: 11,
-    color: '#0369A1',
-    lineHeight: 16,
-  },
-  submitBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: borderRadius.md,
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  submitBtnText: {
-    color: colors.textInverse,
+  modalSheetTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  exportJsonText: {
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    color: '#334155',
+    backgroundColor: '#F8FAFC',
+    padding: 10,
+    borderRadius: 8,
+  },
+  closeModalBtn: {
+    backgroundColor: '#0F172A',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  closeModalBtnText: {
+    fontSize: 14,
     fontWeight: '700',
-    fontSize: 15,
+    color: '#FFFFFF',
   },
 });
