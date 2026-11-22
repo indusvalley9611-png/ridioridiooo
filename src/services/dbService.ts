@@ -51,7 +51,7 @@ class DbService {
     if (isSupabaseConfigured() && userId) {
       try {
         const { data, error } = await supabase
-          .from('users')
+          .from('profiles')
           .select('*')
           .eq('id', userId)
           .maybeSingle();
@@ -59,12 +59,12 @@ class DbService {
         if (!error && data) {
           const user: DbUser = {
             id: data.id,
-            phone: data.phone,
+            phone: data.phone || '',
             fullName: data.full_name || '',
             email: data.email || '',
             avatarUrl: data.avatar_url || '',
             country: data.country || 'IN',
-            isPhoneVerified: data.is_phone_verified ?? true,
+            isPhoneVerified: true,
             createdAt: data.created_at,
           };
           await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(user));
@@ -113,17 +113,15 @@ class DbService {
     // 1. Persist locally first
     await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(updated));
 
-    // 2. Sync to Supabase
+    // 2. Sync to Supabase profiles table
     if (isSupabaseConfigured() && profile.id) {
       try {
-        await supabase.from('users').upsert({
+        await supabase.from('profiles').upsert({
           id: profile.id,
           phone: profile.phone,
-          full_name: profile.fullName,
-          email: profile.email,
-          avatar_url: profile.avatarUrl,
-          country: profile.country,
-          is_phone_verified: true,
+          full_name: profile.fullName || 'Passenger',
+          email: profile.email || null,
+          avatar_url: profile.avatarUrl || null,
           updated_at: new Date().toISOString(),
         });
       } catch {
@@ -155,21 +153,18 @@ class DbService {
       // Ignore
     }
 
-    // Save to Supabase
+    // Save to Supabase bookings table
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase.from('carpool_bookings').insert([
+        const { data, error } = await supabase.from('bookings').insert([
           {
             ride_id: booking.rideId,
-            user_id: booking.userId,
+            passenger_id: booking.userId,
             booking_code: booking.bookingCode,
             boarding_pin: booking.boardingPin,
-            passenger_name: booking.passengerName,
-            passenger_phone: booking.passengerPhone,
             seats_booked: booking.seatsBooked,
-            total_amount: booking.totalAmount,
+            total_price: booking.totalAmount,
             status: booking.status,
-            qr_code_url: booking.qrCodeUrl,
           },
         ]).select().maybeSingle();
 
@@ -191,25 +186,24 @@ class DbService {
     if (isSupabaseConfigured() && userId) {
       try {
         const { data, error } = await supabase
-          .from('carpool_bookings')
+          .from('bookings')
           .select('*')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false });
+          .eq('passenger_id', userId)
+          .order('booked_at', { ascending: false });
 
         if (!error && Array.isArray(data)) {
           return data.map((b) => ({
             id: b.id,
             rideId: b.ride_id,
-            userId: b.user_id,
+            userId: b.passenger_id,
             bookingCode: b.booking_code,
             boardingPin: b.boarding_pin,
-            passengerName: b.passenger_name,
-            passengerPhone: b.passenger_phone,
+            passengerName: '',
+            passengerPhone: '',
             seatsBooked: b.seats_booked,
-            totalAmount: Number(b.total_amount),
+            totalAmount: Number(b.total_price),
             status: b.status,
-            qrCodeUrl: b.qr_code_url,
-            createdAt: b.created_at,
+            createdAt: b.booked_at,
           }));
         }
       } catch {
