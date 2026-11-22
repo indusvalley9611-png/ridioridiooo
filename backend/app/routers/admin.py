@@ -1,101 +1,359 @@
 """NEXORA RIDE - Web Administration & Business Analytics Router.
 
-Provides authorized admin staff with:
-1. SaaS Business Analytics (MRR, ARR, Conversion, MAU)
-2. Driver KYC & Identity Document Moderation
-3. Subscription Plan & Price Configuration
-4. Safety & Dispute Incident Monitoring
+Provides authorized administrators (JWT app_metadata.role == 'admin') with:
+1. Real Database Analytics & Metrics
+2. Real-time Supabase Driver KYC Moderation (Approve, Reject, List, Detail)
+3. Notification dispatch upon driver KYC approval/rejection
+4. Persistent Admin Audit Logging (admin_audit_log)
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
-from typing import List, Optional
-import time
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-try:
-    from app.auth import require_admin_access
-except ImportError:
-    from backend.app.auth import require_admin_access
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from backend.app.auth import AuthenticatedUser, require_admin
+from backend.app.config import settings
+from backend.app.database import get_db
+from backend.app.models.admin import AdminAuditLog
+from backend.app.models.booking import Booking, BookingStatus
+from backend.app.models.safety import SosEvent
+
+logger = logging.getLogger("nexora.admin")
 
 router = APIRouter(
     prefix="/admin",
     tags=["Admin Dashboard"],
-    dependencies=[Depends(require_admin_access)],
+    dependencies=[Depends(require_admin)],
 )
 
-# Mock Drivers KYC Queue
-_DRIVER_KYC_QUEUE = [
-    {
-        "driver_id": "drv_101",
-        "full_name": "Arun Kumar",
-        "phone": "+919443211223",
-        "dl_number": "KA-01-20190034120",
-        "dl_expiry": "2034-05-18",
-        "aadhaar_last4": "4912",
-        "vehicle_rc": "KA 05 MN 1892",
-        "vehicle_model": "Maruti Brezza (Petrol)",
-        "status": "pending",
-        "submitted_at": "2026-10-28T14:20:00Z",
-    },
-    {
-        "driver_id": "drv_102",
-        "full_name": "Priya Sundaram",
-        "phone": "+919840155667",
-        "dl_number": "TN-07-20200088211",
-        "dl_expiry": "2032-11-20",
-        "aadhaar_last4": "3341",
-        "vehicle_rc": "TN 07 BE 5543",
-        "vehicle_model": "Tata Nexon EV (Electric)",
-        "status": "pending",
-        "submitted_at": "2026-10-29T09:15:00Z",
-    },
-]
+
+class RejectDriverRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500, description="Reason for rejection")
+
+
+def _get_supabase_client() -> tuple[str, dict[str, str]]:
+    """Validates Supabase configuration and returns base URL and service-role headers."""
+    if (
+        not settings.SUPABASE_SERVICE_ROLE_KEY
+        or not settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Supabase service role key is not configured on the backend.",
+        )
+
+    service_key = settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip()
+    base_url = f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1"
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+        "Prefer": "return=representation",
+    }
+    return base_url, headers
+
+
+def _log_admin_action(
+    db: Session,
+    admin_id: str,
+    action: str,
+    target_id: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Records an immutable admin audit log entry."""
+    audit_entry = AdminAuditLog(
+        admin_id=admin_id,
+        action=action,
+        target_id=target_id,
+        details=json.dumps(details) if details else None,
+        created_at=datetime.now(UTC),
+    )
+    db.add(audit_entry)
+    db.commit()
 
 
 @router.get("/analytics")
-def get_business_analytics():
-    """Retrieve Core Platform Analytics & Operational Metrics."""
-    total_users = 4850
-    total_rides = 3920
-    completion_rate = 97.8
+def get_business_analytics(
+    db: Session = Depends(get_db),
+    admin: AuthenticatedUser = Depends(require_admin),
+):
+    """Retrieves real aggregate platform analytics from persistent database tables."""
+    # 1. Total bookings count
+    total_bookings = db.query(Booking).count()
+
+    # 2. Bookings grouped by status
+    status_counts = (
+        db.query(Booking.status, func.count(Booking.id))
+        .group_by(Booking.status)
+        .all()
+    )
+    status_breakdown = dict(status_counts)
+
+    completed_count = status_breakdown.get(BookingStatus.COMPLETED.value, 0)
+    cancelled_count = status_breakdown.get(BookingStatus.CANCELLED.value, 0)
+    total_finished = completed_count + cancelled_count
+    completion_rate = (
+        round((completed_count / total_finished) * 100.0, 1) if total_finished > 0 else 100.0
+    )
+
+    # 3. Active rides currently in transit or requested
+    active_rides = sum(
+        status_breakdown.get(s, 0)
+        for s in [
+            BookingStatus.REQUESTED.value,
+            BookingStatus.SEARCHING.value,
+            BookingStatus.ASSIGNED.value,
+            BookingStatus.ARRIVING.value,
+            BookingStatus.IN_PROGRESS.value,
+        ]
+    )
+
+    # 4. Total distinct customers served
+    total_customers = db.query(func.count(func.distinct(Booking.customer_id))).scalar() or 0
+
+    # 5. Emergency SOS triggers in the past 30 days
+    thirty_days_ago = datetime.now(UTC) - timedelta(days=30)
+    sos_count_30d = (
+        db.query(SosEvent)
+        .filter(SosEvent.created_at >= thirty_days_ago)
+        .count()
+    )
+
+    _log_admin_action(db, admin.user_id, "view_analytics")
 
     return {
         "metrics": {
-            "total_registered_users": total_users,
-            "monthly_active_users": total_rides,
+            "total_bookings": total_bookings,
+            "unique_customers": total_customers,
+            "active_rides": active_rides,
+            "status_breakdown": status_breakdown,
             "funnel": {
-                "ride_completion_rate_percentage": completion_rate,
+                "completed_rides": completed_count,
+                "cancelled_rides": cancelled_count,
+                "completion_rate_percentage": completion_rate,
             },
             "safety_overview": {
-                "sos_triggers_past_30d": 1,
-                "resolved_complaints": 14,
-                "pending_disputes": 0,
+                "sos_triggers_past_30d": sos_count_30d,
             },
         }
     }
 
 
 @router.get("/kyc-pending")
-def list_pending_driver_verifications():
-    """List drivers awaiting identity, DL, and vehicle registration review."""
-    pending = [d for d in _DRIVER_KYC_QUEUE if d["status"] == "pending"]
-    return {"pending_count": len(pending), "drivers": pending}
+@router.get("/kyc-drivers")
+def list_drivers_for_kyc(
+    status_filter: str | None = Query("submitted", alias="status"),
+    db: Session = Depends(get_db),
+    admin: AuthenticatedUser = Depends(require_admin),
+):
+    """Lists driver KYC profiles from Supabase filtered by verification_status."""
+    base_url, headers = _get_supabase_client()
+    url = f"{base_url}/drivers"
+    params = {}
+    if status_filter and status_filter.lower() != "all":
+        params["verification_status"] = f"eq.{status_filter.lower()}"
+    params["order"] = "created_at.desc"
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(url, headers=headers, params=params)
+            if resp.status_code != 200:
+                logger.error("Supabase PostgREST error: %s - %s", resp.status_code, resp.text)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to fetch driver KYC profiles from Supabase: {resp.text}",
+                )
+            drivers = resp.json()
+    except httpx.RequestError as exc:
+        logger.error("Supabase connection error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not connect to Supabase identity service.",
+        ) from exc
+
+    _log_admin_action(
+        db, admin.user_id, "list_driver_kyc", details={"status_filter": status_filter}
+    )
+
+    return {
+        "count": len(drivers),
+        "drivers": drivers,
+    }
+
+
+@router.get("/kyc-drivers/{driver_id}")
+def get_driver_kyc_detail(
+    driver_id: str,
+    db: Session = Depends(get_db),
+    admin: AuthenticatedUser = Depends(require_admin),
+):
+    """Retrieves full KYC and document details for a specific driver from Supabase."""
+    base_url, headers = _get_supabase_client()
+    url = f"{base_url}/drivers"
+    params = {"id": f"eq.{driver_id}"}
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(url, headers=headers, params=params)
+            if resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Error querying Supabase: {resp.text}",
+                )
+            drivers = resp.json()
+            if not drivers:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Driver with ID '{driver_id}' not found.",
+                )
+            driver = drivers[0]
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to reach Supabase database.",
+        ) from exc
+
+    _log_admin_action(db, admin.user_id, "view_driver_detail", target_id=driver_id)
+    return driver
 
 
 @router.post("/kyc-approve/{driver_id}")
-def approve_driver_kyc(driver_id: str):
-    """Admin action to approve a driver's DL and vehicle for carpooling."""
-    driver = next((d for d in _DRIVER_KYC_QUEUE if d["driver_id"] == driver_id), None)
-    if not driver:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Driver ID {driver_id} not found in KYC queue",
-        )
+def approve_driver_kyc(
+    driver_id: str,
+    db: Session = Depends(get_db),
+    admin: AuthenticatedUser = Depends(require_admin),
+):
+    """Approves a driver's KYC credentials in Supabase and issues an in-app notification."""
+    base_url, headers = _get_supabase_client()
+    now_iso = datetime.now(UTC).isoformat()
 
-    driver["status"] = "verified"
-    driver["verified_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    update_payload = {
+        "verification_status": "approved",
+        "reviewed_by": admin.user_id,
+        "reviewed_at": now_iso,
+        "rejection_reason": None,
+        "trust_score": 90,
+    }
+
+    url = f"{base_url}/drivers?id=eq.{driver_id}"
+
+    try:
+        # Retries OFF for mutating operations
+        with httpx.Client(timeout=10.0) as client:
+            patch_resp = client.patch(url, headers=headers, json=update_payload)
+            if patch_resp.status_code not in (200, 204):
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to update driver KYC in Supabase: {patch_resp.text}",
+                )
+            updated_list = patch_resp.json() if patch_resp.text else []
+            if not updated_list:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Driver '{driver_id}' was not found in Supabase.",
+                )
+            driver = updated_list[0]
+
+            # Insert approval notification for the driver
+            notif_payload = {
+                "user_id": driver_id,
+                "title": "KYC Approved! 🎉",
+                "message": "Your driver identity and vehicle documents have been verified. You can now publish carpool rides.",
+                "type": "kyc_approved",
+                "is_read": False,
+            }
+            client.post(f"{base_url}/notifications", headers=headers, json=notif_payload)
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Supabase communication error during driver approval.",
+        ) from exc
+
+    _log_admin_action(
+        db,
+        admin.user_id,
+        "approve_driver_kyc",
+        target_id=driver_id,
+        details={"driver_name": driver.get("full_name")},
+    )
+
     return {
         "success": True,
-        "message": f"Driver {driver['full_name']} successfully approved.",
+        "message": f"Driver {driver.get('full_name', driver_id)} successfully approved.",
+        "driver": driver,
+    }
+
+
+@router.post("/kyc-reject/{driver_id}")
+def reject_driver_kyc(
+    driver_id: str,
+    payload: RejectDriverRequest,
+    db: Session = Depends(get_db),
+    admin: AuthenticatedUser = Depends(require_admin),
+):
+    """Rejects a driver's KYC in Supabase with reason and notifies the driver."""
+    base_url, headers = _get_supabase_client()
+    now_iso = datetime.now(UTC).isoformat()
+
+    update_payload = {
+        "verification_status": "rejected",
+        "rejection_reason": payload.reason.strip(),
+        "reviewed_by": admin.user_id,
+        "reviewed_at": now_iso,
+    }
+
+    url = f"{base_url}/drivers?id=eq.{driver_id}"
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            patch_resp = client.patch(url, headers=headers, json=update_payload)
+            if patch_resp.status_code not in (200, 204):
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to reject driver KYC in Supabase: {patch_resp.text}",
+                )
+            updated_list = patch_resp.json() if patch_resp.text else []
+            if not updated_list:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Driver '{driver_id}' was not found in Supabase.",
+                )
+            driver = updated_list[0]
+
+            # Insert rejection notification
+            notif_payload = {
+                "user_id": driver_id,
+                "title": "KYC Verification Rejected",
+                "message": f"Your verification could not be approved: {payload.reason.strip()}. Please re-upload required documents.",
+                "type": "kyc_rejected",
+                "is_read": False,
+            }
+            client.post(f"{base_url}/notifications", headers=headers, json=notif_payload)
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Supabase communication error during driver rejection.",
+        ) from exc
+
+    _log_admin_action(
+        db,
+        admin.user_id,
+        "reject_driver_kyc",
+        target_id=driver_id,
+        details={"reason": payload.reason.strip()},
+    )
+
+    return {
+        "success": True,
+        "message": f"Driver {driver.get('full_name', driver_id)} rejected with notice.",
         "driver": driver,
     }

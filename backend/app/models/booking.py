@@ -1,20 +1,23 @@
 """NEXORA RIDE - Booking SQLAlchemy Model."""
 
 import enum
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from sqlalchemy import (
-    Column,
-    String,
-    Float,
-    Integer,
     Boolean,
+    Column,
     DateTime,
+    Float,
     Index,
+    Integer,
+    String,
+    UniqueConstraint,
 )
+
 from backend.app.database import Base
 
 
-class BookingStatus(str, enum.Enum):
+class BookingStatus(enum.StrEnum):
     REQUESTED = "requested"
     SEARCHING = "searching"
     ASSIGNED = "assigned"
@@ -25,7 +28,7 @@ class BookingStatus(str, enum.Enum):
     NO_MATCH = "no_match"
 
 
-class RideCategoryEnum(str, enum.Enum):
+class RideCategoryEnum(enum.StrEnum):
     BIKE = "bike"
     AUTO = "auto"
     CAB = "cab"
@@ -51,7 +54,7 @@ class Booking(Base):
     destination_longitude = Column(Float, nullable=False)
     destination_is_demo = Column(Boolean, default=False, nullable=False)
 
-    # Vehicle Category & Fare
+    # Vehicle Category & Authoritative Fare
     ride_category = Column(String(32), nullable=False)
     estimated_distance_km = Column(Float, nullable=False)
     estimated_duration_minutes = Column(Integer, nullable=True)
@@ -62,20 +65,22 @@ class Booking(Base):
     # Lifecycle State
     status = Column(String(32), default=BookingStatus.REQUESTED.value, nullable=False, index=True)
 
-    # Idempotency Key (to prevent duplicate submissions)
-    idempotency_key = Column(String(128), unique=True, index=True, nullable=True)
+    # Idempotency Key (Scoped per customer to allow safe retries without global key collisions)
+    idempotency_key = Column(String(128), nullable=True)
 
-    # Timestamps
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    # Timestamps (Timezone-aware everywhere)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
     updated_at = Column(
-        DateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
-    cancelled_at = Column(DateTime, nullable=True)
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
     cancellation_reason = Column(String(255), nullable=True)
 
     __table_args__ = (
         Index("idx_customer_status", "customer_id", "status"),
+        UniqueConstraint("customer_id", "idempotency_key", name="uq_customer_idempotency_key"),
+        Index("ix_bookings_customer_idempotency", "customer_id", "idempotency_key"),
     )

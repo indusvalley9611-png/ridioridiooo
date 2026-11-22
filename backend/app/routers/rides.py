@@ -1,28 +1,39 @@
 """NEXORA RIDE - Rides Booking REST API Router."""
 
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from datetime import UTC, datetime
 
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy import desc
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from backend.app.auth import AuthenticatedUser, get_current_user
+from backend.app.config import settings
 from backend.app.database import get_db
 from backend.app.models.booking import Booking, BookingStatus
+from backend.app.pricing import calculate_authoritative_fare
 from backend.app.schemas.booking import (
-    CreateBookingRequest,
-    CancelBookingRequest,
-    BookingResponse,
     BookingListResponse,
+    BookingResponse,
+    CancelBookingRequest,
+    CreateBookingRequest,
     LocationSchema,
 )
-from backend.app.auth import AuthenticatedCustomer, get_current_customer
 
 router = APIRouter(prefix="/api/v1/rides", tags=["Rides"])
 
+ACTIVE_BOOKING_STATUSES = {
+    BookingStatus.REQUESTED.value,
+    BookingStatus.SEARCHING.value,
+    BookingStatus.ASSIGNED.value,
+    BookingStatus.ARRIVING.value,
+    BookingStatus.IN_PROGRESS.value,
+}
+
 
 def _to_booking_response(b: Booking) -> BookingResponse:
-    """Helper to convert ORM model to Pydantic BookingResponse."""
+    """Converts ORM model to validated Pydantic BookingResponse."""
     return BookingResponse(
         id=b.id,
         customer_id=b.customer_id,
@@ -63,16 +74,19 @@ def _to_booking_response(b: Booking) -> BookingResponse:
 def create_ride(
     payload: CreateBookingRequest,
     db: Session = Depends(get_db),
-    customer: AuthenticatedCustomer = Depends(get_current_customer),
-    idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
+    customer: AuthenticatedUser = Depends(get_current_user),
+    idempotency_key_header: str | None = Header(None, alias="Idempotency-Key"),
 ):
-    """Creates a persistent ride booking request after validating trip and fare data.
+    """Creates a persistent ride booking request after strictly calculating authoritative fare.
 
-    Enforces idempotency to prevent duplicate booking creation.
+    Enforces:
+    - Composite customer idempotency (safe against retries and races)
+    - Active bookings limit per user
+    - Geometric distance validation and server-authoritative fare calculation
     """
-    idempotency_key = payload.idempotency_key or idempotency_key_header
+    idempotency_key = (payload.idempotency_key or idempotency_key_header or "").strip() or None
 
-    # 1. Check idempotency duplicate
+    # 1. Check existing idempotent booking for this customer
     if idempotency_key:
         existing = (
             db.query(Booking)
@@ -83,13 +97,44 @@ def create_ride(
             .first()
         )
         if existing:
-            # Return already created booking without creating duplicate
             return _to_booking_response(existing)
 
-    # 2. Generate unique booking identifier
-    ride_id = f"ride_{uuid.uuid4().hex[:12]}"
+    # 2. Check active bookings cap per user
+    active_count = (
+        db.query(Booking)
+        .filter(
+            Booking.customer_id == customer.customer_id,
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+        )
+        .count()
+    )
+    if active_count >= settings.MAX_ACTIVE_BOOKINGS_PER_USER:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Active booking limit reached. You have {active_count} active ride(s). "
+                f"Maximum allowed is {settings.MAX_ACTIVE_BOOKINGS_PER_USER}. "
+                "Please complete or cancel an existing ride first."
+            ),
+        )
 
-    # 3. Create persistent record
+    # 3. Server-authoritative fare & distance calculation (never trusts client numbers)
+    pickup_coords = (payload.pickup.latitude, payload.pickup.longitude)
+    dest_coords = (payload.destination.latitude, payload.destination.longitude)
+
+    fare_calc = calculate_authoritative_fare(
+        category=payload.ride_category,
+        pickup_coords=pickup_coords,
+        destination_coords=dest_coords,
+        client_distance_km=payload.estimated_distance_km,
+        client_duration_minutes=payload.estimated_duration_minutes,
+    )
+
+    # 4. Generate unique booking identifier
+    ride_id = f"ride_{uuid.uuid4().hex[:12]}"
+    now_utc = datetime.now(UTC)
+
+    # 5. Create persistent record with server-calculated values
     booking = Booking(
         id=ride_id,
         customer_id=customer.customer_id,
@@ -103,23 +148,41 @@ def create_ride(
         destination_latitude=payload.destination.latitude,
         destination_longitude=payload.destination.longitude,
         destination_is_demo=payload.destination.is_demo,
-        ride_category=payload.ride_category,
-        estimated_distance_km=payload.estimated_distance_km,
-        estimated_duration_minutes=payload.estimated_duration_minutes,
-        estimated_fare_min=payload.estimated_fare_min,
-        estimated_fare_max=payload.estimated_fare_max,
-        currency=payload.currency,
+        ride_category=fare_calc.category,
+        estimated_distance_km=fare_calc.validated_distance_km,
+        estimated_duration_minutes=fare_calc.validated_duration_minutes,
+        estimated_fare_min=fare_calc.fare_min,
+        estimated_fare_max=fare_calc.fare_max,
+        currency="INR",
         status=BookingStatus.REQUESTED.value,
         idempotency_key=idempotency_key,
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
+        created_at=now_utc,
+        updated_at=now_utc,
     )
 
-    db.add(booking)
-    db.commit()
-    db.refresh(booking)
-
-    return _to_booking_response(booking)
+    try:
+        db.add(booking)
+        db.commit()
+        db.refresh(booking)
+        return _to_booking_response(booking)
+    except IntegrityError as exc:
+        # Race condition on composite idempotency key (customer_id, idempotency_key)
+        db.rollback()
+        if idempotency_key:
+            existing = (
+                db.query(Booking)
+                .filter(
+                    Booking.customer_id == customer.customer_id,
+                    Booking.idempotency_key == idempotency_key,
+                )
+                .first()
+            )
+            if existing:
+                return _to_booking_response(existing)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Conflict processing booking request. Please retry.",
+        ) from exc
 
 
 @router.get(
@@ -128,17 +191,24 @@ def create_ride(
     summary="List customer bookings",
 )
 def list_rides(
-    status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (e.g. requested, completed, cancelled)"),
+    status_filter: str | None = Query(None, alias="status", description="Filter by status (e.g. requested, completed, cancelled)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    customer: AuthenticatedCustomer = Depends(get_current_customer),
+    customer: AuthenticatedUser = Depends(get_current_user),
 ):
     """Returns bookings belonging strictly to the authenticated customer."""
     query = db.query(Booking).filter(Booking.customer_id == customer.customer_id)
 
     if status_filter:
-        query = query.filter(Booking.status == status_filter.lower())
+        clean_status = status_filter.strip().lower()
+        valid_statuses = {s.value for s in BookingStatus}
+        if clean_status not in valid_statuses:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid status filter '{status_filter}'. Allowed: {sorted(valid_statuses)}",
+            )
+        query = query.filter(Booking.status == clean_status)
 
     total = query.count()
     records = query.order_by(desc(Booking.created_at)).offset(offset).limit(limit).all()
@@ -157,21 +227,17 @@ def list_rides(
 def get_ride(
     ride_id: str,
     db: Session = Depends(get_db),
-    customer: AuthenticatedCustomer = Depends(get_current_customer),
+    customer: AuthenticatedUser = Depends(get_current_user),
 ):
-    """Retrieves a single booking only if the requesting customer is authorized."""
+    """Retrieves a single booking only if the requesting customer owns it.
+
+    Returns 404 (not 403) for other users' bookings to prevent ID enumeration.
+    """
     booking = db.query(Booking).filter(Booking.id == ride_id).first()
-    if not booking:
+    if not booking or booking.customer_id != customer.customer_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Ride booking '{ride_id}' not found",
-        )
-
-    # Enforce customer-level authorization
-    if booking.customer_id != customer.customer_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to view this booking",
         )
 
     return _to_booking_response(booking)
@@ -186,21 +252,17 @@ def cancel_ride(
     ride_id: str,
     payload: CancelBookingRequest = CancelBookingRequest(),
     db: Session = Depends(get_db),
-    customer: AuthenticatedCustomer = Depends(get_current_customer),
+    customer: AuthenticatedUser = Depends(get_current_user),
 ):
-    """Cancels an eligible booking using a validated state transition."""
+    """Cancels an eligible booking using a validated state transition.
+
+    Returns 404 (not 403) for other users' bookings to prevent ID enumeration.
+    """
     booking = db.query(Booking).filter(Booking.id == ride_id).first()
-    if not booking:
+    if not booking or booking.customer_id != customer.customer_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Ride booking '{ride_id}' not found",
-        )
-
-    # Customer authorization check
-    if booking.customer_id != customer.customer_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to modify this booking",
         )
 
     # Check status transitions
@@ -216,11 +278,11 @@ def cancel_ride(
             detail=f"Cannot cancel a ride that is '{booking.status}'",
         )
 
-    # Only requested, searching, or arriving can be cancelled
+    now_utc = datetime.now(UTC)
     booking.status = BookingStatus.CANCELLED.value
-    booking.cancelled_at = datetime.now(timezone.utc)
+    booking.cancelled_at = now_utc
     booking.cancellation_reason = payload.reason
-    booking.updated_at = datetime.now(timezone.utc)
+    booking.updated_at = now_utc
 
     db.commit()
     db.refresh(booking)
