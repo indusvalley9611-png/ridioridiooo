@@ -1,47 +1,156 @@
-"""NEXORA RIDE - Backend Configuration."""
+"""NEXORA RIDE - Production Backend Configuration."""
 
-from typing import List
+import json
+import os
+
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     APP_NAME: str = "NEXORA RIDE Backend"
     APP_VERSION: str = "1.0.0"
-    ENVIRONMENT: str = "development"
+    ENVIRONMENT: str = "development"  # development, test, staging, production
     DEBUG: bool = False
 
-    # Database configuration
-    # Default uses PostgreSQL; SQLite supported for zero-config local demo & tests
+    # Database connection
     DATABASE_URL: str = "sqlite:///./nexora_ride.db"
 
-    # CORS configuration - explicit allowed origins to prevent unauthorized cross-origin access
-    CORS_ORIGINS: List[str] = [
+    # CORS & Host security
+    CORS_ORIGINS: list[str] = [
         "http://localhost:8081",
         "http://localhost:19006",
         "http://127.0.0.1:8081",
         "http://localhost:3000",
         "http://10.0.2.2:8000",
     ]
+    ALLOWED_HOSTS: list[str] = ["*"]
 
-    # Security & Administration
-    ADMIN_SECRET_KEY: str = "nexora_admin_secret_dev_2026"
-
-    # Security & Customer Authentication
-    DEMO_CUSTOMER_ID: str = "cust_gokul_01"
-    DEMO_CUSTOMER_NAME: str = "Gokul R."
-    DEMO_CUSTOMER_PHONE: str = "+919876543210"
+    # Supabase authentication & authorization
+    SUPABASE_URL: str = "http://localhost:54321"
+    SUPABASE_JWT_SECRET: SecretStr | None = None
+    SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
 
     # Twilio Official Integration
-    TWILIO_ACCOUNT_SID: str = ""
-    TWILIO_AUTH_TOKEN: str = ""
-    TWILIO_PHONE_NUMBER: str = ""
+    TWILIO_ACCOUNT_SID: SecretStr | None = None
+    TWILIO_AUTH_TOKEN: SecretStr | None = None
+    TWILIO_PHONE_NUMBER: str | None = None
 
+    # Maximum request body size in bytes (1MB default)
+    MAX_REQUEST_BODY_BYTES: int = 1_048_576
+
+    # Active bookings cap per user
+    MAX_ACTIVE_BOOKINGS_PER_USER: int = 3
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(
+            os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"),
+            ".env",
+        ),
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("ENVIRONMENT")
+    @classmethod
+    def validate_environment(cls, v: str) -> str:
+        allowed = {"development", "test", "staging", "production"}
+        v_clean = v.strip().lower()
+        if v_clean not in allowed:
+            raise ValueError(f"ENVIRONMENT must be one of {allowed}, got '{v}'")
+        return v_clean
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v):
+        if isinstance(v, list):
+            return [origin.strip() for origin in v if origin.strip()]
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return []
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    parsed = json.loads(v)
+                    if isinstance(parsed, list):
+                        return [str(o).strip() for o in parsed if str(o).strip()]
+                except Exception:
+                    pass
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @field_validator("ALLOWED_HOSTS", mode="before")
+    @classmethod
+    def parse_allowed_hosts(cls, v):
+        if isinstance(v, list):
+            return [h.strip() for h in v if h.strip()]
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return []
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    parsed = json.loads(v)
+                    if isinstance(parsed, list):
+                        return [str(h).strip() for h in parsed if str(h).strip()]
+                except Exception:
+                    pass
+            return [h.strip() for h in v.split(",") if h.strip()]
+        return v
+
+    def validate_production_config(self) -> None:
+        """Enforces fail-safe invariants in staging and production environments."""
+        if self.ENVIRONMENT in {"staging", "production"}:
+            errors: list[str] = []
+
+            if self.DEBUG:
+                errors.append("DEBUG must be False in staging/production.")
+
+            if self.DATABASE_URL.lower().startswith("sqlite"):
+                errors.append("DATABASE_URL cannot be SQLite in staging/production. PostgreSQL is required.")
+
+            if not self.SUPABASE_URL.lower().startswith("https://"):
+                errors.append("SUPABASE_URL must use https:// in staging/production.")
+
+            if not self.SUPABASE_SERVICE_ROLE_KEY or not self.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip():
+                errors.append("SUPABASE_SERVICE_ROLE_KEY must be provided in staging/production.")
+
+            if not self.CORS_ORIGINS or any("*" in o for o in self.CORS_ORIGINS):
+                errors.append("CORS_ORIGINS must be non-empty and cannot contain wildcards '*' in staging/production.")
+
+            if not self.ALLOWED_HOSTS or any("*" in h for h in self.ALLOWED_HOSTS):
+                errors.append("ALLOWED_HOSTS must not contain wildcard '*' in staging/production.")
+
+            has_twilio = (
+                self.TWILIO_ACCOUNT_SID
+                and self.TWILIO_ACCOUNT_SID.get_secret_value().strip()
+                and self.TWILIO_AUTH_TOKEN
+                and self.TWILIO_AUTH_TOKEN.get_secret_value().strip()
+                and self.TWILIO_PHONE_NUMBER
+                and self.TWILIO_PHONE_NUMBER.strip()
+            )
+            if not has_twilio:
+                errors.append("Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production.")
+
+            if errors:
+                raise ValueError("Production configuration validation failed:\n - " + "\n - ".join(errors))
+
+    @model_validator(mode="after")
+    def post_validate(self):
+        self.validate_production_config()
+        return self
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.ENVIRONMENT == "development"
+
+    @property
+    def is_test(self) -> bool:
+        return self.ENVIRONMENT == "test"
 
 
 settings = Settings()
