@@ -142,7 +142,7 @@ function TicketCard({ ticket, onViewTicket, onChat, onCancel }: TicketCardProps)
 
         {/* Price + Code */}
         <View style={styles.priceBlock}>
-          <Text style={styles.priceText}>₹{ticket.totalAmount}</Text>
+          <Text style={styles.priceText}>{(ticket as any).currency === 'EUR' ? '€' : '₹'}{ticket.totalAmount}</Text>
           <Text style={styles.bookingCode}>{ticket.bookingCode}</Text>
         </View>
       </View>
@@ -177,7 +177,11 @@ interface PublishedCardProps {
 
 function PublishedCard({ ride }: PublishedCardProps) {
   const booked = ride.totalSeats - ride.availableSeats;
+  const isFR = ride.country === 'FR' || ride.currency === 'EUR';
+  const currSym = isFR ? '€' : '₹';
   const earnings = booked * ride.pricePerSeat;
+  // France: driver collects 90% from passengers in person; Nexora keeps 10% advance
+  const driverCollects = isFR ? Math.round(earnings * 0.90 * 100) / 100 : earnings;
 
   const statusColors: Record<CarpoolRide['status'], { bg: string; text: string; label: string }> = {
     active: { bg: colors.infoSoft, text: colors.info, label: 'Active' },
@@ -223,8 +227,8 @@ function PublishedCard({ ride }: PublishedCardProps) {
           <Text style={styles.statLabel}>Available</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: colors.success }]}>₹{earnings}</Text>
-          <Text style={styles.statLabel}>Earnings</Text>
+          <Text style={[styles.statNumber, { color: colors.success }]}>{currSym}{driverCollects}</Text>
+          <Text style={styles.statLabel}>{isFR ? 'À percevoir' : 'Earnings'}</Text>
         </View>
       </View>
 

@@ -351,7 +351,7 @@ export default function PublishRideScreen() {
 
       Alert.alert(
         '🎉 Ride Published Live!',
-        `Your ride from ${createdRide.origin.city} to ${createdRide.destination.city} is live.\n\n💰 Expected Earnings: ₹${totalNetEarnings}\n🚗 Vehicle: ${vehicleRegNumber.toUpperCase()}`,
+        `Your ride from ${createdRide.origin.city} to ${createdRide.destination.city} is live.\n\n${isFrance ? `💰 Montant à régler directement au conducteur : ${currSymbol}${totalNetEarnings}` : `💰 Expected Earnings: ${currSymbol}${totalNetEarnings}`}\n🚗 Vehicle: ${vehicleRegNumber.toUpperCase()}`,
         [
           {
             text: 'View My Rides',
@@ -512,45 +512,20 @@ export default function PublishRideScreen() {
             </View>
           ) : (
             <>
-              {/* Country & Market Toggle */}
+              {/* Country Display (derived from verified phone, read-only) */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>🌍 Country & Business Model</Text>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                  <TouchableOpacity
-                    style={[
-                      styles.countryToggleBtn,
-                      selectedCountry === 'IN' && styles.countryToggleBtnActive,
-                    ]}
-                    onPress={() => setSelectedCountry('IN')}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={{ fontSize: 20 }}>🇮🇳</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.countryToggleTitle, selectedCountry === 'IN' && styles.countryToggleTitleActive]}>
-                        India (₹ INR)
-                      </Text>
-                      <Text style={styles.countryToggleSub}>100% Free • 0% Fee</Text>
-                    </View>
-                    {selectedCountry === 'IN' && <Ionicons name="checkmark-circle" size={16} color="#10B981" />}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.countryToggleBtn,
-                      selectedCountry === 'FR' && styles.countryToggleBtnActive,
-                    ]}
-                    onPress={() => setSelectedCountry('FR')}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={{ fontSize: 20 }}>🇫🇷</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.countryToggleTitle, selectedCountry === 'FR' && styles.countryToggleTitleActive]}>
-                        France (€ EUR)
-                      </Text>
-                      <Text style={styles.countryToggleSub}>10% Comm. • 90% Net</Text>
-                    </View>
-                    {selectedCountry === 'FR' && <Ionicons name="checkmark-circle" size={16} color="#10B981" />}
-                  </TouchableOpacity>
+                <Text style={styles.sectionTitle}>🌍 {isFrance ? 'Marché' : 'Market'}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, padding: 12, backgroundColor: isFrance ? '#EFF6FF' : '#F0FDF4', borderRadius: 10 }}>
+                  <Text style={{ fontSize: 20, marginRight: 10 }}>{isFrance ? '🇫🇷' : '🇮🇳'}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>
+                      {isFrance ? 'France (€ EUR)' : 'India (₹ INR)'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                      {isFrance ? 'Covoiturage frais partagés • Frais de service 10 %' : '100% Free Community • 0% Fee'}
+                    </Text>
+                  </View>
+                  <Ionicons name="checkmark-circle" size={16} color="#10B981" />
                 </View>
               </View>
 
@@ -884,14 +859,14 @@ export default function PublishRideScreen() {
               <View style={styles.econDivider} />
               <View style={styles.econRow}>
                 <Text style={styles.econLabelBold}>
-                  {isFrance ? 'Reversement net conducteur (90 %) :' : `${t('driver_net_earnings')} (per seat):`}
+                  {isFrance ? 'Montant à percevoir directement des passagers (90 %) :' : `${t('driver_net_earnings')} (per seat):`}
                 </Text>
                 <Text style={styles.econValBold}>{currSymbol}{driverNetPerSeat}</Text>
               </View>
               <View style={styles.payoutHighlight}>
                 <Ionicons name="wallet-outline" size={18} color="#059669" />
                 <Text style={styles.payoutHighlightText}>
-                  {isFrance ? `Versement total net (${seatsAvailable} places) : ` : `Total Payout for ${seatsAvailable} Seats: `}
+                  {isFrance ? `Montant total à percevoir en direct (${seatsAvailable} places) : ` : `Total Payout for ${seatsAvailable} Seats: `}
                   <Text style={styles.payoutAmount}>{currSymbol}{totalNetEarnings}</Text>
                 </Text>
               </View>
@@ -899,7 +874,7 @@ export default function PublishRideScreen() {
               {isFrance && (
                 <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
                   <Text style={{ fontSize: 11, color: '#0F766E', lineHeight: 16 }}>
-                    ℹ️ Vos passagers peuvent bloquer une place avec 10 % d'acompte (€{Math.round(seatPriceNum * 0.10 * 100) / 100}) ou 100 % au comptant. Un passager payant 100 % est automatiquement prioritaire sur les places en acompte !
+                    ℹ️ Vos passagers réservent avec un acompte de 10 % (€{Math.round(seatPriceNum * 0.10 * 100) / 100}), frais de service Nexora. Le solde de 90 % (€{Math.round(seatPriceNum * 0.90 * 100) / 100}) est à régler directement au conducteur en personne.
                   </Text>
                 </View>
               )}

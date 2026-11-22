@@ -465,29 +465,45 @@ export default function ProfileScreen() {
 
           <View style={styles.rowDivider} />
 
-          {/* Wallet & Payouts */}
-          <SettingsRow
-            icon="wallet-outline"
-            iconBg="#ECFDF5"
-            iconColor="#059669"
-            title="Wallet & Payouts"
-            subtitle="Instant UPI direct settlement"
-            onPress={() => {
-              Alert.alert(
-                'NEXORA Wallet',
-                'Your balance is ₹0.00.\nInstant UPI payouts are activated upon ride completion.'
-              );
-            }}
-            rightElement={
-              <View style={styles.walletRightGroup}>
-                <Text style={styles.walletBalanceBold}>₹0.00</Text>
-                <View style={styles.upiLinkedChip}>
-                  <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                  <Text style={styles.upiLinkedText}>UPI Linked</Text>
+          {/* Wallet & Payouts — India only; France shows booking history */}
+          {currentCountryCode !== 'FR' ? (
+            <SettingsRow
+              icon="wallet-outline"
+              iconBg="#ECFDF5"
+              iconColor="#059669"
+              title="Wallet & Payouts"
+              subtitle="Instant UPI direct settlement"
+              onPress={() => {
+                Alert.alert(
+                  'NEXORA Wallet',
+                  'Your balance is ₹0.00.\nInstant UPI payouts are activated upon ride completion.'
+                );
+              }}
+              rightElement={
+                <View style={styles.walletRightGroup}>
+                  <Text style={styles.walletBalanceBold}>₹0.00</Text>
+                  <View style={styles.upiLinkedChip}>
+                    <Ionicons name="checkmark-circle" size={12} color="#059669" />
+                    <Text style={styles.upiLinkedText}>UPI Linked</Text>
+                  </View>
                 </View>
-              </View>
-            }
-          />
+              }
+            />
+          ) : (
+            <SettingsRow
+              icon="receipt-outline"
+              iconBg="#EFF6FF"
+              iconColor="#2563EB"
+              title="Historique des réservations"
+              subtitle="Acomptes payés et trajets effectués"
+              onPress={() => router.push('/(tabs)/rides')}
+              rightElement={
+                <View style={styles.langChipActive}>
+                  <Text style={styles.langChipActiveText}>Voir</Text>
+                </View>
+              }
+            />
+          )}
 
           <View style={styles.rowDivider} />
 
@@ -508,14 +524,13 @@ export default function ProfileScreen() {
 
           <View style={styles.rowDivider} />
 
-          {/* Operating Country Settings */}
+          {/* Operating Country (derived from verified phone — read only) */}
           <SettingsRow
             icon="flag-outline"
             iconBg="#FEF2F2"
             iconColor="#DC2626"
-            title="Operating Country / Marché"
-            subtitle={currentCountryCode === 'FR' ? 'France • 10% Advance & Commission (€)' : 'India • 100% Free Community (₹)'}
-            onPress={() => setIsCountrySheetOpen(true)}
+            title={currentCountryCode === 'FR' ? 'Marché' : 'Operating Country'}
+            subtitle={currentCountryCode === 'FR' ? 'France • Covoiturage frais partagés (€)' : 'India • 100% Free Community (₹)'}
             rightElement={
               <View style={styles.langChipActive}>
                 <Text style={styles.langChipActiveText}>
@@ -976,69 +991,7 @@ export default function ProfileScreen() {
         </View>
       </ProfileBottomSheet>
 
-      {/* ── BOTTOM SHEET: OPERATING COUNTRY SELECTOR ── */}
-      <ProfileBottomSheet
-        visible={isCountrySheetOpen}
-        onClose={() => setIsCountrySheetOpen(false)}
-        title="Operating Country / Marché"
-        subtitle="Controls map bounds, address search, currency & carpool market"
-      >
-        <View style={styles.langSheetContainer}>
-          <TouchableOpacity
-            style={[
-              styles.langItem,
-              currentCountryCode === 'IN' && styles.langItemActive,
-            ]}
-            onPress={async () => {
-              Haptics.selectionAsync();
-              await countryService.setActiveCountry('IN');
-              setUserProfile((prev) => ({ ...prev, country: 'IN' }));
-              showToast('Operating country set to India 🇮🇳', 'success');
-              setIsCountrySheetOpen(false);
-            }}
-          >
-            <Text style={{ fontSize: 26, marginRight: 12 }}>🇮🇳</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.langItemNative, currentCountryCode === 'IN' && styles.langItemTextActive]}>
-                India (भारत)
-              </Text>
-              <Text style={styles.langItemSub}>
-                100% Free Community • ₹ INR • +91 • Full Pan-India Map & Villages
-              </Text>
-            </View>
-            {currentCountryCode === 'IN' && (
-              <Ionicons name="checkmark-circle" size={20} color="#10B981" />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.langItem,
-              currentCountryCode === 'FR' && styles.langItemActive,
-            ]}
-            onPress={async () => {
-              Haptics.selectionAsync();
-              await countryService.setActiveCountry('FR');
-              setUserProfile((prev) => ({ ...prev, country: 'FR' }));
-              showToast('Marché réglé sur la France 🇫🇷', 'success');
-              setIsCountrySheetOpen(false);
-            }}
-          >
-            <Text style={{ fontSize: 26, marginRight: 12 }}>🇫🇷</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.langItemNative, currentCountryCode === 'FR' && styles.langItemTextActive]}>
-                France
-              </Text>
-              <Text style={styles.langItemSub}>
-                10% Advance & Commission • € EUR • +33 • BAN Communes & Territoires
-              </Text>
-            </View>
-            {currentCountryCode === 'FR' && (
-              <Ionicons name="checkmark-circle" size={20} color="#10B981" />
-            )}
-          </TouchableOpacity>
-        </View>
-      </ProfileBottomSheet>
+      {/* Country selector removed — country derived from verified phone number */}
 
       {/* ── BOTTOM SHEET: CONFIRM LOG OUT ── */}
       <ProfileBottomSheet
