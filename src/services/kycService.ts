@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
 import { legalService } from './legalService';
+import { generateUUID } from '../utils/validation';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'US' | 'GB' | 'AE' | 'GLOBAL';
@@ -599,7 +600,7 @@ class KycService {
       return { success: false, error: idResult.error };
     }
 
-    const userId = data.userId || `usr_${Date.now()}`;
+    const userId = data.userId || generateUUID();
     let licensePath = '';
     let identityPath = '';
     let rcPath = '';

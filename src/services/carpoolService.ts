@@ -13,6 +13,7 @@ import { kycService } from '@/services/kycService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { authService } from '@/services/authService';
 import { dbService } from '@/services/dbService';
+import { generateUUID } from '@/utils/validation';
 import type {
   CarpoolRide,
   CarpoolTicket,
@@ -331,7 +332,7 @@ export class CarpoolService {
       throw new Error(`Only ${targetRide.availableSeats} seat(s) available.`);
     }
 
-    const effectiveUserId = userId || (await authService.getCurrentUser())?.id || `usr_${Date.now().toString(36)}`;
+    const effectiveUserId = userId || (await authService.getCurrentUser())?.id || generateUUID();
     const bookingId = `bkg-${Date.now().toString().slice(-6)}`;
     const randomCode = Math.floor(10000 + Math.random() * 90000);
     const bookingCode = `BLA-${randomCode}`;

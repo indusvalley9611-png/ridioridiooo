@@ -12,6 +12,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { dbService, DbUser } from './dbService';
+import { generateUUID } from '../utils/validation';
 
 export interface SendOtpResult {
   success: boolean;
@@ -177,7 +178,7 @@ class AuthService {
         if (Date.now() <= record.expiresAt && record.code === cleanCode) {
           await AsyncStorage.removeItem(`@nexora_otp_${formattedPhone}`);
 
-          const syntheticUserId = `usr_${Date.now().toString(36)}`;
+          const syntheticUserId = generateUUID();
           const user = await dbService.upsertUserProfile({
             id: syntheticUserId,
             phone: formattedPhone,
