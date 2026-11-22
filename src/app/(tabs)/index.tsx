@@ -33,6 +33,7 @@ import {
   Platform,
   Modal,
   FlatList,
+  Alert,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -46,9 +47,10 @@ import { kycService } from '@/services/kycService';
 import { useAuth } from '@/context/AuthContext';
 import { useTrip } from '@/context/TripContext';
 import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/types';
+import { countryService, type CountryCode } from '@/services/countryService';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 120;
+const DEBOUNCE_MS = 150;
 
 // ── Date Formatting Helpers & Constants ──
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -99,20 +101,36 @@ function formatDisplayDate(d: Date, showPrefix: boolean = true): string {
 
 type SelectingField = 'from' | 'to' | null;
 
-const QUICK_POPULAR_CITIES = [
-  'Bengaluru (Bangalore)',
+const INDIA_POPULAR_CITIES = [
+  'Bengaluru',
   'Mumbai',
-  'Delhi NCR',
+  'New Delhi',
   'Chennai',
   'Hyderabad',
   'Pune',
-  'Mysuru (Mysore)',
-  'Coimbatore',
   'Ahmedabad',
-  'Kochi (Cochin)',
+  'Kolkata',
+  'Mysuru',
+  'Coimbatore',
   'Jaipur',
   'Chandigarh',
-  'Goa',
+  'Kochi',
+];
+
+const FRANCE_POPULAR_CITIES = [
+  'Paris',
+  'Lyon',
+  'Marseille',
+  'Toulouse',
+  'Nice',
+  'Nantes',
+  'Strasbourg',
+  'Montpellier',
+  'Bordeaux',
+  'Lille',
+  'Rennes',
+  'Reims',
+  'Saint-Étienne',
 ];
 
 export default function HomeScreen() {
@@ -139,6 +157,10 @@ export default function HomeScreen() {
   const [searchResults, setSearchResults] = useState<PlaceSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [recentList, setRecentList] = useState<RecentSearch[]>([]);
+
+  // Operating Country ('IN' | 'FR')
+  const [activeCountry, setActiveCountry] = useState<CountryCode>(countryService.getActiveCountrySync());
+  const [isCountrySwitchModalOpen, setIsCountrySwitchModalOpen] = useState(false);
 
   // Interactive Date Picker Modal
   const [dateModalVisible, setDateModalVisible] = useState(false);
@@ -180,15 +202,35 @@ export default function HomeScreen() {
 
   useEffect(() => {
     refreshUserName();
-    (async () => {
-      const recents = await getRecentSearches();
-      setRecentList(recents);
-    })();
-  }, [refreshUserName]);
+    countryService.getActiveCountry().then((c) => {
+      setActiveCountry(c);
+      getRecentSearches().then((allRecents) => {
+        const filtered = allRecents.filter((r) => {
+          if (r.location.countryCode) return r.location.countryCode === c;
+          if (r.location.coordinates) return countryService.isCoordinatesInCountry(r.location.coordinates, c);
+          return true;
+        });
+        setRecentList(filtered);
+      });
+    });
+
+    const unsubscribe = countryService.subscribe((c) => {
+      setActiveCountry(c);
+      setFromLocation(null);
+      setToLocation(null);
+      setPickup(null);
+      setDestination(null);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [refreshUserName, setPickup, setDestination]);
 
   useFocusEffect(
     useCallback(() => {
       refreshUserName();
+      countryService.getActiveCountry().then(setActiveCountry);
     }, [refreshUserName])
   );
 
@@ -203,7 +245,8 @@ export default function HomeScreen() {
     triggerHaptic.selection();
     setActiveSelectingField(field);
     setModalSearchQuery('');
-    setSearchResults(COMPREHENSIVE_CITIES.slice(0, 15));
+    const countryConfig = countryService.getCountryConfig(activeCountry);
+    setSearchResults(countryConfig.defaultCities);
     setSearchModalVisible(true);
   };
 
@@ -213,7 +256,8 @@ export default function HomeScreen() {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
     if (!text.trim()) {
-      setSearchResults(COMPREHENSIVE_CITIES.slice(0, 15));
+      const countryConfig = countryService.getCountryConfig(activeCountry);
+      setSearchResults(countryConfig.defaultCities);
       setIsSearching(false);
       return;
     }
@@ -221,7 +265,7 @@ export default function HomeScreen() {
     setIsSearching(true);
     debounceTimer.current = setTimeout(async () => {
       try {
-        const results = await geocoder.searchPlaces(text);
+        const results = await geocoder.searchPlaces(text, activeCountry);
         setSearchResults(results);
       } catch {
         // Fallback
@@ -229,7 +273,7 @@ export default function HomeScreen() {
         setIsSearching(false);
       }
     }, DEBOUNCE_MS);
-  }, []);
+  }, [activeCountry]);
 
   // Selecting a location
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
@@ -244,18 +288,42 @@ export default function HomeScreen() {
         address: item.address,
         coordinates: item.coordinates,
         isDemo: false,
+        countryCode: (item as any).countryCode || activeCountry,
+        district: (item as any).district,
+        state: (item as any).state,
+        postcode: (item as any).postcode,
       };
     } else {
-      resolved = await geocoder.getPlaceDetails((item as any).placeId || '');
+      resolved = await geocoder.getPlaceDetails((item as any).placeId || '', activeCountry);
       if (!resolved && 'coordinates' in item && item.coordinates) {
         resolved = item as ResolvedLocation;
       }
     }
     if (!resolved) return;
 
+    // Strict country check
+    if (resolved.coordinates && !countryService.isCoordinatesInCountry(resolved.coordinates, activeCountry)) {
+      Alert.alert(
+        activeCountry === 'FR' ? 'Lieu non autorisé' : 'Country Restriction',
+        activeCountry === 'FR'
+          ? 'Ce lieu est situé en dehors de la France. Seuls les lieux en France sont autorisés pour ce compte.'
+          : 'This location is outside India. Only locations within India are permitted for your account.'
+      );
+      return;
+    }
+
+    resolved.countryCode = activeCountry;
     await addRecentSearch(resolved);
     const updated = await getRecentSearches();
-    setRecentList(updated);
+    setRecentList(
+      updated.filter(
+        (r) =>
+          !r.location.countryCode ||
+          r.location.countryCode === activeCountry ||
+          (r.location.coordinates &&
+            countryService.isCoordinatesInCountry(r.location.coordinates, activeCountry))
+      )
+    );
 
     if (activeSelectingField === 'from') {
       setFromLocation(resolved);
@@ -385,14 +453,28 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ─── Top Greeting: Speech bubble + User Name (or Welcome if exploring) ─── */}
+        {/* ─── Top Greeting: Speech bubble + User Name + Country Switcher ─── */}
         <View style={styles.greetingRow}>
-          <View style={styles.quoteIconBadge}>
-            <Ionicons name="chatbubbles" size={24} color="#0284C7" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <View style={styles.quoteIconBadge}>
+              <Ionicons name="chatbubbles" size={24} color="#0284C7" />
+            </View>
+            <Text style={styles.greetingText}>
+              {userName ? `Hello, ${userName}!` : 'Hello, User!'}
+            </Text>
           </View>
-          <Text style={styles.greetingText}>
-            {userName ? `Hello, ${userName}!` : 'Hello, User!'}
-          </Text>
+
+          {/* Active Operating Country Pill */}
+          <TouchableOpacity
+            style={styles.countrySwitcherPill}
+            onPress={() => setIsCountrySwitchModalOpen(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.countrySwitcherText}>
+              {activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}
+            </Text>
+            <Ionicons name="chevron-down" size={12} color="#0284C7" />
+          </TouchableOpacity>
         </View>
 
         {/* ─── Punchy Hero Headline (Exact Reference) ─── */}
@@ -617,7 +699,9 @@ export default function HomeScreen() {
               <Ionicons name="arrow-back" size={24} color="#0F172A" />
             </TouchableOpacity>
             <Text style={styles.modalHeaderTitle}>
-              {activeSelectingField === 'from' ? 'Leaving from' : 'Going to'}
+              {activeSelectingField === 'from'
+                ? activeCountry === 'FR' ? 'Lieu de départ' : 'Leaving from'
+                : activeCountry === 'FR' ? 'Lieu d\'arrivée' : 'Going to'}
             </Text>
           </View>
 
@@ -627,7 +711,11 @@ export default function HomeScreen() {
             <TextInput
               ref={searchInputRef}
               style={styles.modalSearchInput}
-              placeholder="Search any city, station, or address..."
+              placeholder={
+                activeCountry === 'FR'
+                  ? 'Rechercher commune, village, code postal (75001)...'
+                  : 'Search any city, town, village or PIN code...'
+              }
               placeholderTextColor="#94A3B8"
               value={modalSearchQuery}
               onChangeText={handleQueryChange}
@@ -640,9 +728,11 @@ export default function HomeScreen() {
           {/* Quick Popular Cities Pills */}
           {!modalSearchQuery && (
             <View style={styles.quickPillsArea}>
-              <Text style={styles.quickPillsLabel}>POPULAR CITIES</Text>
+              <Text style={styles.quickPillsLabel}>
+                {activeCountry === 'FR' ? 'COMMUNES POPULAIRES' : 'POPULAR HUBS'}
+              </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                {QUICK_POPULAR_CITIES.map((city, idx) => (
+                {(activeCountry === 'FR' ? FRANCE_POPULAR_CITIES : INDIA_POPULAR_CITIES).map((city, idx) => (
                   <TouchableOpacity
                     key={idx}
                     style={styles.quickCityPill}
@@ -661,27 +751,45 @@ export default function HomeScreen() {
             data={searchResults}
             keyExtractor={(item, index) => item.placeId || `loc-${index}`}
             keyboardShouldPersistTaps="always"
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.locationListItem}
-                onPress={() => handleSelectLocation(item)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.locationListIcon}>
-                  <Ionicons name="location-outline" size={20} color="#0284C7" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.locationListTitle} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.locationListSubtitle} numberOfLines={1}>{item.address}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
-              </TouchableOpacity>
-            )}
+            renderItem={({ item }) => {
+              const badge = item.district || item.state || item.postcode;
+              return (
+                <TouchableOpacity
+                  style={styles.locationListItem}
+                  onPress={() => handleSelectLocation(item)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.locationListIcon}>
+                    <Ionicons name="location-outline" size={20} color="#0284C7" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                      <Text style={styles.locationListTitle} numberOfLines={1}>{item.name}</Text>
+                      {badge ? (
+                        <View style={styles.locBadge}>
+                          <Text style={styles.locBadgeText} numberOfLines={1}>{badge}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.locationListSubtitle} numberOfLines={2}>{item.address}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+                </TouchableOpacity>
+              );
+            }}
             ListEmptyComponent={
               !isSearching && modalSearchQuery ? (
                 <View style={styles.emptyList}>
-                  <Text style={styles.emptyListText}>No cities found for "{modalSearchQuery}"</Text>
-                  <Text style={styles.emptyListSub}>Check spelling or search for nearby district/state</Text>
+                  <Text style={styles.emptyListText}>
+                    {activeCountry === 'FR'
+                      ? `Aucun lieu trouvé pour "${modalSearchQuery}"`
+                      : `No locations found for "${modalSearchQuery}"`}
+                  </Text>
+                  <Text style={styles.emptyListSub}>
+                    {activeCountry === 'FR'
+                      ? 'Vérifiez l\'orthographe ou tapez un code postal ou une commune voisine.'
+                      : 'Check spelling or search for nearby district, town, or PIN code.'}
+                  </Text>
                 </View>
               ) : undefined
             }
@@ -913,6 +1021,61 @@ export default function HomeScreen() {
           </View>
         </SafeAreaView>
       </Modal>
+
+      {/* ─── Country Switcher Modal ─── */}
+      <Modal
+        visible={isCountrySwitchModalOpen}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setIsCountrySwitchModalOpen(false)}
+      >
+        <SafeAreaView style={styles.modalBackdrop}>
+          <View style={styles.datePickerSheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Operating Country / Marché</Text>
+              <TouchableOpacity onPress={() => setIsCountrySwitchModalOpen(false)}>
+                <Ionicons name="close" size={24} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.dateOptionItem, activeCountry === 'IN' && { backgroundColor: '#F0F9FF' }]}
+              onPress={async () => {
+                triggerHaptic.selection();
+                await countryService.setActiveCountry('IN');
+                setIsCountrySwitchModalOpen(false);
+              }}
+            >
+              <Text style={{ fontSize: 24, marginRight: 12 }}>🇮🇳</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dateOptionText}>India</Text>
+                <Text style={{ fontSize: 12, color: '#64748B' }}>100% Free Community • ₹ INR</Text>
+              </View>
+              {activeCountry === 'IN' && (
+                <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.dateOptionItem, activeCountry === 'FR' && { backgroundColor: '#F0F9FF' }]}
+              onPress={async () => {
+                triggerHaptic.selection();
+                await countryService.setActiveCountry('FR');
+                setIsCountrySwitchModalOpen(false);
+              }}
+            >
+              <Text style={{ fontSize: 24, marginRight: 12 }}>🇫🇷</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dateOptionText}>France</Text>
+                <Text style={{ fontSize: 12, color: '#64748B' }}>10% Advance & Commission • € EUR</Text>
+              </View>
+              {activeCountry === 'FR' && (
+                <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
+              )}
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -947,6 +1110,35 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     color: '#0F172A',
+  },
+  countrySwitcherPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0F9FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: borderRadius.pill,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  countrySwitcherText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  locBadge: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  locBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#2563EB',
   },
 
   // Headline

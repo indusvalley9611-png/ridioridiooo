@@ -11,6 +11,7 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE, Region } from 'react-native
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import type { LatLng, RouteInfo } from '@/models/types';
+import type { CountryCode } from '@/services/countryService';
 
 interface NexoraMapProps {
   pickup?: LatLng | null;
@@ -22,13 +23,21 @@ interface NexoraMapProps {
   showCenterButton?: boolean;
   height?: number;
   loading?: boolean;
+  countryCode?: CountryCode;
 }
 
-const BENGALURU_CENTER: Region = {
-  latitude: 12.9716,
-  longitude: 77.5946,
-  latitudeDelta: 0.08,
-  longitudeDelta: 0.08,
+const INDIA_DEFAULT_REGION: Region = {
+  latitude: 20.5937,
+  longitude: 78.9629,
+  latitudeDelta: 12.0,
+  longitudeDelta: 12.0,
+};
+
+const FRANCE_DEFAULT_REGION: Region = {
+  latitude: 46.603354,
+  longitude: 1.888334,
+  latitudeDelta: 8.0,
+  longitudeDelta: 8.0,
 };
 
 export const NexoraMap: React.FC<NexoraMapProps> = ({
@@ -41,8 +50,10 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   showCenterButton = true,
   height = 220,
   loading = false,
+  countryCode = 'IN',
 }) => {
   const mapRef = useRef<MapView>(null);
+  const defaultRegion = countryCode === 'FR' ? FRANCE_DEFAULT_REGION : INDIA_DEFAULT_REGION;
 
   const fitMarkers = useCallback(() => {
     if (!mapRef.current) return;
@@ -93,7 +104,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
         initialRegion={
           pickup
             ? { ...pickup, latitudeDelta: 0.02, longitudeDelta: 0.02 }
-            : BENGALURU_CENTER
+            : defaultRegion
         }
         onPress={(e) => onMapPress?.(e.nativeEvent.coordinate)}
         showsUserLocation={false}

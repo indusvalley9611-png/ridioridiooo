@@ -29,6 +29,8 @@ const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
 const STORAGE_CARPOOL_CHATS = '@nexora_carpool_chats_real';
 const STORAGE_FRANCE_BOOKING_CREDITS = '@nexora_france_booking_credits_v1';
 
+import { countryService } from './countryService';
+
 export class CarpoolService {
   /** Initialize rides: zero seed data injected */
   static async init(): Promise<void> {
@@ -168,6 +170,7 @@ export class CarpoolService {
     timeFilter?: 'all' | 'morning' | 'afternoon' | 'evening'
   ): Promise<CarpoolRide[]> {
     const all = await this.getAllRides();
+    const activeCountry = await countryService.getActiveCountry();
 
     const origClean = originQuery.trim().toLowerCase();
     const destClean = destinationQuery.trim().toLowerCase();
@@ -178,6 +181,10 @@ export class CarpoolService {
     }
 
     const results = all.filter((ride) => {
+      // Country isolation: only return rides in the active country
+      const rideCountry = ride.country || (ride.currency === 'EUR' ? 'FR' : 'IN');
+      if (rideCountry !== activeCountry) return false;
+
       if (ride.availableSeats < requiredSeats) return false;
       if (ride.status !== 'active') return false;
 

@@ -1,0 +1,283 @@
+/**
+ * NEXORA RIDE — Country Context & Geographical Boundary Service
+ *
+ * Manages:
+ * 1. Active Operating Country ('IN' | 'FR')
+ * 2. Strict country-specific map centers, zoom levels, and boundary boxes
+ * 3. Country-specific default transit hubs
+ * 4. Coordinate validation ensuring locations strictly belong to the account country
+ * 5. Persistent storage across sessions with real-time change listener
+ */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { PlaceSuggestion } from '@/models/types';
+
+export type CountryCode = 'IN' | 'FR';
+
+export interface CountryBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
+export interface CountryConfig {
+  code: CountryCode;
+  name: string;
+  nativeName: string;
+  flag: string;
+  currency: 'INR' | 'EUR';
+  currencySymbol: '₹' | '€';
+  phoneCode: '+91' | '+33';
+  phoneLength: number;
+  mapCenter: {
+    latitude: number;
+    longitude: number;
+    zoom: number;
+  };
+  mapBounds: CountryBounds;
+  // Bounding box for Leaflet iframe: [[minLat, minLng], [maxLat, maxLng]]
+  leafletBounds: [[number, number], [number, number]];
+  defaultCities: PlaceSuggestion[];
+}
+
+export const STORAGE_KEY_ACTIVE_COUNTRY = '@nexora_active_operating_country';
+const STORAGE_KEY_USER_PROFILE = '@nexora_user_personal_profile_real';
+const STORAGE_CURRENT_USER = '@nexora_auth_current_user_real';
+
+export const INDIA_CONFIG: CountryConfig = {
+  code: 'IN',
+  name: 'India',
+  nativeName: 'भारत',
+  flag: '🇮🇳',
+  currency: 'INR',
+  currencySymbol: '₹',
+  phoneCode: '+91',
+  phoneLength: 10,
+  mapCenter: {
+    latitude: 20.5937,
+    longitude: 78.9629,
+    zoom: 5,
+  },
+  mapBounds: {
+    minLat: 6.5,
+    maxLat: 37.5,
+    minLng: 68.0,
+    maxLng: 97.5,
+  },
+  leafletBounds: [
+    [6.5, 68.0],
+    [37.5, 97.5],
+  ],
+  defaultCities: [
+    { placeId: 'in-bengaluru', name: 'Bengaluru', address: 'Bengaluru Urban, Karnataka, India', coordinates: { latitude: 12.9716, longitude: 77.5946 }, isDemo: false, countryCode: 'IN', state: 'Karnataka' },
+    { placeId: 'in-mumbai', name: 'Mumbai', address: 'Mumbai Suburban, Maharashtra, India', coordinates: { latitude: 19.0760, longitude: 72.8777 }, isDemo: false, countryCode: 'IN', state: 'Maharashtra' },
+    { placeId: 'in-delhi', name: 'New Delhi', address: 'Central Delhi, Delhi NCR, India', coordinates: { latitude: 28.6139, longitude: 77.2090 }, isDemo: false, countryCode: 'IN', state: 'Delhi' },
+    { placeId: 'in-chennai', name: 'Chennai', address: 'Chennai District, Tamil Nadu, India', coordinates: { latitude: 13.0827, longitude: 80.2707 }, isDemo: false, countryCode: 'IN', state: 'Tamil Nadu' },
+    { placeId: 'in-hyderabad', name: 'Hyderabad', address: 'Hyderabad District, Telangana, India', coordinates: { latitude: 17.3850, longitude: 78.4867 }, isDemo: false, countryCode: 'IN', state: 'Telangana' },
+    { placeId: 'in-pune', name: 'Pune', address: 'Pune District, Maharashtra, India', coordinates: { latitude: 18.5204, longitude: 73.8567 }, isDemo: false, countryCode: 'IN', state: 'Maharashtra' },
+    { placeId: 'in-ahmedabad', name: 'Ahmedabad', address: 'Ahmedabad District, Gujarat, India', coordinates: { latitude: 23.0225, longitude: 72.5714 }, isDemo: false, countryCode: 'IN', state: 'Gujarat' },
+    { placeId: 'in-kolkata', name: 'Kolkata', address: 'Kolkata District, West Bengal, India', coordinates: { latitude: 22.5726, longitude: 88.3639 }, isDemo: false, countryCode: 'IN', state: 'West Bengal' },
+    { placeId: 'in-jaipur', name: 'Jaipur', address: 'Jaipur District, Rajasthan, India', coordinates: { latitude: 26.9124, longitude: 75.7873 }, isDemo: false, countryCode: 'IN', state: 'Rajasthan' },
+    { placeId: 'in-chandigarh', name: 'Chandigarh', address: 'Chandigarh UT, India', coordinates: { latitude: 30.7333, longitude: 76.7794 }, isDemo: false, countryCode: 'IN', state: 'Chandigarh' },
+    { placeId: 'in-kochi', name: 'Kochi (Cochin)', address: 'Ernakulam District, Kerala, India', coordinates: { latitude: 9.9312, longitude: 76.2673 }, isDemo: false, countryCode: 'IN', state: 'Kerala' },
+    { placeId: 'in-lucknow', name: 'Lucknow', address: 'Lucknow District, Uttar Pradesh, India', coordinates: { latitude: 26.8467, longitude: 80.9462 }, isDemo: false, countryCode: 'IN', state: 'Uttar Pradesh' },
+  ],
+};
+
+export const FRANCE_CONFIG: CountryConfig = {
+  code: 'FR',
+  name: 'France',
+  nativeName: 'France',
+  flag: '🇫🇷',
+  currency: 'EUR',
+  currencySymbol: '€',
+  phoneCode: '+33',
+  phoneLength: 9,
+  mapCenter: {
+    latitude: 46.603354,
+    longitude: 1.888334,
+    zoom: 6,
+  },
+  mapBounds: {
+    // Metropolitan France + Overseas bounds envelope
+    minLat: 41.0,
+    maxLat: 51.5,
+    minLng: -5.5,
+    maxLng: 10.0,
+  },
+  leafletBounds: [
+    [41.0, -5.5],
+    [51.5, 10.0],
+  ],
+  defaultCities: [
+    { placeId: 'fr-paris', name: 'Paris', address: '75000 Paris, Île-de-France, France', coordinates: { latitude: 48.8566, longitude: 2.3522 }, isDemo: false, countryCode: 'FR', state: 'Île-de-France' },
+    { placeId: 'fr-lyon', name: 'Lyon', address: '69000 Lyon, Rhône, Auvergne-Rhône-Alpes, France', coordinates: { latitude: 45.7640, longitude: 4.8357 }, isDemo: false, countryCode: 'FR', state: 'Auvergne-Rhône-Alpes' },
+    { placeId: 'fr-marseille', name: 'Marseille', address: '13000 Marseille, Bouches-du-Rhône, Provence-Alpes-Côte d\'Azur, France', coordinates: { latitude: 43.2965, longitude: 5.3698 }, isDemo: false, countryCode: 'FR', state: 'Provence-Alpes-Côte d\'Azur' },
+    { placeId: 'fr-toulouse', name: 'Toulouse', address: '31000 Toulouse, Haute-Garonne, Occitanie, France', coordinates: { latitude: 43.6047, longitude: 1.4442 }, isDemo: false, countryCode: 'FR', state: 'Occitanie' },
+    { placeId: 'fr-nice', name: 'Nice', address: '06000 Nice, Alpes-Maritimes, Provence-Alpes-Côte d\'Azur, France', coordinates: { latitude: 43.7102, longitude: 7.2620 }, isDemo: false, countryCode: 'FR', state: 'Provence-Alpes-Côte d\'Azur' },
+    { placeId: 'fr-nantes', name: 'Nantes', address: '44000 Nantes, Loire-Atlantique, Pays de la Loire, France', coordinates: { latitude: 47.2184, longitude: -1.5536 }, isDemo: false, countryCode: 'FR', state: 'Pays de la Loire' },
+    { placeId: 'fr-strasbourg', name: 'Strasbourg', address: '67000 Strasbourg, Bas-Rhin, Grand Est, France', coordinates: { latitude: 48.5734, longitude: 7.7521 }, isDemo: false, countryCode: 'FR', state: 'Grand Est' },
+    { placeId: 'fr-montpellier', name: 'Montpellier', address: '34000 Montpellier, Hérault, Occitanie, France', coordinates: { latitude: 43.6108, longitude: 3.8767 }, isDemo: false, countryCode: 'FR', state: 'Occitanie' },
+    { placeId: 'fr-bordeaux', name: 'Bordeaux', address: '33000 Bordeaux, Gironde, Nouvelle-Aquitaine, France', coordinates: { latitude: 44.8378, longitude: -0.5792 }, isDemo: false, countryCode: 'FR', state: 'Nouvelle-Aquitaine' },
+    { placeId: 'fr-lille', name: 'Lille', address: '59000 Lille, Nord, Hauts-de-France, France', coordinates: { latitude: 50.6292, longitude: 3.0573 }, isDemo: false, countryCode: 'FR', state: 'Hauts-de-France' },
+    { placeId: 'fr-rennes', name: 'Rennes', address: '35000 Rennes, Ille-et-Vilaine, Bretagne, France', coordinates: { latitude: 48.1173, longitude: -1.6778 }, isDemo: false, countryCode: 'FR', state: 'Bretagne' },
+    { placeId: 'fr-reims', name: 'Reims', address: '51100 Reims, Marne, Grand Est, France', coordinates: { latitude: 49.2583, longitude: 4.0317 }, isDemo: false, countryCode: 'FR', state: 'Grand Est' },
+  ],
+};
+
+type CountryChangeListener = (country: CountryCode) => void;
+
+class CountryService {
+  private activeCountry: CountryCode | null = null;
+  private listeners: Set<CountryChangeListener> = new Set();
+
+  /**
+   * Get the active operating country ('IN' or 'FR').
+   * Checks explicit setting first, then user profile, then defaults to 'IN'.
+   */
+  async getActiveCountry(): Promise<CountryCode> {
+    if (this.activeCountry) {
+      return this.activeCountry;
+    }
+
+    try {
+      // 1. Direct explicit active country key
+      const stored = await AsyncStorage.getItem(STORAGE_KEY_ACTIVE_COUNTRY);
+      if (stored === 'IN' || stored === 'FR') {
+        this.activeCountry = stored;
+        return stored;
+      }
+
+      // 2. Personal profile
+      const profileJson = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
+      if (profileJson) {
+        const profile = JSON.parse(profileJson);
+        if (profile.country === 'FR' || profile.country === 'IN') {
+          this.activeCountry = profile.country;
+          return profile.country;
+        }
+      }
+
+      // 3. Current user
+      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
+      if (userJson) {
+        const user = JSON.parse(userJson);
+        if (user.country === 'FR' || user.country === 'IN') {
+          this.activeCountry = user.country;
+          return user.country;
+        }
+      }
+    } catch {
+      // Default fallback
+    }
+
+    this.activeCountry = 'IN';
+    return 'IN';
+  }
+
+  /**
+   * Synchronous cached lookup (falls back to 'IN' if async haven't resolved yet)
+   */
+  getActiveCountrySync(): CountryCode {
+    return this.activeCountry || 'IN';
+  }
+
+  /**
+   * Update active operating country and persist across all storage layers
+   */
+  async setActiveCountry(country: CountryCode): Promise<void> {
+    this.activeCountry = country;
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_ACTIVE_COUNTRY, country);
+
+      // Also update personal profile
+      const profileJson = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
+      const profile = profileJson ? JSON.parse(profileJson) : {};
+      profile.country = country;
+      await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(profile));
+
+      // Also update current auth user
+      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
+      if (userJson) {
+        const user = JSON.parse(userJson);
+        user.country = country;
+        await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
+      }
+    } catch {
+      // Ignore
+    }
+
+    // Notify listeners
+    this.listeners.forEach((listener) => {
+      try {
+        listener(country);
+      } catch {
+        // Safe dispatch
+      }
+    });
+  }
+
+  /**
+   * Get static configuration (map center, bounds, default cities, currency)
+   */
+  getCountryConfig(country: CountryCode): CountryConfig {
+    return country === 'FR' ? FRANCE_CONFIG : INDIA_CONFIG;
+  }
+
+  /**
+   * Check whether a coordinate falls within the geographic bounds of a country.
+   * Special handling for French DOM-TOM (Guadeloupe, Martinique, Guyane, Réunion, Mayotte).
+   */
+  isCoordinatesInCountry(coords: { latitude: number; longitude: number }, country: CountryCode): boolean {
+    const { latitude, longitude } = coords;
+
+    if (country === 'IN') {
+      return (
+        latitude >= INDIA_CONFIG.mapBounds.minLat &&
+        latitude <= INDIA_CONFIG.mapBounds.maxLat &&
+        longitude >= INDIA_CONFIG.mapBounds.minLng &&
+        longitude <= INDIA_CONFIG.mapBounds.maxLng
+      );
+    }
+
+    if (country === 'FR') {
+      // Metropolitan France
+      const isMetropolitan =
+        latitude >= 41.0 && latitude <= 51.5 && longitude >= -5.5 && longitude <= 10.0;
+      if (isMetropolitan) return true;
+
+      // Guadeloupe & Martinique (Caribbean)
+      const isCaribbean =
+        latitude >= 14.0 && latitude <= 16.6 && longitude >= -61.9 && longitude <= -60.7;
+      if (isCaribbean) return true;
+
+      // Guyane (South America)
+      const isGuyane =
+        latitude >= 2.0 && latitude <= 6.0 && longitude >= -54.7 && longitude <= -51.5;
+      if (isGuyane) return true;
+
+      // La Réunion & Mayotte (Indian Ocean)
+      const isIndianOcean =
+        (latitude >= -21.5 && latitude <= -20.7 && longitude >= 55.1 && longitude <= 55.9) || // Réunion
+        (latitude >= -13.1 && latitude <= -12.5 && longitude >= 44.9 && longitude <= 45.4); // Mayotte
+      if (isIndianOcean) return true;
+
+      return false;
+    }
+
+    return false;
+  }
+
+  /**
+   * Subscribe to country changes across screens
+   */
+  subscribe(listener: CountryChangeListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}
+
+export const countryService = new CountryService();

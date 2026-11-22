@@ -43,6 +43,7 @@ import { kycService, DriverKycProfile, UserPersonalProfile } from '@/services/ky
 import { useLanguage } from '@/context/LanguageContext';
 import { SupportedLanguage } from '@/services/i18nService';
 import { useAuth } from '@/context/AuthContext';
+import { countryService } from '@/services/countryService';
 
 // Redesigned profile subcomponents
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -77,6 +78,7 @@ export default function ProfileScreen() {
   const [isBadgesSheetOpen, setIsBadgesSheetOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isLangSheetOpen, setIsLangSheetOpen] = useState(false);
+  const [isCountrySheetOpen, setIsCountrySheetOpen] = useState(false);
   const [isLogoutSheetOpen, setIsLogoutSheetOpen] = useState(false);
 
   // Language sheet search
@@ -476,6 +478,25 @@ export default function ProfileScreen() {
             rightElement={
               <View style={styles.langChipActive}>
                 <Text style={styles.langChipActiveText}>{activeLangName}</Text>
+              </View>
+            }
+          />
+
+          <View style={styles.rowDivider} />
+
+          {/* Operating Country Settings */}
+          <SettingsRow
+            icon="flag-outline"
+            iconBg="#FEF2F2"
+            iconColor="#DC2626"
+            title="Operating Country / Marché"
+            subtitle={currentCountryCode === 'FR' ? 'France • 10% Advance & Commission (€)' : 'India • 100% Free Community (₹)'}
+            onPress={() => setIsCountrySheetOpen(true)}
+            rightElement={
+              <View style={styles.langChipActive}>
+                <Text style={styles.langChipActiveText}>
+                  {currentCountryCode === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}
+                </Text>
               </View>
             }
           />
@@ -905,6 +926,70 @@ export default function ProfileScreen() {
                 ? `Show ${countryLangData.countryName} languages only`
                 : 'Browse all world languages'}
             </Text>
+          </TouchableOpacity>
+        </View>
+      </ProfileBottomSheet>
+
+      {/* ── BOTTOM SHEET: OPERATING COUNTRY SELECTOR ── */}
+      <ProfileBottomSheet
+        visible={isCountrySheetOpen}
+        onClose={() => setIsCountrySheetOpen(false)}
+        title="Operating Country / Marché"
+        subtitle="Controls map bounds, address search, currency & carpool market"
+      >
+        <View style={styles.langSheetContainer}>
+          <TouchableOpacity
+            style={[
+              styles.langItem,
+              currentCountryCode === 'IN' && styles.langItemActive,
+            ]}
+            onPress={async () => {
+              Haptics.selectionAsync();
+              await countryService.setActiveCountry('IN');
+              setUserProfile((prev) => ({ ...prev, country: 'IN' }));
+              showToast('Operating country set to India 🇮🇳', 'success');
+              setIsCountrySheetOpen(false);
+            }}
+          >
+            <Text style={{ fontSize: 26, marginRight: 12 }}>🇮🇳</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.langItemNative, currentCountryCode === 'IN' && styles.langItemTextActive]}>
+                India (भारत)
+              </Text>
+              <Text style={styles.langItemSub}>
+                100% Free Community • ₹ INR • +91 • Full Pan-India Map & Villages
+              </Text>
+            </View>
+            {currentCountryCode === 'IN' && (
+              <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.langItem,
+              currentCountryCode === 'FR' && styles.langItemActive,
+            ]}
+            onPress={async () => {
+              Haptics.selectionAsync();
+              await countryService.setActiveCountry('FR');
+              setUserProfile((prev) => ({ ...prev, country: 'FR' }));
+              showToast('Marché réglé sur la France 🇫🇷', 'success');
+              setIsCountrySheetOpen(false);
+            }}
+          >
+            <Text style={{ fontSize: 26, marginRight: 12 }}>🇫🇷</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.langItemNative, currentCountryCode === 'FR' && styles.langItemTextActive]}>
+                France
+              </Text>
+              <Text style={styles.langItemSub}>
+                10% Advance & Commission • € EUR • +33 • BAN Communes & Territoires
+              </Text>
+            </View>
+            {currentCountryCode === 'FR' && (
+              <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+            )}
           </TouchableOpacity>
         </View>
       </ProfileBottomSheet>
@@ -1458,5 +1543,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#475569',
+  },
+  langItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  langItemActive: {
+    backgroundColor: '#F0FDFA',
+    borderColor: '#14B8A6',
+  },
+  langItemNative: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  langItemTextActive: {
+    color: '#0D9488',
+  },
+  langItemSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
   },
 });

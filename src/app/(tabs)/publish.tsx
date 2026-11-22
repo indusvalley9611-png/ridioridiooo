@@ -32,6 +32,9 @@ import { kycService, DriverKycProfile } from '@/services/kycService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
+import { countryService } from '@/services/countryService';
+import { geocoder } from '@/services/geocoding';
+import type { PlaceSuggestion } from '@/models/types';
 
 export default function PublishRideScreen() {
   const router = useRouter();
@@ -57,6 +60,62 @@ export default function PublishRideScreen() {
   const [destinationCity, setDestinationCity] = useState('');
   const [destinationSpot, setDestinationSpot] = useState('');
   const [stopoversInput, setStopoversInput] = useState('');
+
+  // Location Autocomplete Suggestions
+  const [originSuggestions, setOriginSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [destSuggestions, setDestSuggestions] = useState<PlaceSuggestion[]>([]);
+  const originDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const destDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleOriginCityChange = (text: string) => {
+    setOriginCity(text);
+    if (originDebounceRef.current) clearTimeout(originDebounceRef.current);
+    if (!text.trim() || text.length < 2) {
+      setOriginSuggestions([]);
+      return;
+    }
+    originDebounceRef.current = setTimeout(async () => {
+      try {
+        const results = await geocoder.searchPlaces(text, selectedCountry);
+        setOriginSuggestions(results.slice(0, 5));
+      } catch {
+        setOriginSuggestions([]);
+      }
+    }, 200);
+  };
+
+  const handleDestCityChange = (text: string) => {
+    setDestinationCity(text);
+    if (destDebounceRef.current) clearTimeout(destDebounceRef.current);
+    if (!text.trim() || text.length < 2) {
+      setDestSuggestions([]);
+      return;
+    }
+    destDebounceRef.current = setTimeout(async () => {
+      try {
+        const results = await geocoder.searchPlaces(text, selectedCountry);
+        setDestSuggestions(results.slice(0, 5));
+      } catch {
+        setDestSuggestions([]);
+      }
+    }, 200);
+  };
+
+  const selectOriginCity = (item: PlaceSuggestion) => {
+    setOriginCity(item.name);
+    if (!originSpot.trim()) {
+      setOriginSpot(item.address.split(',')[0] || (isFrance ? 'Centre-ville' : 'Main Stand'));
+    }
+    setOriginSuggestions([]);
+  };
+
+  const selectDestCity = (item: PlaceSuggestion) => {
+    setDestinationCity(item.name);
+    if (!destinationSpot.trim()) {
+      setDestinationSpot(item.address.split(',')[0] || (isFrance ? 'Centre-ville' : 'Main Drop Point'));
+    }
+    setDestSuggestions([]);
+  };
 
   // Schedule & Pricing - start 100% empty for user input
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -105,11 +164,13 @@ export default function PublishRideScreen() {
     let isMounted = true;
     (async () => {
       try {
-        const [kyc, user] = await Promise.all([
+        const [kyc, user, activeCountry] = await Promise.all([
           kycService.getDriverProfile(),
           kycService.getUserProfile(),
+          countryService.getActiveCountry(),
         ]);
         if (isMounted) {
+          setSelectedCountry(activeCountry);
           setKycProfile(kyc);
           setDriverName(user.fullName || kyc.fullName || '');
           setDriverPhone(user.phone || kyc.phone || '');
@@ -641,11 +702,28 @@ export default function PublishRideScreen() {
                 <TextInput
                   style={styles.input}
                   value={originCity}
-                  onChangeText={setOriginCity}
-                  placeholder="e.g. Bengaluru, Mumbai, Hyderabad"
+                  onChangeText={handleOriginCityChange}
+                  placeholder={isFrance ? 'ex. Paris, Lyon, 05350 Saint-Véran...' : 'e.g. Bengaluru, Mumbai, Rampur...'}
                   placeholderTextColor={colors.textTertiary}
                 />
               </View>
+              {originSuggestions.length > 0 && (
+                <View style={styles.publishSuggestionsList}>
+                  {originSuggestions.map((item) => (
+                    <TouchableOpacity
+                      key={item.placeId}
+                      style={styles.publishSuggestionItem}
+                      onPress={() => selectOriginCity(item)}
+                    >
+                      <Ionicons name="location-outline" size={15} color="#0284C7" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.publishSugName} numberOfLines={1}>{item.name}</Text>
+                        <Text style={styles.publishSugAddr} numberOfLines={1}>{item.address}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -656,7 +734,7 @@ export default function PublishRideScreen() {
                   style={styles.input}
                   value={originSpot}
                   onChangeText={setOriginSpot}
-                  placeholder="e.g. Silk Board Metro, Terminal 2, Toll Gate"
+                  placeholder={isFrance ? 'ex. Gare de Lyon, Porte Maillot, Station Métro' : 'e.g. Silk Board Metro, Terminal 2, Toll Gate'}
                   placeholderTextColor={colors.textTertiary}
                 />
               </View>
@@ -669,11 +747,28 @@ export default function PublishRideScreen() {
                 <TextInput
                   style={styles.input}
                   value={destinationCity}
-                  onChangeText={setDestinationCity}
-                  placeholder="e.g. Chennai, Pune, Vijayawada"
+                  onChangeText={handleDestCityChange}
+                  placeholder={isFrance ? 'ex. Marseille, Nice, Bordeaux...' : 'e.g. Chennai, Pune, Hampi...'}
                   placeholderTextColor={colors.textTertiary}
                 />
               </View>
+              {destSuggestions.length > 0 && (
+                <View style={styles.publishSuggestionsList}>
+                  {destSuggestions.map((item) => (
+                    <TouchableOpacity
+                      key={item.placeId}
+                      style={styles.publishSuggestionItem}
+                      onPress={() => selectDestCity(item)}
+                    >
+                      <Ionicons name="location-outline" size={15} color="#10B981" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.publishSugName} numberOfLines={1}>{item.name}</Text>
+                        <Text style={styles.publishSugAddr} numberOfLines={1}>{item.address}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -684,7 +779,7 @@ export default function PublishRideScreen() {
                   style={styles.input}
                   value={destinationSpot}
                   onChangeText={setDestinationSpot}
-                  placeholder="e.g. Koyambedu Bus Stand, Hinjewadi Bridge"
+                  placeholder={isFrance ? 'ex. Gare Saint-Charles, Promenade des Anglais' : 'e.g. Koyambedu Bus Stand, Hinjewadi Bridge'}
                   placeholderTextColor={colors.textTertiary}
                 />
               </View>
@@ -1319,5 +1414,32 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textTertiary,
     marginTop: 1,
+  },
+  publishSuggestionsList: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: borderRadius.md,
+    marginTop: 4,
+    overflow: 'hidden',
+    ...shadows.sm,
+  },
+  publishSuggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  publishSugName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  publishSugAddr: {
+    fontSize: 11,
+    color: '#64748B',
   },
 });

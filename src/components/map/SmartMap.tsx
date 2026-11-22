@@ -12,6 +12,7 @@ import React, { useState } from 'react';
 import { Platform } from 'react-native';
 import Constants, { AppOwnership } from 'expo-constants';
 import type { LatLng, RouteInfo } from '@/models/types';
+import type { CountryCode } from '@/services/countryService';
 import { NexoraMap } from './NexoraMap';
 import { MapFallback } from './MapFallback';
 
@@ -26,6 +27,7 @@ interface SmartMapProps {
   height?: number;
   loading?: boolean;
   forceFallback?: boolean;
+  countryCode?: CountryCode;
 }
 
 export const SmartMap: React.FC<SmartMapProps> = ({
@@ -39,6 +41,7 @@ export const SmartMap: React.FC<SmartMapProps> = ({
   height = 220,
   loading = false,
   forceFallback = false,
+  countryCode,
 }) => {
   const [mapError, setMapError] = useState(false);
   const isExpoGo = Constants.appOwnership === AppOwnership.Expo;
@@ -72,6 +75,7 @@ export const SmartMap: React.FC<SmartMapProps> = ({
       showCenterButton={showCenterButton}
       height={height}
       loading={loading}
+      countryCode={countryCode}
     />
   );
 };

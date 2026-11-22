@@ -59,6 +59,11 @@ export interface ResolvedLocation {
   /** Whether this location comes from demo/mock data */
   isDemo: boolean;
   placeId?: string;
+  countryCode?: 'IN' | 'FR';
+  district?: string;
+  state?: string;
+  postcode?: string;
+  category?: string;
 }
 
 /** A search suggestion from a geocoding provider */
@@ -69,16 +74,21 @@ export interface PlaceSuggestion {
   coordinates?: LatLng;
   /** Whether this is demo data */
   isDemo: boolean;
+  countryCode?: 'IN' | 'FR';
+  district?: string;
+  state?: string;
+  postcode?: string;
+  category?: 'city' | 'town' | 'village' | 'commune' | 'locality' | 'street' | 'station' | 'airport' | 'poi' | 'district' | 'state';
 }
 
 /** Provider for geocoding & place search */
 export interface GeocodingProvider {
   /** Search places by text query */
-  searchPlaces(query: string): Promise<PlaceSuggestion[]>;
+  searchPlaces(query: string, countryCode?: 'IN' | 'FR'): Promise<PlaceSuggestion[]>;
   /** Get details (coordinates) for a place by its ID */
-  getPlaceDetails(placeId: string): Promise<ResolvedLocation | null>;
+  getPlaceDetails(placeId: string, countryCode?: 'IN' | 'FR'): Promise<ResolvedLocation | null>;
   /** Reverse geocode coordinates to an address */
-  reverseGeocode(coords: LatLng): Promise<ResolvedLocation | null>;
+  reverseGeocode(coords: LatLng, countryCode?: 'IN' | 'FR'): Promise<ResolvedLocation | null>;
   /** Whether this provider is using real API data or mock fallback */
   readonly isDemo: boolean;
 }

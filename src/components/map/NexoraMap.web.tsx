@@ -1,21 +1,21 @@
 /**
- * NEXORA RIDE — Interactive Web Map of India (OpenStreetMap + Leaflet Engine)
+ * NEXORA RIDE — Country-Specific Interactive Web Map (OpenStreetMap + Leaflet Engine)
  *
- * Provides real street-level maps across India with:
- * - Live OpenStreetMap tile rendering of Indian national highways, cities, roads
- * - Interactive touch/mouse pan & zoom
- * - Precise Pickup & Destination map markers
- * - Connecting route polyline
- * - Zero native crashes on web
+ * Implements strict country-isolated map views:
+ * - India: Centered on India (Nagpur reference), bound strictly to Indian national borders (6.5°-37.5°N, 68.0°-97.5°E)
+ * - France: Centered on France, bound strictly to French territory (41.0°-51.5°N, -5.5°-10.0°E)
+ * - Users only see their operating country map; panning to outside countries is constrained by maxBounds
+ * - Interactive touch/mouse pan & zoom with Pickup & Destination markers and dashed polyline
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import type { LatLng, RouteInfo } from '@/models/types';
+import { countryService, type CountryCode, INDIA_CONFIG, FRANCE_CONFIG } from '@/services/countryService';
 
-interface NexoraMapProps {
+export interface NexoraMapProps {
   pickup?: LatLng | null;
   destination?: LatLng | null;
   routeInfo?: RouteInfo | null;
@@ -25,14 +25,8 @@ interface NexoraMapProps {
   showCenterButton?: boolean;
   height?: number;
   loading?: boolean;
+  countryCode?: CountryCode;
 }
-
-// Center of India (Nagpur reference)
-const DEFAULT_INDIA_CENTER = {
-  latitude: 20.5937,
-  longitude: 78.9629,
-  zoom: 5,
-};
 
 function escapeHtml(str: string): string {
   return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
@@ -46,21 +40,44 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   destinationLabel = 'Destination',
   height = 240,
   loading = false,
+  countryCode: propCountryCode,
 }) => {
+  const [activeCountry, setActiveCountry] = useState<CountryCode>(
+    propCountryCode || countryService.getActiveCountrySync()
+  );
+
+  useEffect(() => {
+    if (propCountryCode) {
+      setActiveCountry(propCountryCode);
+      return;
+    }
+    // Resolve dynamically
+    countryService.getActiveCountry().then(setActiveCountry);
+    return countryService.subscribe(setActiveCountry);
+  }, [propCountryCode]);
+
+  const countryConfig = activeCountry === 'FR' ? FRANCE_CONFIG : INDIA_CONFIG;
+
   if (loading) {
     return (
       <View style={[styles.container, { height }, styles.loadingContainer]}>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Loading Indian road map...</Text>
+        <Text style={styles.loadingText}>
+          {activeCountry === 'FR' ? 'Chargement de la carte de France...' : 'Loading road map of India...'}
+        </Text>
       </View>
     );
   }
 
   // Generate Leaflet HTML for web iframe
   const mapHtml = useMemo(() => {
-    const centerLat = pickup ? pickup.latitude : destination ? destination.latitude : DEFAULT_INDIA_CENTER.latitude;
-    const centerLng = pickup ? pickup.longitude : destination ? destination.longitude : DEFAULT_INDIA_CENTER.longitude;
-    const zoom = pickup && destination ? 8 : pickup || destination ? 13 : DEFAULT_INDIA_CENTER.zoom;
+    const defaultCenter = countryConfig.mapCenter;
+    const centerLat = pickup ? pickup.latitude : destination ? destination.latitude : defaultCenter.latitude;
+    const centerLng = pickup ? pickup.longitude : destination ? destination.longitude : defaultCenter.longitude;
+    const zoom = pickup && destination ? 8 : pickup || destination ? 13 : defaultCenter.zoom;
+
+    const bounds = countryConfig.leafletBounds;
+    const boundsJson = JSON.stringify(bounds);
 
     const markersCode: string[] = [];
     const latLngs: [number, number][] = [];
@@ -109,6 +126,8 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
       `;
     }
 
+    const minZoom = activeCountry === 'FR' ? 5 : 4;
+
     return `<!DOCTYPE html>
 <html>
 <head>
@@ -127,9 +146,13 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
 <body>
   <div id="map"></div>
   <script>
+    var countryBounds = L.latLngBounds(${boundsJson});
     var map = L.map('map', {
       zoomControl: false,
-      attributionControl: false
+      attributionControl: false,
+      minZoom: ${minZoom},
+      maxBounds: countryBounds,
+      maxBoundsViscosity: 0.8
     }).setView([${centerLat}, ${centerLng}], ${zoom});
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -143,7 +166,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   </script>
 </body>
 </html>`;
-  }, [pickup, destination, pickupLabel, destinationLabel]);
+  }, [pickup, destination, pickupLabel, destinationLabel, activeCountry, countryConfig]);
 
   return (
     <View style={[styles.container, { height }]}>
@@ -154,7 +177,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
           height: '100%',
           border: 'none',
         } as any}
-        title="Interactive Map of India"
+        title={activeCountry === 'FR' ? 'Interactive Map of France' : 'Interactive Map of India'}
       />
 
       {routeInfo ? (
@@ -178,32 +201,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.sm,
+    backgroundColor: '#0F172A',
   },
   loadingContainer: {
-    backgroundColor: colors.surfaceMuted,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: spacing.sm,
   },
   loadingText: {
-    marginTop: spacing.sm,
-    fontSize: typography.fontSizes.sm,
-    color: colors.textSecondary,
+    fontSize: 13,
+    color: '#94A3B8',
   },
   routeBadge: {
     position: 'absolute',
-    bottom: spacing.sm,
-    left: spacing.sm,
+    bottom: spacing.md,
+    left: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primary,
+    gap: spacing.xs,
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: borderRadius.pill,
-    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   routeBadgeText: {
     fontSize: 11,
-    fontWeight: typography.fontWeights.bold,
+    fontWeight: '600',
     color: '#FFFFFF',
   },
 });

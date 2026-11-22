@@ -38,6 +38,7 @@ import { authService } from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
 import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
+import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
 // Inject web CSS to completely remove browser default input focus rectangles

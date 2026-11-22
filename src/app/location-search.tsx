@@ -1,12 +1,12 @@
 /**
- * NEXORA RIDE — Rapido-Style Location Search Screen
+ * NEXORA RIDE — Comprehensive Country-Isolated Location Search Screen
  *
- * Implements exact Rapido location search experience:
+ * Implements full country-specific search for India and France:
  * - Dual Route Inputs: [🟢 Pickup location] and [🟠 Drop location] with connecting line
- * - "For me ▾" selector and 📍 "Map" pill button
- * - Previously searched recent locations history with clock icon 🕒 and favorite heart 🤍
- * - Instant autocomplete even on typing partial / half words ("raja", "pres", "bom", "silk")
- * - Seamless handoff to Home Carpool screen with route rendering
+ * - Dynamic Autocomplete for all cities, towns, villages, hamlets, PIN/postal codes, streets
+ * - Strictly country-isolated: Indian accounts see ONLY India; French accounts see ONLY France
+ * - Disambiguates duplicate place names by displaying Department/District & State badges
+ * - Accurate coordinate resolution and instant handoff to Home / Publish Carpool
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Keyboard,
+  Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,10 +30,11 @@ import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/t
 import { RealGeocodingProvider } from '@/services/geocoding';
 import { getRecentSearches, addRecentSearch } from '@/services/recentSearches';
 import { useTrip } from '@/context/TripContext';
+import { countryService, type CountryCode } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 150; // Ultra-fast autocomplete response
+const DEBOUNCE_MS = 180; // Optimal balance for responsiveness and API rate-limits
 
 type ActiveField = 'pickup' | 'destination';
 
@@ -42,6 +44,10 @@ interface LocationRowItem {
   address: string;
   coordinates?: { latitude: number; longitude: number };
   isRecent: boolean;
+  district?: string;
+  state?: string;
+  postcode?: string;
+  category?: string;
   raw: PlaceSuggestion | ResolvedLocation;
 }
 
@@ -51,6 +57,9 @@ export default function LocationSearchScreen() {
   const initialMode: ActiveField = params.mode === 'destination' ? 'destination' : 'pickup';
 
   const { trip, setPickup, setDestination } = useTrip();
+
+  // Active Operating Country ('IN' | 'FR')
+  const [activeCountry, setActiveCountry] = useState<CountryCode>(countryService.getActiveCountrySync());
 
   // Active focused field
   const [activeField, setActiveField] = useState<ActiveField>(initialMode);
@@ -81,9 +90,26 @@ export default function LocationSearchScreen() {
     }
   };
 
-  // Load recents on launch
+  // Load country and recents on launch
   useEffect(() => {
-    getRecentSearches().then(setRecents);
+    countryService.getActiveCountry().then((c) => {
+      setActiveCountry(c);
+      getRecentSearches().then((allRecents) => {
+        // Filter recents strictly to current country
+        const filtered = allRecents.filter((r) => {
+          if (r.location.countryCode) {
+            return r.location.countryCode === c;
+          }
+          if (r.location.coordinates) {
+            return countryService.isCoordinatesInCountry(r.location.coordinates, c);
+          }
+          return true;
+        });
+        setRecents(filtered);
+      });
+    });
+
+    const unsubscribe = countryService.subscribe(setActiveCountry);
 
     // Initial focus on requested field
     const timer = setTimeout(() => {
@@ -93,11 +119,15 @@ export default function LocationSearchScreen() {
         pickupInputRef.current?.focus?.();
       }
     }, 250);
-    return () => clearTimeout(timer);
+
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
   }, [initialMode]);
 
   // Debounced search when query changes
-  const handleQuerySearch = useCallback((text: string) => {
+  const handleQuerySearch = useCallback((text: string, country: CountryCode) => {
     setQuery(text);
 
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
@@ -113,7 +143,7 @@ export default function LocationSearchScreen() {
 
     debounceTimer.current = setTimeout(async () => {
       try {
-        const suggestions = await geocoder.searchPlaces(text);
+        const suggestions = await geocoder.searchPlaces(text, country);
         if (seq === searchSeqRef.current) {
           setResults(suggestions);
         }
@@ -131,14 +161,14 @@ export default function LocationSearchScreen() {
   const handlePickupChange = (text: string) => {
     setPickupText(text);
     setActiveField('pickup');
-    handleQuerySearch(text);
+    handleQuerySearch(text, activeCountry);
   };
 
   // Handle typing in Drop field
   const handleDropChange = (text: string) => {
     setDropText(text);
     setActiveField('destination');
-    handleQuerySearch(text);
+    handleQuerySearch(text, activeCountry);
   };
 
   // Toggle favorite heart
@@ -166,20 +196,53 @@ export default function LocationSearchScreen() {
         address: item.address,
         coordinates: item.coordinates,
         isDemo: false,
+        countryCode: (item as any).countryCode || activeCountry,
+        district: (item as any).district,
+        state: (item as any).state,
+        postcode: (item as any).postcode,
       };
     } else {
-      resolved = await geocoder.getPlaceDetails((item as any).placeId || '');
+      resolved = await geocoder.getPlaceDetails((item as any).placeId || '', activeCountry);
       if (!resolved && 'coordinates' in item && item.coordinates) {
         resolved = item as ResolvedLocation;
       }
     }
 
-    if (!resolved) return;
+    if (!resolved) {
+      Alert.alert(
+        activeCountry === 'FR' ? 'Erreur de localisation' : 'Location Notice',
+        activeCountry === 'FR'
+          ? 'Impossible de récupérer les coordonnées exactes de ce lieu. Veuillez réessayer.'
+          : 'Unable to retrieve precise coordinates for this location. Please try again.'
+      );
+      return;
+    }
+
+    // Strict country validation check
+    if (resolved.coordinates && !countryService.isCoordinatesInCountry(resolved.coordinates, activeCountry)) {
+      Alert.alert(
+        activeCountry === 'FR' ? 'Emplacement non autorisé' : 'Country Restriction',
+        activeCountry === 'FR'
+          ? 'Ce lieu est situé en dehors de la France. Seuls les lieux en France sont autorisés pour ce compte.'
+          : 'This location is outside India. Only locations within India are permitted for your account.'
+      );
+      return;
+    }
+
+    resolved.countryCode = activeCountry;
 
     // Save to recents
     await addRecentSearch(resolved);
     const updatedRecents = await getRecentSearches();
-    setRecents(updatedRecents);
+    setRecents(
+      updatedRecents.filter(
+        (r) =>
+          !r.location.countryCode ||
+          r.location.countryCode === activeCountry ||
+          (r.location.coordinates &&
+            countryService.isCoordinatesInCountry(r.location.coordinates, activeCountry))
+      )
+    );
 
     if (activeField === 'pickup') {
       setPickup(resolved);
@@ -216,6 +279,10 @@ export default function LocationSearchScreen() {
         address: item.address,
         coordinates: item.coordinates,
         isRecent: false,
+        district: item.district,
+        state: item.state,
+        postcode: item.postcode,
+        category: item.category,
         raw: item,
       }));
     }
@@ -225,39 +292,52 @@ export default function LocationSearchScreen() {
       address: r.location.address,
       coordinates: r.location.coordinates,
       isRecent: true,
+      district: (r.location as any).district,
+      state: (r.location as any).state,
+      postcode: (r.location as any).postcode,
       raw: r.location,
     }));
   }, [query, results, recents]);
+
+  const isFrance = activeCountry === 'FR';
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
 
-      {/* ─── Top Rapido Header ─── */}
+      {/* ─── Top Header with Country Flag Pill ─── */}
       <View style={styles.topHeader}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn} accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
 
+        <View style={styles.countryPillBadge}>
+          <Text style={styles.countryPillText}>
+            {isFrance ? '🇫🇷 France' : '🇮🇳 India'}
+          </Text>
+        </View>
+
         <TouchableOpacity style={styles.forMeDropdown} activeOpacity={0.8}>
-          <Text style={styles.forMeText}>For me</Text>
+          <Text style={styles.forMeText}>{isFrance ? 'Pour moi' : 'For me'}</Text>
           <Ionicons name="chevron-down" size={14} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
-      {/* ─── Rapido Alert Banner (If no pickup set) ─── */}
+      {/* ─── Alert Banner (If no pickup set) ─── */}
       {!pickupText.trim() && (
         <View style={styles.alertBanner}>
           <View style={styles.alertIconCircle}>
             <Ionicons name="information-circle" size={18} color="#475569" />
           </View>
           <Text style={styles.alertBannerText}>
-            Uh oh, we can't find you! Enter your pickup location for a smooth ride.
+            {isFrance
+              ? 'Indiquez votre lieu de départ (commune, village, code postal ou rue).'
+              : "Enter your pickup location, village or PIN code for a smooth ride."}
           </Text>
         </View>
       )}
 
-      {/* ─── Dual Route Input Container (Rapido Style) ─── */}
+      {/* ─── Dual Route Input Container ─── */}
       <View style={styles.routeCard}>
         {/* Left Side: Route Line Indicator */}
         <View style={styles.routeIndicatorCol}>
@@ -277,7 +357,11 @@ export default function LocationSearchScreen() {
             <TextInput
               ref={pickupInputRef as any}
               style={styles.textInputField}
-              placeholder="Pickup location"
+              placeholder={
+                isFrance
+                  ? 'Départ (ex. Paris, Lyon, 05350 Saint-Véran...)'
+                  : 'Pickup location (city, village, street or PIN)'
+              }
               placeholderTextColor="#94A3B8"
               value={pickupText}
               onChangeText={handlePickupChange}
@@ -319,7 +403,11 @@ export default function LocationSearchScreen() {
             <TextInput
               ref={dropInputRef as any}
               style={styles.textInputField}
-              placeholder="Drop location"
+              placeholder={
+                isFrance
+                  ? 'Destination (ex. Marseille, Nice, Chamonix...)'
+                  : 'Drop location (city, village, street or PIN)'
+              }
               placeholderTextColor="#94A3B8"
               value={dropText}
               onChangeText={handleDropChange}
@@ -347,7 +435,7 @@ export default function LocationSearchScreen() {
         </View>
       </View>
 
-      {/* ─── Map Pill Button (Rapido Style) ─── */}
+      {/* ─── Map Pill Button ─── */}
       <View style={styles.mapPillContainer}>
         <TouchableOpacity
           style={styles.mapPillBtn}
@@ -355,7 +443,7 @@ export default function LocationSearchScreen() {
           activeOpacity={0.8}
         >
           <Ionicons name="location-sharp" size={14} color="#0F172A" />
-          <Text style={styles.mapPillText}>Map</Text>
+          <Text style={styles.mapPillText}>{isFrance ? 'Carte' : 'Map'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -363,7 +451,11 @@ export default function LocationSearchScreen() {
       {isSearching && (
         <View style={styles.searchingRow}>
           <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.searchingText}>Searching locations across India...</Text>
+          <Text style={styles.searchingText}>
+            {isFrance
+              ? 'Recherche sur toute la France (communes, villages, codes postaux)...'
+              : 'Searching across all India (districts, villages, PIN codes)...'}
+          </Text>
         </View>
       )}
 
@@ -376,6 +468,7 @@ export default function LocationSearchScreen() {
         keyboardShouldPersistTaps="always"
         renderItem={({ item }) => {
           const isFav = favorites.has(item.id);
+          const badgeText = item.district || item.state || item.postcode;
 
           return (
             <TouchableOpacity
@@ -383,21 +476,34 @@ export default function LocationSearchScreen() {
               onPress={() => handleSelectLocation(item.raw)}
               activeOpacity={0.7}
             >
-              {/* Left Icon: Clock for recents, Pin for live results */}
+              {/* Left Icon */}
               <View style={styles.itemIconCol}>
                 {item.isRecent ? (
                   <MaterialCommunityIcons name="history" size={24} color="#475569" />
+                ) : item.category === 'village' ? (
+                  <MaterialCommunityIcons name="home-outline" size={22} color="#0D9488" />
+                ) : item.category === 'station' ? (
+                  <Ionicons name="train-outline" size={22} color="#4F46E5" />
                 ) : (
                   <Ionicons name="location-outline" size={22} color={colors.primary} />
                 )}
               </View>
 
-              {/* Title & Subtitle */}
+              {/* Title, Disambiguation Badge & Subtitle */}
               <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={styles.itemSubtitle} numberOfLines={1}>
+                <View style={styles.titleRow}>
+                  <Text style={styles.itemTitle} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {badgeText ? (
+                    <View style={styles.districtBadge}>
+                      <Text style={styles.districtBadgeText} numberOfLines={1}>
+                        {badgeText}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.itemSubtitle} numberOfLines={2}>
                   {item.address}
                 </Text>
               </View>
@@ -421,9 +527,13 @@ export default function LocationSearchScreen() {
           !isSearching && query.trim().length > 0 ? (
             <View style={styles.emptyContainer}>
               <Ionicons name="location-outline" size={36} color="#CBD5E1" />
-              <Text style={styles.emptyTitle}>No exact location found</Text>
+              <Text style={styles.emptyTitle}>
+                {isFrance ? 'Aucun lieu trouvé' : 'No exact location found'}
+              </Text>
               <Text style={styles.emptySubtitle}>
-                Try typing a broader city or landmark name in India.
+                {isFrance
+                  ? 'Essayez un nom de commune, village, code postal (ex. 75001, 13000) ou lieu-dit en France.'
+                  : 'Try typing a town, village, district or 6-digit PIN code in India.'}
               </Text>
             </View>
           ) : undefined
@@ -439,7 +549,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
-  /* Top Rapido Header */
+  /* Top Header */
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -450,6 +560,19 @@ const styles = StyleSheet.create({
   backBtn: {
     padding: spacing.xs,
   },
+  countryPillBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: borderRadius.pill,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  countryPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
   forMeDropdown: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -459,64 +582,73 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: borderRadius.pill,
-    backgroundColor: '#FFFFFF',
   },
   forMeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textPrimary,
   },
 
   /* Alert Banner */
   alertBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF1F2',
+    backgroundColor: '#F8FAFC',
     marginHorizontal: spacing.lg,
     marginTop: spacing.xs,
     marginBottom: spacing.sm,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
     borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     gap: spacing.sm,
   },
   alertIconCircle: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#FFE4E6',
-    alignItems: 'center',
+    backgroundColor: '#E2E8F0',
     justifyContent: 'center',
+    alignItems: 'center',
   },
   alertBannerText: {
     flex: 1,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#334155',
     lineHeight: 16,
   },
 
-  /* Dual Route Card */
+  /* Dual Route Input Container */
   routeCard: {
     flexDirection: 'row',
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.xs,
     backgroundColor: '#FFFFFF',
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.xl,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    ...shadows.sm,
   },
   routeIndicatorCol: {
-    width: 24,
+    width: 20,
     alignItems: 'center',
-    paddingTop: 14,
-    marginRight: 10,
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    marginRight: spacing.sm,
   },
   pickupGreenRing: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     borderWidth: 2,
     borderColor: '#10B981',
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   pickupGreenDot: {
     width: 6,
@@ -525,144 +657,168 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
   },
   dottedConnectorLine: {
-    width: 1.5,
-    height: 38,
-    borderStyle: 'dashed',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    flex: 1,
+    width: 2,
     marginVertical: 4,
+    backgroundColor: '#CBD5E1',
+    borderRadius: 1,
   },
   dropOrangeCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: '#F97316',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'center',
   },
 
-  /* Inputs Column */
   inputsCol: {
     flex: 1,
-    gap: 8,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#0284C7',
+    height: 40,
+    paddingHorizontal: spacing.xs,
     borderRadius: borderRadius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
   },
   inputRowFocused: {
-    borderColor: '#0284C7',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
   textInputField: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#0F172A',
-    padding: 0,
+    paddingVertical: 0,
   },
   plusBtn: {
-    padding: 2,
+    padding: 4,
   },
   routeDivider: {
-    height: 0,
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginVertical: 4,
   },
 
   /* Map Pill Button */
   mapPillContainer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
     paddingHorizontal: spacing.lg,
-    marginTop: 8,
-    marginBottom: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   mapPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    backgroundColor: '#F1F5F9',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: borderRadius.pill,
+    ...shadows.sm,
   },
   mapPillText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
     color: '#0F172A',
   },
 
-  /* Searching Row */
+  /* Search Loading */
   searchingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 8,
+    paddingVertical: spacing.sm,
   },
   searchingText: {
     fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    color: '#64748B',
   },
 
-  /* List */
+  /* Location FlatList */
   listContent: {
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.huge,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
   locationListItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
-    borderStyle: 'dashed',
   },
   itemIconCol: {
-    width: 28,
-    alignItems: 'flex-start',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
   },
   itemTextCol: {
     flex: 1,
-    marginRight: 10,
+    justifyContent: 'center',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
   },
   itemTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#0F172A',
-    marginBottom: 2,
+    flexShrink: 1,
+  },
+  districtBadge: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  districtBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#2563EB',
   },
   itemSubtitle: {
     fontSize: 12,
-    color: '#64748B',
     fontWeight: '400',
+    color: '#64748B',
+    lineHeight: 16,
   },
   heartBtn: {
-    padding: 4,
+    padding: spacing.xs,
+    marginLeft: spacing.sm,
   },
 
-  /* Empty state */
+  /* Empty State */
   emptyContainer: {
     alignItems: 'center',
-    paddingTop: 40,
+    paddingVertical: spacing.xxl,
     paddingHorizontal: spacing.xl,
+    gap: spacing.xs,
   },
   emptyTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginTop: 10,
+    fontWeight: '600',
+    color: '#334155',
+    marginTop: spacing.sm,
   },
   emptySubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '400',
+    color: '#64748B',
     textAlign: 'center',
-    marginTop: 4,
+    lineHeight: 18,
   },
 });
