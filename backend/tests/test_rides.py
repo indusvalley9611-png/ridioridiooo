@@ -127,7 +127,9 @@ def test_ownership_isolation_returns_404(client: TestClient, auth_headers, other
     assert res_cancel.status_code == 404
 
 
-def test_list_bookings_filters_by_user_and_status(client: TestClient, auth_headers, other_user_headers):
+def test_list_bookings_filters_by_user_and_status(
+    client: TestClient, auth_headers, other_user_headers
+):
     """List bookings only returns the current user's bookings and supports status filter."""
     # User 1 creates a booking
     client.post("/api/v1/rides", json=VALID_BOOKING_PAYLOAD, headers=auth_headers)

@@ -19,9 +19,15 @@ class CreateBookingRequest(BaseModel):
     destination: LocationSchema
     ride_category: Literal["bike", "auto", "cab"]
     estimated_distance_km: float = Field(..., gt=0.0, description="Trip distance in km")
-    estimated_duration_minutes: int | None = Field(None, ge=1, description="Estimated duration in minutes")
-    estimated_fare_min: int | None = Field(None, description="Client-estimated min fare (overridden by server)")
-    estimated_fare_max: int | None = Field(None, description="Client-estimated max fare (overridden by server)")
+    estimated_duration_minutes: int | None = Field(
+        None, ge=1, description="Estimated duration in minutes"
+    )
+    estimated_fare_min: int | None = Field(
+        None, description="Client-estimated min fare (overridden by server)"
+    )
+    estimated_fare_max: int | None = Field(
+        None, description="Client-estimated max fare (overridden by server)"
+    )
     currency: Literal["INR"] = "INR"
     idempotency_key: str | None = Field(None, max_length=128, description="Client idempotency key")
 

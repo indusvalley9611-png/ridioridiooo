@@ -114,16 +114,23 @@ class Settings(BaseSettings):
                 errors.append("DEBUG must be False in staging/production.")
 
             if self.DATABASE_URL.lower().startswith("sqlite"):
-                errors.append("DATABASE_URL cannot be SQLite in staging/production. PostgreSQL is required.")
+                errors.append(
+                    "DATABASE_URL cannot be SQLite in staging/production. PostgreSQL is required."
+                )
 
             if not self.SUPABASE_URL.lower().startswith("https://"):
                 errors.append("SUPABASE_URL must use https:// in staging/production.")
 
-            if not self.SUPABASE_SERVICE_ROLE_KEY or not self.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip():
+            if (
+                not self.SUPABASE_SERVICE_ROLE_KEY
+                or not self.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip()
+            ):
                 errors.append("SUPABASE_SERVICE_ROLE_KEY must be provided in staging/production.")
 
             if not self.CORS_ORIGINS or any("*" in o for o in self.CORS_ORIGINS):
-                errors.append("CORS_ORIGINS must be non-empty and cannot contain wildcards '*' in staging/production.")
+                errors.append(
+                    "CORS_ORIGINS must be non-empty and cannot contain wildcards '*' in staging/production."
+                )
 
             if not self.ALLOWED_HOSTS or any("*" in h for h in self.ALLOWED_HOSTS):
                 errors.append("ALLOWED_HOSTS must not contain wildcard '*' in staging/production.")
@@ -137,10 +144,14 @@ class Settings(BaseSettings):
                 and self.TWILIO_PHONE_NUMBER.strip()
             )
             if not has_twilio:
-                errors.append("Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production.")
+                errors.append(
+                    "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production."
+                )
 
             if errors:
-                raise ValueError("Production configuration validation failed:\n - " + "\n - ".join(errors))
+                raise ValueError(
+                    "Production configuration validation failed:\n - " + "\n - ".join(errors)
+                )
 
     @model_validator(mode="after")
     def post_validate(self):

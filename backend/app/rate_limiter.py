@@ -54,6 +54,7 @@ def rate_limit_dependency(request: Request) -> None:
         # Fast extraction without full validation for keying
         try:
             import jwt
+
             unverified = jwt.decode(token, options={"verify_signature": False})
             key = unverified.get("sub")
         except Exception:

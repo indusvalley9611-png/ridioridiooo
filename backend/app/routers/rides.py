@@ -201,7 +201,9 @@ def create_ride(
     summary="List customer bookings",
 )
 def list_rides(
-    status_filter: str | None = Query(None, alias="status", description="Filter by status (e.g. requested, completed, cancelled)"),
+    status_filter: str | None = Query(
+        None, alias="status", description="Filter by status (e.g. requested, completed, cancelled)"
+    ),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),

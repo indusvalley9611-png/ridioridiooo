@@ -1,6 +1,5 @@
 """Pydantic schemas for France Carpool, Stripe Payments, and GDPR."""
 
-from datetime import datetime
 from pydantic import BaseModel, Field
 
 
@@ -18,7 +17,7 @@ class FranceCarpoolBookResponse(BaseModel):
     boarding_pin: str
     total_amount: float
     advance_amount: float  # 10% NEXORA fee
-    remaining_due: float   # 90% in-person to driver
+    remaining_due: float  # 90% in-person to driver
     currency: str = "EUR"
     status: str
     payment_status: str

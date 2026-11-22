@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 class UserInfoResponse(BaseModel):
     """User profile information returned from verified Supabase token."""
+
     id: str = Field(..., description="Supabase user UUID (JWT 'sub')")
     phone: str | None = Field(None, description="Verified phone number")
     email: str | None = Field(None, description="User email address")

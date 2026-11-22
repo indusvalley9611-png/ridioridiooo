@@ -23,13 +23,21 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { adminService, AdminDriverRecord } from '@/services/adminService';
+import { authService } from '@/services/authService';
 import { triggerHaptic } from '@/utils/haptics';
 
 export default function AdminDriversScreen() {
   const router = useRouter();
+  const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
+  const [activeTab, setActiveTab] = useState<'kyc' | 'france_finance'>('kyc');
   const [loading, setLoading] = useState(true);
   const [applications, setApplications] = useState<AdminDriverRecord[]>([]);
   const [filter, setFilter] = useState<'all' | 'under_review' | 'approved' | 'rejected'>('all');
+  const [countryFilter, setCountryFilter] = useState<'all' | 'IN' | 'FR'>('all');
+
+  // France Finance Stats
+  const [financeStats, setFinanceStats] = useState<any>(null);
+  const [loadingFinance, setLoadingFinance] = useState(false);
 
   // Reject Modal
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
@@ -37,19 +45,48 @@ export default function AdminDriversScreen() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      const admin = await authService.isAdmin();
+      if (isMounted) {
+        setIsAuthorized(admin);
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const loadFinance = useCallback(async () => {
+    setLoadingFinance(true);
+    try {
+      const stats = await adminService.getFranceFinanceStats();
+      setFinanceStats(stats);
+    } catch {
+      // Non blocking
+    } finally {
+      setLoadingFinance(false);
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await adminService.listApplications(filter);
+      const list = await adminService.listApplications(filter, countryFilter);
       setApplications(list);
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, countryFilter]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (activeTab === 'kyc') {
+      loadData();
+    } else {
+      loadFinance();
+    }
+  }, [activeTab, loadData, loadFinance]);
 
   const handleApprove = async (driverId: string) => {
     Alert.alert(
@@ -106,6 +143,33 @@ export default function AdminDriversScreen() {
     }
   };
 
+  if (isAuthorized === null) {
+    return (
+      <SafeAreaView style={[styles.container, styles.centerContainer]} edges={['top']}>
+        <ActivityIndicator size="large" color="#0D9488" />
+        <Text style={styles.loadingText}>Checking administrative credentials...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isAuthorized === false) {
+    return (
+      <SafeAreaView style={[styles.container, styles.centerContainer, { padding: 24 }]} edges={['top']}>
+        <Ionicons name="lock-closed" size={64} color="#DC2626" />
+        <Text style={[styles.emptyTitle, { marginTop: 16 }]}>Access Restricted</Text>
+        <Text style={[styles.emptySub, { textAlign: 'center', marginTop: 8 }]}>
+          Administrative authorization required (JWT app_metadata.role='admin'). Your account does not possess the requisite clearance.
+        </Text>
+        <TouchableOpacity
+          style={[styles.modalRejectBtn, { marginTop: 24, paddingHorizontal: 24, backgroundColor: '#0F172A' }]}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.modalRejectBtnText}>Return to Safety</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="dark" />
@@ -116,7 +180,7 @@ export default function AdminDriversScreen() {
           <Ionicons name="arrow-back" size={24} color="#0F172A" />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>Driver Verification Portal</Text>
+          <Text style={styles.headerTitle}>Admin Compliance Portal</Text>
           <Text style={styles.headerSubtitle}>COMPLIANCE & REGULATORY REVIEW</Text>
         </View>
         <TouchableOpacity onPress={() => router.push('/admin/terms' as any)} style={styles.termsNavBtn}>
@@ -125,26 +189,155 @@ export default function AdminDriversScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Filter Tabs */}
-      <View style={styles.filterRow}>
-        {(['all', 'under_review', 'approved', 'rejected'] as const).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.filterChip, filter === tab && styles.filterChipActive]}
-            onPress={() => setFilter(tab)}
+      {/* Portal Mode Switcher */}
+      <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 10, gap: 8 }}>
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            activeTab === 'kyc' && { backgroundColor: '#0D9488', borderColor: '#0D9488' },
+            { flex: 1, alignItems: 'center' },
+          ]}
+          onPress={() => setActiveTab('kyc')}
+        >
+          <Text style={[styles.filterChipText, activeTab === 'kyc' && { color: '#FFFFFF', fontWeight: '700' }]}>
+            Driver KYC Review
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            activeTab === 'france_finance' && { backgroundColor: '#0D9488', borderColor: '#0D9488' },
+            { flex: 1, alignItems: 'center' },
+          ]}
+          onPress={() => setActiveTab('france_finance')}
+        >
+          <Text
+            style={[styles.filterChipText, activeTab === 'france_finance' && { color: '#FFFFFF', fontWeight: '700' }]}
           >
-            <Text style={[styles.filterChipText, filter === tab && styles.filterChipTextActive]}>
-              {tab === 'all'
-                ? 'All'
-                : tab === 'under_review'
-                ? 'Under Review'
-                : tab === 'approved'
-                ? 'Approved'
-                : 'Rejected'}
-            </Text>
-          </TouchableOpacity>
-        ))}
+            🇫🇷 France Finance
+          </Text>
+        </TouchableOpacity>
       </View>
+
+      {activeTab === 'france_finance' ? (
+        <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+          {loadingFinance ? (
+            <View style={styles.centerContainer}>
+              <ActivityIndicator size="large" color="#0D9488" />
+              <Text style={styles.loadingText}>Loading financial aggregates...</Text>
+            </View>
+          ) : (
+            <View>
+              <View style={[styles.appCard, { backgroundColor: '#F0FDFA', borderColor: '#99F6E4' }]}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F766E' }}>
+                  CADRE LÉGAL : CODE DES TRANSPORTS L3132-1
+                </Text>
+                <Text style={{ fontSize: 12, color: '#115E59', marginTop: 4, lineHeight: 17 }}>
+                  En France, NEXORA perçoit uniquement l'acompte de 10 % (frais de service). Le solde de 90 % est réglé directement de la main à la main. NEXORA ne détient ni ne verse d'argent aux conducteurs.
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>ACOMPTES (10 %)</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#059669', marginTop: 4 }}>
+                    €{financeStats?.total_advances_collected?.toFixed(2) || '0.00'}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Frais Nexora perçus</Text>
+                </View>
+
+                <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>REMBOURSEMENTS</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#DC2626', marginTop: 4 }}>
+                    €{financeStats?.total_refunds_processed?.toFixed(2) || '0.00'}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Annulations &gt;= 24h</Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>FRAIS NETS NEXORA</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#0284C7', marginTop: 4 }}>
+                    €{financeStats?.net_platform_fees?.toFixed(2) || '0.00'}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Revenu net conservé</Text>
+                </View>
+
+                <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>RÉSERVATIONS</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A', marginTop: 4 }}>
+                    {financeStats?.total_confirmed_bookings || 0}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Trajets confirmés</Text>
+                </View>
+              </View>
+
+              {/* CSV Export Action Button */}
+              <TouchableOpacity
+                style={[styles.modalRejectBtn, { backgroundColor: '#0D9488', marginTop: 18, flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 14 }]}
+                onPress={async () => {
+                  triggerHaptic.impactMedium();
+                  try {
+                    const csv = await adminService.exportFranceFinanceCsv();
+                    Alert.alert('Export CSV Fiscal Prêt', `Rapport comptable généré avec succès :\n\n${csv.split('\n').slice(0, 5).join('\n')}\n...`);
+                  } catch (e: any) {
+                    Alert.alert('Erreur', e?.message || 'Échec de génération du CSV');
+                  }
+                }}
+              >
+                <Ionicons name="download-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.modalRejectBtnText}>Exporter le rapport CSV (Audit Fiscal)</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </ScrollView>
+      ) : (
+        <>
+          {/* Country Filter Chips */}
+          <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 6, gap: 8 }}>
+            {(['all', 'IN', 'FR'] as const).map((c) => (
+              <TouchableOpacity
+                key={c}
+                style={[
+                  styles.filterChip,
+                  countryFilter === c && { backgroundColor: '#0F172A', borderColor: '#0F172A' },
+                  { paddingHorizontal: 12, paddingVertical: 4 },
+                ]}
+                onPress={() => setCountryFilter(c)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    countryFilter === c && { color: '#FFFFFF', fontWeight: '700' },
+                  ]}
+                >
+                  {c === 'all' ? 'All Countries' : c === 'IN' ? '🇮🇳 India' : '🇫🇷 France'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Status Filter Tabs */}
+          <View style={styles.filterRow}>
+            {(['all', 'under_review', 'approved', 'rejected'] as const).map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.filterChip, filter === tab && styles.filterChipActive]}
+                onPress={() => setFilter(tab)}
+              >
+                <Text style={[styles.filterChipText, filter === tab && styles.filterChipTextActive]}>
+                  {tab === 'all'
+                    ? 'All'
+                    : tab === 'under_review'
+                    ? 'Under Review'
+                    : tab === 'approved'
+                    ? 'Approved'
+                    : 'Rejected'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
       {loading ? (
         <View style={styles.centerContainer}>
@@ -262,6 +455,8 @@ export default function AdminDriversScreen() {
             </View>
           ))}
         </ScrollView>
+      )}
+      </>
       )}
 
       {/* Reject Modal */}
@@ -618,5 +813,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  statBox: {
+    flex: 1,
   },
 });

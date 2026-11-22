@@ -25,6 +25,4 @@ class SosEvent(Base):
         nullable=False,
     )
 
-    __table_args__ = (
-        Index("idx_sos_user_created", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("idx_sos_user_created", "user_id", "created_at"),)

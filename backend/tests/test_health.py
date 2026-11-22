@@ -25,7 +25,9 @@ def test_ready_readiness_probe_success(client: TestClient):
 
 def test_ready_readiness_probe_db_failure(client: TestClient):
     """GET /ready returns 503 when database connectivity fails."""
-    with patch("sqlalchemy.orm.Session.execute", side_effect=Exception("Database connection timeout")):
+    with patch(
+        "sqlalchemy.orm.Session.execute", side_effect=Exception("Database connection timeout")
+    ):
         res = client.get("/ready")
         assert res.status_code == 503
         data = res.json()

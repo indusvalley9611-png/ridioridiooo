@@ -140,6 +140,7 @@ def db_session():
 @pytest.fixture
 def client(db_session):
     """Provide a FastAPI TestClient with database session override."""
+
     def override_get_db():
         try:
             yield db_session

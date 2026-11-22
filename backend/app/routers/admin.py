@@ -89,11 +89,7 @@ def get_business_analytics(
     total_bookings = db.query(Booking).count()
 
     # 2. Bookings grouped by status
-    status_counts = (
-        db.query(Booking.status, func.count(Booking.id))
-        .group_by(Booking.status)
-        .all()
-    )
+    status_counts = db.query(Booking.status, func.count(Booking.id)).group_by(Booking.status).all()
     status_breakdown = dict(status_counts)
 
     completed_count = status_breakdown.get(BookingStatus.COMPLETED.value, 0)
@@ -120,11 +116,7 @@ def get_business_analytics(
 
     # 5. Emergency SOS triggers in the past 30 days
     thirty_days_ago = datetime.now(UTC) - timedelta(days=30)
-    sos_count_30d = (
-        db.query(SosEvent)
-        .filter(SosEvent.created_at >= thirty_days_ago)
-        .count()
-    )
+    sos_count_30d = db.query(SosEvent).filter(SosEvent.created_at >= thirty_days_ago).count()
 
     _log_admin_action(db, admin.user_id, "view_analytics")
 

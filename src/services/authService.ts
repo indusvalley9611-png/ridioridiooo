@@ -188,6 +188,19 @@ class AuthService {
   }
 
   /**
+   * Check if current user has administrator role (JWT app_metadata.role === 'admin')
+   */
+  async isAdmin(): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false;
+    try {
+      const { data } = await supabase.auth.getUser();
+      return (data?.user?.app_metadata as any)?.role === 'admin';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Sign out and clear all sessions and local storage
    */
   async signOut(): Promise<void> {

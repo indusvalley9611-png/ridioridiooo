@@ -1,0 +1,543 @@
+"""Tests for France Carpooling Compliance (Code des transports L3132-1).
+
+Validates:
+1. Distance-based price cap enforcement (max 0.20 EUR/km)
+2. Exact cents advance mathematics (10% advance, 90% in-person payout)
+3. Stripe PaymentIntent generation for 10% advance only
+4. Webhook signature verification and event idempotency
+5. 15-minute hold expiry and seat sweep
+6. Refund policies (>= 24h, < 24h, driver cancellation)
+7. 4-digit boarding PIN validation and in-person balance display
+8. Administrator role-based access control for France finance portal & CSV
+9. Country isolation: taxi booking forbidden in France, active in India
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
+
+from backend.app.config import settings
+from backend.app.routers.france_carpool import calculate_france_amounts
+from backend.tests.conftest import create_test_token
+
+# ==============================================================================
+# 1. Price Cap Enforcement (Code des transports L3132-1)
+# ==============================================================================
+
+
+def test_price_cap_valid(client, auth_headers):
+    """Ride price within 0.20 EUR/km is approved."""
+    payload = {
+        "distance_km": 150.0,
+        "price_per_seat": 25.0,  # Max allowed is 150 * 0.20 = 30.00 EUR
+    }
+    response = client.post("/api/v1/france/check-price-cap", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["is_valid"] is True
+    assert data["max_allowed_price"] == 30.0
+    assert data["price_per_seat"] == 25.0
+    assert data["rate_per_km"] == settings.FR_MAX_EUR_PER_KM
+    assert data["error_message"] is None
+
+
+def test_price_cap_exceeded(client, auth_headers):
+    """Ride price above 0.20 EUR/km is rejected with French statutory explanation."""
+    payload = {
+        "distance_km": 100.0,
+        "price_per_seat": 28.0,  # Max allowed is 100 * 0.20 = 20.00 EUR
+    }
+    response = client.post("/api/v1/france/check-price-cap", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["is_valid"] is False
+    assert data["max_allowed_price"] == 20.0
+    assert "dépasse le plafond légal" in data["error_message"]
+
+
+def test_price_cap_boundary(client, auth_headers):
+    """Exact boundary price is allowed."""
+    payload = {
+        "distance_km": 200.0,
+        "price_per_seat": 40.0,  # Exactly 200 * 0.20 = 40.00 EUR
+    }
+    response = client.post("/api/v1/france/check-price-cap", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["is_valid"] is True
+    assert data["max_allowed_price"] == 40.0
+
+
+# ==============================================================================
+# 2. Advance Mathematics (Exact Cents Arithmetic)
+# ==============================================================================
+
+
+def test_advance_and_remaining_math():
+    """Validates 10% advance (in cents) and 90% in-person balance calculations."""
+    total, advance, remaining, fee = calculate_france_amounts(25.0, 2)
+    assert total == 50.0
+    assert advance == 5.0
+    assert remaining == 45.0
+    assert fee == 5.0
+
+    # Fractional cents rounding
+    total_b, advance_b, remaining_b, fee_b = calculate_france_amounts(14.33, 3)
+    assert total_b == 42.99
+    assert advance_b == 4.30
+    assert remaining_b == 38.69
+    assert fee_b == 4.30
+    assert round(advance_b + remaining_b, 2) == total_b
+
+
+# ==============================================================================
+# 3. France Booking Creation & Stripe PaymentIntent (10% only)
+# ==============================================================================
+
+
+def test_france_book_unauthenticated(client):
+    """Unauthenticated booking attempt is rejected."""
+    payload = {
+        "ride_id": "test-ride-uuid",
+        "seats_booked": 1,
+        "passenger_name": "Jean Dupont",
+        "passenger_phone": "+33612345678",
+    }
+    response = client.post("/api/v1/france/carpool/book", json=payload)
+    assert response.status_code == 401
+
+
+@patch("backend.app.routers.france_carpool.stripe.PaymentIntent.create")
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_france_book_creates_payment_intent(
+    mock_client_cls, mock_stripe_create, client, auth_headers
+):
+    """Booking creates Stripe PaymentIntent for 10% advance and locks seats for 15 min."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "ride-123",
+                "driver_id": "driver-other-999",
+                "status": "active",
+                "country_code": "FR",
+                "currency": "EUR",
+                "price_per_seat": 30.0,
+                "available_seats": 3,
+                "distance_km": 150.0,
+                "departure_time": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
+            }
+        ],
+    )
+
+    mock_inner.post.return_value = MagicMock(
+        status_code=201,
+        json=lambda: [
+            {
+                "id": "book-999",
+                "ride_id": "ride-123",
+                "seats_booked": 2,
+                "total_amount": 60.0,
+                "advance_amount": 6.0,
+                "remaining_due": 54.0,
+                "booking_code": "NX-FR123",
+                "boarding_pin": "4821",
+                "status": "pending_payment",
+                "payment_status": "unpaid",
+            }
+        ],
+    )
+
+    mock_stripe_create.return_value = MagicMock(
+        id="pi_test_12345",
+        client_secret="pi_test_12345_secret_abc",
+        amount=600,  # 6.00 EUR in cents
+        currency="eur",
+    )
+
+    payload = {
+        "ride_id": "ride-123",
+        "seats_booked": 2,
+        "passenger_name": "Pierre Martin",
+        "passenger_phone": "+33698765432",
+    }
+    response = client.post("/api/v1/france/carpool/book", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["booking_id"] == "book-999"
+    assert data["total_amount"] == 60.0
+    assert data["advance_amount"] == 6.0
+    assert data["remaining_due"] == 54.0
+    assert data["currency"] == "EUR"
+    assert data["boarding_pin"] == "4821"
+
+
+# ==============================================================================
+# 4. Webhook Signature Check & Idempotency
+# ==============================================================================
+
+
+def test_webhook_missing_signature(client):
+    """Webhook rejects payload when in production without signature."""
+    with patch.object(settings, "ENVIRONMENT", "production"):
+        response = client.post("/api/v1/france/carpool/webhook", content=b"{}")
+        assert response.status_code == 400
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_webhook_payment_intent_succeeded(mock_client_cls, client):
+    """Verified webhook marks booking confirmed and is idempotent."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-999"}])
+    mock_inner.post.return_value = MagicMock(status_code=201, json=lambda: [{"id": "pay-1"}])
+
+    event_payload = {
+        "id": "evt_test_unique_001",
+        "type": "payment_intent.succeeded",
+        "data": {
+            "object": {
+                "id": "pi_test_12345",
+                "amount": 600,
+                "metadata": {
+                    "ride_id": "ride-123",
+                    "user_id": "user-456",
+                },
+            }
+        },
+    }
+    body = json.dumps(event_payload).encode("utf-8")
+
+    response = client.post("/api/v1/france/carpool/webhook", content=body)
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+
+    # Idempotent second delivery with same event id
+    response2 = client.post("/api/v1/france/carpool/webhook", content=body)
+    assert response2.status_code == 200
+    assert response2.json()["status"] == "duplicate_ignored"
+
+
+# ==============================================================================
+# 5. Hold Expiry and Seat Restoration
+# ==============================================================================
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_sweep_expired_holds(mock_client_cls, client, admin_headers):
+    """15-minute unpaid holds are swept and seats released."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.patch.return_value = MagicMock(
+        status_code=200, json=lambda: [{"id": "book-expired-1"}]
+    )
+
+    response = client.post("/api/v1/france/carpool/sweep-expired-holds", headers=admin_headers)
+    assert response.status_code == 200
+    assert response.json()["released_holds_count"] == 1
+
+
+# ==============================================================================
+# 6. Cancellation & Refund Rules
+# ==============================================================================
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_cancellation_passenger_early_gets_refund(mock_client_cls, client, auth_headers):
+    """Passenger cancelling >= 24h before departure receives full 10% advance refund."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    departure = (datetime.now(UTC) + timedelta(hours=36)).isoformat()
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-early",
+                "user_id": "cust_test_001",
+                "ride_id": "ride-1",
+                "seats_booked": 1,
+                "advance_amount": 5.0,
+                "stripe_payment_intent_id": "pi_early_123",
+                "status": "confirmed",
+                "payment_status": "paid",
+                "rides": {"driver_id": "driver-9", "departure_time": departure},
+            }
+        ],
+    )
+    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-early"}])
+
+    payload = {
+        "booking_id": "book-early",
+        "reason": "Changement de programme",
+    }
+    response = client.post("/api/v1/france/carpool/cancel", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["refund_status"] == "refunded"
+    assert data["refund_amount"] == 5.0
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_cancellation_passenger_late_non_refundable(mock_client_cls, client, auth_headers):
+    """Passenger cancelling < 24h before departure forfeits the 10% service fee."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    departure = (datetime.now(UTC) + timedelta(hours=8)).isoformat()
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-late",
+                "user_id": "cust_test_001",
+                "ride_id": "ride-1",
+                "seats_booked": 1,
+                "advance_amount": 5.0,
+                "stripe_payment_intent_id": "pi_late_123",
+                "status": "confirmed",
+                "payment_status": "paid",
+                "rides": {"driver_id": "driver-9", "departure_time": departure},
+            }
+        ],
+    )
+    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-late"}])
+
+    payload = {
+        "booking_id": "book-late",
+        "reason": "Empêchement de dernière minute",
+    }
+    response = client.post("/api/v1/france/carpool/cancel", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["refund_status"] == "non_refundable"
+    assert data["refund_amount"] == 0.0
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_cancellation_driver_always_refunds(mock_client_cls, client, auth_headers):
+    """Driver cancellation always triggers a full refund of the passenger's 10% advance."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    departure = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-driver-cancel",
+                "user_id": "cust_passenger_001",
+                "ride_id": "ride-1",
+                "seats_booked": 1,
+                "advance_amount": 5.0,
+                "stripe_payment_intent_id": "pi_drv_123",
+                "status": "confirmed",
+                "payment_status": "paid",
+                "rides": {"driver_id": "cust_test_001", "departure_time": departure},
+            }
+        ],
+    )
+    mock_inner.patch.return_value = MagicMock(
+        status_code=200, json=lambda: [{"id": "book-driver-cancel"}]
+    )
+
+    payload = {
+        "booking_id": "book-driver-cancel",
+        "reason": "Panne véhicule",
+    }
+    response = client.post("/api/v1/france/carpool/cancel", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["refund_status"] == "refunded"
+    assert data["refund_amount"] == 5.0
+
+
+# ==============================================================================
+# 7. Boarding & In-Person Payment Due
+# ==============================================================================
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_boarding_pin_success(mock_client_cls, client, auth_headers):
+    """Driver enters valid 4-digit PIN to board passenger; returns remaining amount to collect."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-board-1",
+                "status": "confirmed",
+                "boarding_pin": "5821",
+                "remaining_due": 45.0,
+                "rides": {"driver_id": "cust_test_001"},
+            }
+        ],
+    )
+    mock_inner.patch.return_value = MagicMock(
+        status_code=200, json=lambda: [{"id": "book-board-1", "status": "boarded"}]
+    )
+
+    payload = {
+        "booking_id": "book-board-1",
+        "boarding_pin": "5821",
+    }
+    response = client.post("/api/v1/france/carpool/board", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "boarded"
+    assert data["remaining_due_to_collect"] == 45.0
+    assert "en direct" in data["message"]
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_boarding_pin_incorrect(mock_client_cls, client, auth_headers):
+    """Invalid PIN is rejected with 400 Bad Request."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-board-1",
+                "status": "confirmed",
+                "boarding_pin": "5821",
+                "remaining_due": 45.0,
+                "rides": {"driver_id": "cust_test_001"},
+            }
+        ],
+    )
+    payload = {
+        "booking_id": "book-board-1",
+        "boarding_pin": "0000",
+    }
+    response = client.post("/api/v1/france/carpool/board", json=payload, headers=auth_headers)
+    assert response.status_code == 400
+    assert "incorrect" in response.json()["detail"]
+
+
+# ==============================================================================
+# 8. Admin Portal Role Gating & CSV Export
+# ==============================================================================
+
+
+def test_admin_finance_non_admin_forbidden(client, auth_headers):
+    """Non-admin user calling admin finance endpoint receives 403 Forbidden."""
+    response = client.get("/api/v1/france/admin/finance", headers=auth_headers)
+    assert response.status_code == 403
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_admin_finance_authorized(mock_client_cls, client, admin_headers):
+    """Admin user with app_metadata.role='admin' can view aggregates."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "b1",
+                "advance_amount": 5.0,
+                "remaining_due": 45.0,
+                "platform_fee": 5.0,
+                "payment_status": "paid",
+                "status": "confirmed",
+                "rides": {"driver_id": "drv-1"},
+            }
+        ],
+    )
+    response = client.get("/api/v1/france/admin/finance", headers=admin_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_advances_collected"] == 5.0
+    assert data["net_platform_fees"] == 5.0
+    assert data["total_confirmed_bookings"] == 1
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_admin_finance_csv_export(mock_client_cls, client, admin_headers):
+    """Admin can export financial audit CSV."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [],
+    )
+    response = client.get("/api/v1/france/admin/finance/csv", headers=admin_headers)
+    assert response.status_code == 200
+    assert "text/csv" in response.headers["content-type"]
+    assert "Métrique" in response.text
+    assert "Total Acomptes Collectés" in response.text
+
+
+# ==============================================================================
+# 9. Country Isolation: Taxi Prohibited in France
+# ==============================================================================
+
+
+def test_taxi_booking_prohibited_for_france_coordinates(client, auth_headers):
+    """City taxi/auto booking is blocked for coordinates in France."""
+    # Paris coordinates: 48.8809 N, 2.3553 E
+    payload = {
+        "pickup": {
+            "name": "Paris Gare du Nord",
+            "address": "Paris, France",
+            "latitude": 48.8809,
+            "longitude": 2.3553,
+        },
+        "destination": {
+            "name": "Paris Gare de Lyon",
+            "address": "Paris, France",
+            "latitude": 48.8443,
+            "longitude": 2.3744,
+        },
+        "ride_category": "cab",
+        "estimated_distance_km": 5.2,
+        "estimated_duration_minutes": 18,
+        "estimated_fare_min": 150,
+        "estimated_fare_max": 200,
+        "currency": "INR",
+        "idempotency_key": "test_taxi_fr_01",
+    }
+    response = client.post("/api/v1/rides", json=payload, headers=auth_headers)
+    assert response.status_code == 403
+    assert "L3132-1" in response.json()["detail"]
+
+
+def test_taxi_booking_prohibited_for_french_phone(client):
+    """City taxi/auto booking is blocked for +33 French phone users."""
+    token = create_test_token(sub="fr_user_1", phone="+33612345678")
+    payload = {
+        "pickup": {
+            "name": "Point A",
+            "address": "Somewhere",
+            "latitude": 12.9716,  # Bangalore lat
+            "longitude": 77.5946,  # Bangalore lon
+        },
+        "destination": {
+            "name": "Point B",
+            "address": "Somewhere else",
+            "latitude": 12.9816,
+            "longitude": 77.6046,
+        },
+        "ride_category": "cab",
+        "estimated_distance_km": 4.0,
+        "estimated_duration_minutes": 15,
+        "estimated_fare_min": 100,
+        "estimated_fare_max": 140,
+        "currency": "INR",
+        "idempotency_key": "test_taxi_fr_phone_01",
+    }
+    response = client.post(
+        "/api/v1/rides", json=payload, headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 403
+    assert "L3132-1" in response.json()["detail"]

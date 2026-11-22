@@ -1,4 +1,5 @@
 """Schemas package."""
+
 from backend.app.schemas.booking import (
     BookingListResponse,
     BookingResponse,

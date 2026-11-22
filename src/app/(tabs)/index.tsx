@@ -160,7 +160,6 @@ export default function HomeScreen() {
 
   // Operating Country ('IN' | 'FR')
   const [activeCountry, setActiveCountry] = useState<CountryCode>(countryService.getActiveCountrySync());
-  const [isCountrySwitchModalOpen, setIsCountrySwitchModalOpen] = useState(false);
 
   // Interactive Date Picker Modal
   const [dateModalVisible, setDateModalVisible] = useState(false);
@@ -529,17 +528,12 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          {/* Active Operating Country Pill */}
-          <TouchableOpacity
-            style={styles.countrySwitcherPill}
-            onPress={() => setIsCountrySwitchModalOpen(true)}
-            activeOpacity={0.8}
-          >
+          {/* Active Operating Country Pill (Derived from verified profile) */}
+          <View style={styles.countrySwitcherPill}>
             <Text style={styles.countrySwitcherText}>
               {activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}
             </Text>
-            <Ionicons name="chevron-down" size={12} color="#0284C7" />
-          </TouchableOpacity>
+          </View>
         </View>
 
         {/* ─── Punchy Hero Headline (Exact Reference) ─── */}
@@ -1104,60 +1098,7 @@ export default function HomeScreen() {
         </SafeAreaView>
       </Modal>
 
-      {/* ─── Country Switcher Modal ─── */}
-      <Modal
-        visible={isCountrySwitchModalOpen}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setIsCountrySwitchModalOpen(false)}
-      >
-        <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.datePickerSheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Operating Country / Marché</Text>
-              <TouchableOpacity onPress={() => setIsCountrySwitchModalOpen(false)}>
-                <Ionicons name="close" size={24} color="#0F172A" />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.dateOptionItem, activeCountry === 'IN' && { backgroundColor: '#F0F9FF' }]}
-              onPress={async () => {
-                triggerHaptic.selection();
-                await countryService.setActiveCountry('IN');
-                setIsCountrySwitchModalOpen(false);
-              }}
-            >
-              <Text style={{ fontSize: 24, marginRight: 12 }}>🇮🇳</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dateOptionText}>India</Text>
-                <Text style={{ fontSize: 12, color: '#64748B' }}>100% Free Community • ₹ INR</Text>
-              </View>
-              {activeCountry === 'IN' && (
-                <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.dateOptionItem, activeCountry === 'FR' && { backgroundColor: '#F0F9FF' }]}
-              onPress={async () => {
-                triggerHaptic.selection();
-                await countryService.setActiveCountry('FR');
-                setIsCountrySwitchModalOpen(false);
-              }}
-            >
-              <Text style={{ fontSize: 24, marginRight: 12 }}>🇫🇷</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dateOptionText}>France</Text>
-                <Text style={{ fontSize: 12, color: '#64748B' }}>10% Advance & Commission • € EUR</Text>
-              </View>
-              {activeCountry === 'FR' && (
-                <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
-              )}
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-      </Modal>
+      {/* Country switcher modal removed: country is enforced from verified profile phone number */}
     </SafeAreaView>
   );
 }

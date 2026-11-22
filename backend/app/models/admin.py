@@ -22,6 +22,4 @@ class AdminAuditLog(Base):
         nullable=False,
     )
 
-    __table_args__ = (
-        Index("idx_admin_action_created", "admin_id", "action", "created_at"),
-    )
+    __table_args__ = (Index("idx_admin_action_created", "admin_id", "action", "created_at"),)

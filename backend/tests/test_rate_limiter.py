@@ -56,6 +56,7 @@ def test_rate_limit_dependency_unauthenticated_ip():
 def test_rate_limit_dependency_authenticated_jwt():
     """rate_limit_dependency keys on sub from Bearer token."""
     import jwt
+
     token = jwt.encode({"sub": "user_dep_test"}, key="", algorithm="none")
 
     request = MagicMock()

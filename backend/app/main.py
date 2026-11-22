@@ -54,6 +54,7 @@ app = FastAPI(
 
 # ─── MIDDLEWARE DEFINITIONS ──────────────────────────────────────────────────
 
+
 class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
     """Enforces Request ID, Max Body Size, Security Headers, and Sanitized JSON Logging."""
 
@@ -73,7 +74,9 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
                 if length_int > settings.MAX_REQUEST_BODY_BYTES:
                     return JSONResponse(
                         status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        content={"detail": f"Payload too large. Max size is {settings.MAX_REQUEST_BODY_BYTES} bytes."},
+                        content={
+                            "detail": f"Payload too large. Max size is {settings.MAX_REQUEST_BODY_BYTES} bytes."
+                        },
                         headers={"X-Request-ID": request_id},
                     )
             except ValueError:
@@ -156,12 +159,14 @@ async def global_exception_handler(request: Request, exc: Exception):
         raise exc
 
     logger.error(
-        json.dumps({
-            "event": "unhandled_exception",
-            "request_id": request_id,
-            "path": request.url.path,
-            "error": str(exc),
-        })
+        json.dumps(
+            {
+                "event": "unhandled_exception",
+                "request_id": request_id,
+                "path": request.url.path,
+                "error": str(exc),
+            }
+        )
     )
 
     return JSONResponse(

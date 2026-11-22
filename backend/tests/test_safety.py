@@ -41,7 +41,9 @@ def test_sos_invalid_phone_format(client: TestClient, auth_headers):
 
 def test_sos_twilio_failure_returns_503(client: TestClient, auth_headers, db_session):
     """When Twilio fails, returns 503 and records failed audit event."""
-    with patch("backend.app.services.twilio_service.twilio_service.send_emergency_sos") as mock_send:
+    with patch(
+        "backend.app.services.twilio_service.twilio_service.send_emergency_sos"
+    ) as mock_send:
         mock_send.return_value = {
             "success": False,
             "error": "Twilio gateway error",
@@ -61,7 +63,9 @@ def test_sos_twilio_failure_returns_503(client: TestClient, auth_headers, db_ses
 
 def test_sos_twilio_success_writes_audit(client: TestClient, auth_headers, db_session):
     """When Twilio succeeds, returns 200 with maps_url and records dispatched audit event."""
-    with patch("backend.app.services.twilio_service.twilio_service.send_emergency_sos") as mock_send:
+    with patch(
+        "backend.app.services.twilio_service.twilio_service.send_emergency_sos"
+    ) as mock_send:
         mock_send.return_value = {
             "success": True,
             "message": "SOS Emergency SMS dispatched",
@@ -89,7 +93,9 @@ def test_sos_rate_limiting(client: TestClient):
     token = create_test_token(sub="rate_limit_user_sos")
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("backend.app.services.twilio_service.twilio_service.send_emergency_sos") as mock_send:
+    with patch(
+        "backend.app.services.twilio_service.twilio_service.send_emergency_sos"
+    ) as mock_send:
         mock_send.return_value = {
             "success": True,
             "message": "SOS dispatched",

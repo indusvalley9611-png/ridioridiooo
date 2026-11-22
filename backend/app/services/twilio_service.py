@@ -34,7 +34,9 @@ class TwilioService:
             if settings.TWILIO_AUTH_TOKEN
             else None
         )
-        self.from_phone = settings.TWILIO_PHONE_NUMBER.strip() if settings.TWILIO_PHONE_NUMBER else None
+        self.from_phone = (
+            settings.TWILIO_PHONE_NUMBER.strip() if settings.TWILIO_PHONE_NUMBER else None
+        )
 
         if account_sid and auth_token and self.from_phone:
             try:

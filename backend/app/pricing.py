@@ -65,9 +65,8 @@ def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) ->
     delta_phi = math.radians(lat2 - lat1)
     delta_lambda = math.radians(lon2 - lon1)
 
-    a = (
-        math.sin(delta_phi / 2.0) ** 2
-        + math.cos(phi1) * math.cos(phi2) * (math.sin(delta_lambda / 2.0) ** 2)
+    a = math.sin(delta_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * (
+        math.sin(delta_lambda / 2.0) ** 2
     )
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
     return EARTH_RADIUS_KM * c
@@ -138,8 +137,11 @@ def calculate_authoritative_fare(
     if client_duration_minutes is not None and client_duration_minutes > 0:
         # Check for absurd durations (e.g. 1000 hours for a 5km ride or 1 minute for a 50km ride)
         min_possible_minutes = max(1, int((distance_km / 120.0) * 60))  # Max speed 120 km/h
-        max_possible_minutes = max(30, int((distance_km / 3.0) * 60))   # Min speed 3 km/h
-        if client_duration_minutes < min_possible_minutes or client_duration_minutes > max_possible_minutes:
+        max_possible_minutes = max(30, int((distance_km / 3.0) * 60))  # Min speed 3 km/h
+        if (
+            client_duration_minutes < min_possible_minutes
+            or client_duration_minutes > max_possible_minutes
+        ):
             duration_minutes = estimate_duration_minutes(distance_km, cat_key)
         else:
             duration_minutes = client_duration_minutes

@@ -130,7 +130,11 @@ def test_admin_list_drivers_kyc_mocked_supabase(client: TestClient, admin_header
         assert data["drivers"][0]["full_name"] == "Ramesh Kumar"
 
         # Check audit log written
-        audit = db_session.query(AdminAuditLog).filter(AdminAuditLog.action == "list_driver_kyc").first()
+        audit = (
+            db_session.query(AdminAuditLog)
+            .filter(AdminAuditLog.action == "list_driver_kyc")
+            .first()
+        )
         assert audit is not None
 
 
@@ -162,10 +166,14 @@ def test_admin_approve_driver_flow(client: TestClient, admin_headers, db_session
         assert data["driver"]["id"] == "drv_101"
 
         # Audit log verification
-        audit = db_session.query(AdminAuditLog).filter(
-            AdminAuditLog.action == "approve_driver_kyc",
-            AdminAuditLog.target_id == "drv_101",
-        ).first()
+        audit = (
+            db_session.query(AdminAuditLog)
+            .filter(
+                AdminAuditLog.action == "approve_driver_kyc",
+                AdminAuditLog.target_id == "drv_101",
+            )
+            .first()
+        )
         assert audit is not None
         assert audit.admin_id == "admin_test_001"
 
@@ -202,10 +210,14 @@ def test_admin_reject_driver_flow(client: TestClient, admin_headers, db_session)
         assert data["driver"]["id"] == "drv_102"
 
         # Audit log verification
-        audit = db_session.query(AdminAuditLog).filter(
-            AdminAuditLog.action == "reject_driver_kyc",
-            AdminAuditLog.target_id == "drv_102",
-        ).first()
+        audit = (
+            db_session.query(AdminAuditLog)
+            .filter(
+                AdminAuditLog.action == "reject_driver_kyc",
+                AdminAuditLog.target_id == "drv_102",
+            )
+            .first()
+        )
         assert audit is not None
         assert "insurance" in audit.details.lower()
 

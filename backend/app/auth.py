@@ -134,7 +134,10 @@ def verify_supabase_jwt(token: str) -> dict[str, Any]:
             ) from exc
 
     elif alg in ALLOWED_SYMMETRIC_ALGORITHMS:
-        if not settings.SUPABASE_JWT_SECRET or not settings.SUPABASE_JWT_SECRET.get_secret_value().strip():
+        if (
+            not settings.SUPABASE_JWT_SECRET
+            or not settings.SUPABASE_JWT_SECRET.get_secret_value().strip()
+        ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Symmetric HS256 tokens are disabled because SUPABASE_JWT_SECRET is not configured",

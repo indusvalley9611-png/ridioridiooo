@@ -43,6 +43,7 @@ import { kycService, DriverKycProfile, UserPersonalProfile } from '@/services/ky
 import { useLanguage } from '@/context/LanguageContext';
 import { SupportedLanguage } from '@/services/i18nService';
 import { useAuth } from '@/context/AuthContext';
+import { authService } from '@/services/authService';
 import { countryService } from '@/services/countryService';
 
 // Redesigned profile subcomponents
@@ -80,6 +81,7 @@ export default function ProfileScreen() {
   const [isLangSheetOpen, setIsLangSheetOpen] = useState(false);
   const [isCountrySheetOpen, setIsCountrySheetOpen] = useState(false);
   const [isLogoutSheetOpen, setIsLogoutSheetOpen] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
 
   // Language sheet search
   const [langSearchQuery, setLangSearchQuery] = useState('');
@@ -125,10 +127,12 @@ export default function ProfileScreen() {
         return;
       }
 
-      const [kyc, user] = await Promise.all([
+      const [kyc, user, isAdmin] = await Promise.all([
         kycService.getDriverProfile(),
         kycService.getUserProfile(),
+        authService.isAdmin(),
       ]);
+      setIsAdminUser(isAdmin);
       setKycProfile(kyc);
       setUserProfile({
         fullName: authUser.fullName || user.fullName || kyc.fullName || '',
@@ -603,16 +607,19 @@ export default function ProfileScreen() {
             onPress={() => router.push('/driver-verification' as any)}
           />
 
-          <View style={styles.rowDivider} />
-
-          <SettingsRow
-            icon="construct-outline"
-            iconBg="#F8FAFC"
-            iconColor="#475569"
-            title="Admin Verification Portal"
-            subtitle="Review driver applications & country legal terms"
-            onPress={() => router.push('/admin/drivers' as any)}
-          />
+          {isAdminUser && (
+            <>
+              <View style={styles.rowDivider} />
+              <SettingsRow
+                icon="construct-outline"
+                iconBg="#F8FAFC"
+                iconColor="#475569"
+                title="Admin Verification Portal"
+                subtitle="Review driver applications & country legal terms"
+                onPress={() => router.push('/admin/drivers' as any)}
+              />
+            </>
+          )}
 
           <View style={styles.rowDivider} />
 

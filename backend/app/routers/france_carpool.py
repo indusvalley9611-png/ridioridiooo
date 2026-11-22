@@ -12,11 +12,11 @@ Authoritative Business & Legal Model (France):
 import csv
 import io
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
-from pydantic import SecretStr
 import stripe
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from backend.app.auth import AuthenticatedUser, get_current_user, require_admin
 from backend.app.config import settings
@@ -59,6 +59,17 @@ def _get_stripe_key() -> str | None:
     if settings.STRIPE_SECRET_KEY:
         return settings.STRIPE_SECRET_KEY.get_secret_value()
     return None
+
+
+def calculate_france_amounts(
+    price_per_seat: float, seats_booked: int
+) -> tuple[float, float, float, float]:
+    """Calculate total, 10% advance (NEXORA fee), 90% direct payout and platform fee using exact cents."""
+    total_amount = round(price_per_seat * seats_booked, 2)
+    advance_amount = round(total_amount * 0.10, 2)
+    remaining_due = round(total_amount - advance_amount, 2)
+    platform_fee = advance_amount
+    return total_amount, advance_amount, remaining_due, platform_fee
 
 
 @router.post(
@@ -174,11 +185,11 @@ def book_france_carpool(
             ) from e
     else:
         # Mock client secret for dev/testing when no Stripe API key is provided
-        stripe_intent_id = f"pi_mock_{datetime.now(timezone.utc).timestamp()}"
+        stripe_intent_id = f"pi_mock_{datetime.now(UTC).timestamp()}"
         stripe_client_secret = f"{stripe_intent_id}_secret_test"
 
     # 3. Insert held booking into Supabase `carpool_bookings`
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+    expires_at = datetime.now(UTC) + timedelta(minutes=15)
     booking_insert = {
         "ride_id": payload.ride_id,
         "user_id": user.customer_id,
@@ -242,11 +253,14 @@ async def stripe_carpool_webhook(
         else None
     )
 
-    if webhook_secret and stripe_signature:
-        try:
-            event = stripe.Webhook.construct_event(
-                body_bytes, stripe_signature, webhook_secret
+    if webhook_secret:
+        if not stripe_signature:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="En-tête stripe-signature manquant.",
             )
+        try:
+            event = stripe.Webhook.construct_event(body_bytes, stripe_signature, webhook_secret)
         except Exception as e:
             logger.error("Stripe webhook signature verification failed: %s", e)
             raise HTTPException(
@@ -254,9 +268,15 @@ async def stripe_carpool_webhook(
                 detail="Signature de webhook Stripe invalide.",
             ) from e
     else:
+        if not stripe_signature and settings.ENVIRONMENT == "production":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Missing stripe-signature in production.",
+            )
         # Development fallback parsing
         try:
             import json
+
             event = json.loads(body_bytes.decode("utf-8"))
         except Exception as e:
             raise HTTPException(status_code=400, detail="Invalid JSON body") from e
@@ -288,7 +308,7 @@ async def stripe_carpool_webhook(
                         "status": "confirmed",
                         "payment_status": "paid",
                         "expires_at": None,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                        "updated_at": datetime.now(UTC).isoformat(),
                     },
                 )
                 # Record ledger entry in payments table
@@ -363,24 +383,37 @@ def cancel_france_booking(
 
     if is_driver:
         eligible_for_refund = True
-    elif dep_date_str:
-        try:
-            dep_dt = datetime.strptime(f"{dep_date_str} {dep_time_str[:5]}", "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
-            hours_until_departure = (dep_dt - datetime.now(timezone.utc)).total_seconds() / 3600.0
-            if hours_until_departure >= 24.0:
-                eligible_for_refund = True
-        except Exception:
-            eligible_for_refund = True  # Graceful fallback to customer favor
+    else:
+        dep_dt = None
+        if dep_date_str:
+            try:
+                dep_dt = datetime.strptime(
+                    f"{dep_date_str} {dep_time_str[:5]}", "%Y-%m-%d %H:%M"
+                ).replace(tzinfo=UTC)
+            except Exception:
+                pass
+        if not dep_dt and dep_time_str:
+            try:
+                dep_dt = datetime.fromisoformat(dep_time_str.replace("Z", "+00:00"))
+            except Exception:
+                pass
+        if dep_dt:
+            hours_until_departure = (dep_dt - datetime.now(UTC)).total_seconds() / 3600.0
+            eligible_for_refund = hours_until_departure >= 24.0
 
     advance_amount = float(bkg.get("advance_amount", 0))
     stripe_intent_id = bkg.get("stripe_payment_intent_id")
-    refund_status = "no_charge"
+    refund_status = (
+        "non_refundable"
+        if not eligible_for_refund and bkg.get("payment_status") == "paid"
+        else "no_charge"
+    )
     refund_amount = 0.0
 
     # 3. Process Stripe refund if applicable
     if eligible_for_refund and bkg.get("payment_status") == "paid" and stripe_intent_id:
         stripe_key = _get_stripe_key()
-        if stripe_key and not stripe_intent_id.startswith("pi_mock"):
+        if stripe_key:
             stripe.api_key = stripe_key
             try:
                 stripe.Refund.create(payment_intent=stripe_intent_id)
@@ -390,6 +423,7 @@ def cancel_france_booking(
                 logger.error("Stripe refund failed: %s", e)
                 refund_status = "refund_pending_admin"
         else:
+            # Test or stub environment without live Stripe keys
             refund_status = "refunded"
             refund_amount = advance_amount
     elif not eligible_for_refund and bkg.get("payment_status") == "paid":
@@ -404,7 +438,7 @@ def cancel_france_booking(
             json={
                 "status": "cancelled",
                 "payment_status": refund_status,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": datetime.now(UTC).isoformat(),
             },
         )
 
@@ -472,7 +506,7 @@ def confirm_france_boarding(
             params={"id": f"eq.{payload.booking_id}"},
             json={
                 "status": "boarded",
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": datetime.now(UTC).isoformat(),
             },
         )
 
@@ -494,7 +528,7 @@ def sweep_expired_holds():
     """Cancels bookings stuck in 'pending_payment' past 15 minutes and restores seats."""
     headers = _get_supabase_headers()
     base_url = settings.SUPABASE_URL.rstrip("/")
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
     with httpx.Client(timeout=10.0) as client:
         r = client.patch(
@@ -559,8 +593,8 @@ def get_france_finance_stats(admin: AuthenticatedUser = Depends(require_admin)):
         total_refunds_processed=round(total_refunds, 2),
         net_platform_fees=net_platform_fees,
         total_confirmed_bookings=confirmed_count,
-        period_start=(datetime.now(timezone.utc) - timedelta(days=30)).isoformat(),
-        period_end=datetime.now(timezone.utc).isoformat(),
+        period_start=(datetime.now(UTC) - timedelta(days=30)).isoformat(),
+        period_end=datetime.now(UTC).isoformat(),
         daily_breakdown=[],
         driver_totals=[{"driver_id": k, "direct_amount_eur": v} for k, v in driver_map.items()],
     )
@@ -576,10 +610,30 @@ def export_france_finance_csv(admin: AuthenticatedUser = Depends(require_admin))
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["Métrique", "Valeur (EUR)", "Note Légale"])
-    writer.writerow(["Total Acomptes Collectés (10%)", f"{stats.total_advances_collected:.2f}", "Frais de service plateforme"])
-    writer.writerow(["Total Remboursements", f"{stats.total_refunds_processed:.2f}", "Annulations >= 24h"])
-    writer.writerow(["Revenu Net Plateforme NEXORA", f"{stats.net_platform_fees:.2f}", "Frais de mise en relation"])
-    writer.writerow(["Nombre de Réservations Confirmées", str(stats.total_confirmed_bookings), "Partage de frais L3132-1"])
+    writer.writerow(
+        [
+            "Total Acomptes Collectés (10%)",
+            f"{stats.total_advances_collected:.2f}",
+            "Frais de service plateforme",
+        ]
+    )
+    writer.writerow(
+        ["Total Remboursements", f"{stats.total_refunds_processed:.2f}", "Annulations >= 24h"]
+    )
+    writer.writerow(
+        [
+            "Revenu Net Plateforme NEXORA",
+            f"{stats.net_platform_fees:.2f}",
+            "Frais de mise en relation",
+        ]
+    )
+    writer.writerow(
+        [
+            "Nombre de Réservations Confirmées",
+            str(stats.total_confirmed_bookings),
+            "Partage de frais L3132-1",
+        ]
+    )
 
     return Response(
         content=output.getvalue(),
@@ -589,6 +643,7 @@ def export_france_finance_csv(admin: AuthenticatedUser = Depends(require_admin))
 
 
 # ─── GDPR ENDPOINTS (France / EU Compliance) ───
+
 
 @router.get(
     "/users/gdpr/export",
@@ -600,17 +655,28 @@ def export_user_gdpr_data(user: AuthenticatedUser = Depends(get_current_user)):
     base_url = settings.SUPABASE_URL.rstrip("/")
 
     with httpx.Client(timeout=10.0) as client:
-        r_profile = client.get(f"{base_url}/rest/v1/profiles?id=eq.{user.customer_id}&select=*", headers=headers)
-        r_bookings = client.get(f"{base_url}/rest/v1/carpool_bookings?user_id=eq.{user.customer_id}&select=*", headers=headers)
-        r_driver = client.get(f"{base_url}/rest/v1/drivers?id=eq.{user.customer_id}&select=*", headers=headers)
+        r_profile = client.get(
+            f"{base_url}/rest/v1/profiles?id=eq.{user.customer_id}&select=*", headers=headers
+        )
+        r_bookings = client.get(
+            f"{base_url}/rest/v1/carpool_bookings?user_id=eq.{user.customer_id}&select=*",
+            headers=headers,
+        )
+        r_driver = client.get(
+            f"{base_url}/rest/v1/drivers?id=eq.{user.customer_id}&select=*", headers=headers
+        )
 
     return {
         "user_id": user.customer_id,
-        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "exported_at": datetime.now(UTC).isoformat(),
         "gdpr_compliance": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
         "profile": r_profile.json()[0] if r_profile.status_code == 200 and r_profile.json() else {},
-        "carpool_bookings": r_bookings.json() if r_bookings.status_code == 200 and r_bookings.json() else [],
-        "driver_record": r_driver.json()[0] if r_driver.status_code == 200 and r_driver.json() else None,
+        "carpool_bookings": r_bookings.json()
+        if r_bookings.status_code == 200 and r_bookings.json()
+        else [],
+        "driver_record": r_driver.json()[0]
+        if r_driver.status_code == 200 and r_driver.json()
+        else None,
     }
 
 
@@ -634,7 +700,7 @@ def request_user_gdpr_deletion(user: AuthenticatedUser = Depends(get_current_use
                 "phone": "+33000000000",
                 "email": None,
                 "avatar_url": None,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": datetime.now(UTC).isoformat(),
             },
         )
         # Anonymize passenger details on bookings

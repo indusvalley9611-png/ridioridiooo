@@ -23,6 +23,7 @@ import { useTrip } from '@/context/TripContext';
 import { SmartMap } from '@/components/map/SmartMap';
 import { Button } from '@/components/common/Button';
 import { rideService } from '@/services/rideService';
+import { countryService } from '@/services/countryService';
 import type { CreateBookingPayload } from '@/models/types';
 
 export default function RideReviewScreen() {
@@ -45,6 +46,14 @@ export default function RideReviewScreen() {
   };
 
   const handleConfirmRide = async () => {
+    if (countryService.getActiveCountrySync() === 'FR') {
+      Alert.alert(
+        'Service non disponible en France',
+        'Conformément à l\'article L. 3132-1 du Code des transports, seul le covoiturage solidaire à frais partagés est proposé en France. Les courses urbaines de type taxi/VTC ne sont pas autorisées sur la plateforme.'
+      );
+      return;
+    }
+
     if (!pickup || !destination || !selectedCategory || !fareEstimate) {
       Alert.alert('Incomplete Trip', 'Please ensure pickup, destination and ride category are selected.');
       return;

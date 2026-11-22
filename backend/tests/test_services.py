@@ -99,7 +99,9 @@ def test_pricing_missing_duration_recomputed():
     pickup = (12.9758, 77.6045)
     dest = (12.9784, 77.6408)
 
-    res = calculate_authoritative_fare("bike", pickup, dest, client_distance_km=10.0, client_duration_minutes=None)
+    res = calculate_authoritative_fare(
+        "bike", pickup, dest, client_distance_km=10.0, client_duration_minutes=None
+    )
     assert res.validated_duration_minutes > 0
     assert res.fare_min > 0
 

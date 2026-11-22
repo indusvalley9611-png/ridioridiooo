@@ -33,9 +33,9 @@ const STORAGE_KEY_NOTIFICATIONS = '@nexora_user_notifications';
 
 class AdminService {
   /**
-   * List all driver applications for review
+   * List all driver applications for review with optional country filter
    */
-  async listApplications(statusFilter?: string): Promise<AdminDriverRecord[]> {
+  async listApplications(statusFilter?: string, countryFilter?: string): Promise<AdminDriverRecord[]> {
     if (isSupabaseConfigured()) {
       try {
         let query = supabase
@@ -46,15 +46,18 @@ class AdminService {
         if (statusFilter && statusFilter !== 'all') {
           query = query.eq('verification_status', statusFilter);
         }
+        if (countryFilter && countryFilter !== 'all') {
+          query = query.eq('country_code', countryFilter);
+        }
 
         const { data, error } = await query;
         if (!error && Array.isArray(data) && data.length > 0) {
            return data.map((d) => ({
             id: d.id,
             userId: d.user_id || d.id,
-            fullName: '',
-            phone: '',
-            countryCode: 'IN' as const,
+            fullName: d.full_name || '',
+            phone: d.phone || '',
+            countryCode: (d.country_code || 'IN') as any,
             status: d.verification_status,
             drivingLicenseNumber: d.license_number,
             drivingLicenseExpiry: '',
@@ -299,6 +302,55 @@ class AdminService {
     }
 
     return [];
+  }
+
+  /**
+   * Fetch France financial aggregates (advances, refunds, fees) via backend admin endpoint
+   */
+  async getFranceFinanceStats(): Promise<{
+    total_advances_collected: number;
+    total_refunds_processed: number;
+    net_platform_fees: number;
+    total_confirmed_bookings: number;
+    driver_totals: Array<{ driver_id: string; direct_amount_eur: number }>;
+  }> {
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+    let token = '';
+    if (isSupabaseConfigured()) {
+      const { data } = await supabase.auth.getSession();
+      token = data.session?.access_token || '';
+    }
+    const res = await fetch(`${backendUrl}/api/v1/france/admin/finance`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to load France finance data: ${res.statusText}`);
+    }
+    return res.json();
+  }
+
+  /**
+   * Export France finance data as CSV string
+   */
+  async exportFranceFinanceCsv(): Promise<string> {
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+    let token = '';
+    if (isSupabaseConfigured()) {
+      const { data } = await supabase.auth.getSession();
+      token = data.session?.access_token || '';
+    }
+    const res = await fetch(`${backendUrl}/api/v1/france/admin/finance/csv`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to export CSV: ${res.statusText}`);
+    }
+    return res.text();
   }
 
   private async updateLocalApplicationStatus(driverId: string, status: string, reason?: string, trustScore?: number) {
