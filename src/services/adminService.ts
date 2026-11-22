@@ -8,6 +8,7 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DriverKycProfile } from './kycService';
+import { generateUUID } from '../utils/validation';
 
 export interface AdminDriverRecord extends DriverKycProfile {
   id: string;
@@ -38,9 +39,9 @@ class AdminService {
     if (isSupabaseConfigured()) {
       try {
         let query = supabase
-          .from('drivers')
+          .from('driver_profiles')
           .select('*')
-          .order('submitted_at', { ascending: false });
+          .order('created_at', { ascending: false });
 
         if (statusFilter && statusFilter !== 'all') {
           query = query.eq('verification_status', statusFilter);
@@ -48,44 +49,33 @@ class AdminService {
 
         const { data, error } = await query;
         if (!error && Array.isArray(data) && data.length > 0) {
-          return data.map((d) => ({
+           return data.map((d) => ({
             id: d.id,
-            userId: d.id,
-            fullName: d.full_name,
-            phone: d.phone,
-            dateOfBirth: d.date_of_birth,
-            email: d.email,
-            address: d.address,
-            city: d.city,
-            countryCode: d.country_code || 'IN',
+            userId: d.user_id || d.id,
+            fullName: '',
+            phone: '',
+            countryCode: 'IN' as const,
             status: d.verification_status,
             drivingLicenseNumber: d.license_number,
-            drivingLicenseExpiry: d.license_expiry,
+            drivingLicenseExpiry: '',
             licenseDocPath: d.license_doc_url,
-            nationalIdType: d.national_id_type || 'aadhaar',
-            nationalIdMasked: d.national_id_masked,
-            identityDocPath: d.identity_doc_url,
-            selfieDocPath: d.selfie_url,
+            nationalIdType: 'aadhaar',
+            nationalIdMasked: '',
             vehicle: {
-              registrationNumber: d.vehicle_reg_number,
-              make: d.vehicle_make,
-              model: d.vehicle_model,
-              year: d.vehicle_year || 2022,
-              color: d.vehicle_color || 'White',
-              fuelType: d.fuel_type || 'petrol',
-              rcDocPath: d.rc_doc_url,
-              insuranceDocPath: d.insurance_doc_url,
-              insuranceValidUntil: d.insurance_expiry,
-              vehiclePhotoPath: d.vehicle_photo_url,
-              seatingCapacity: d.seating_capacity || 3,
-              isCommercial: d.is_commercial || false,
+              registrationNumber: '',
+              make: '',
+              model: '',
+              year: 2022,
+              color: 'White',
+              fuelType: 'petrol' as const,
+              insuranceValidUntil: '',
+              seatingCapacity: 3,
+              isCommercial: false,
             },
-            submittedAt: d.submitted_at,
-            rejectionReason: d.rejection_reason,
-            trustScore: d.trust_score || 40,
-            isOnline: d.is_online || false,
-            declarationsConfirmed: d.declarations_confirmed || false,
-            termsVersionAccepted: d.terms_version_accepted,
+            submittedAt: d.created_at,
+            trustScore: 40,
+            isOnline: false,
+            declarationsConfirmed: false,
             validationNotes: [],
           }));
         }
@@ -118,12 +108,9 @@ class AdminService {
     if (isSupabaseConfigured()) {
       try {
         const { error } = await supabase
-          .from('drivers')
+          .from('driver_profiles')
           .update({
             verification_status: 'approved',
-            trust_score: trustScore,
-            reviewed_at: new Date().toISOString(),
-            rejection_reason: null,
           })
           .eq('id', driverId);
 
@@ -166,12 +153,9 @@ class AdminService {
     if (isSupabaseConfigured()) {
       try {
         const { error } = await supabase
-          .from('drivers')
+          .from('driver_profiles')
           .update({
             verification_status: 'rejected',
-            rejection_reason: reason.trim(),
-            reviewed_at: new Date().toISOString(),
-            is_online: false,
           })
           .eq('id', driverId);
 
@@ -242,7 +226,7 @@ class AdminService {
    */
   async createNotification(notif: { userId: string; title: string; message: string; type: InAppNotification['type'] }): Promise<void> {
     const record: InAppNotification = {
-      id: `notif_${Date.now()}`,
+      id: generateUUID(),
       userId: notif.userId,
       title: notif.title,
       message: notif.message,

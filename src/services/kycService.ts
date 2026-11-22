@@ -1,12 +1,12 @@
 /**
- * NEXORA RIDE — Driver Identity & Vehicle KYC Verification Service
+ * NEXORA RIDE — Driver Identity & Vehicle KYC Verification Service (India Only)
  *
- * Implements strict global-ready KYC architecture:
+ * Implements strict KYC architecture:
  * 1. Physical Document Uploads (Driving License, Vehicle RC, Insurance, Driver Selfie)
  * 2. Deterministic Algorithmic & Syntactic Validation (State Codes, Checksums, Future Expiry)
- * 3. Privacy & Regulatory Compliance (DPDPA 2023, GDPR, UIDAI guidelines — NO unmasked national IDs)
- * 4. Multi-Country Extensible Architecture (India 🇮🇳, USA 🇺🇸, UK 🇬🇧, UAE 🇦🇪, Global 🌐)
- * 5. Supabase Private Storage (`driver-documents`) & PostgreSQL sync
+ * 3. Privacy & Regulatory Compliance (DPDPA 2023, UIDAI guidelines — NO unmasked national IDs)
+ * 4. India-only 🇮🇳 — 100% Free Community Cost-Sharing Model
+ * 5. Supabase Private Storage (`driver-documents`) & PostgreSQL sync (table: driver_profiles)
  * 6. Draft save & resume capability
  * 7. Server-side declaration and consent validation
  */
@@ -341,26 +341,10 @@ class KycService {
       // Also sync to Supabase if authenticated
       if (isSupabaseConfigured() && merged.userId) {
         try {
-          await supabase.from('drivers').upsert({
-            id: merged.userId,
-            full_name: merged.fullName || 'Draft Driver',
-            phone: merged.phone || '0000000000',
-            date_of_birth: merged.dateOfBirth || null,
-            email: merged.email || null,
-            address: merged.address || null,
-            city: merged.city || null,
-            country_code: merged.countryCode || 'IN',
+          await supabase.from('driver_profiles').upsert({
+            user_id: merged.userId,
             license_number: merged.drivingLicenseNumber || 'DRAFT',
-            license_expiry: merged.drivingLicenseExpiry || '2030-01-01',
-            national_id_masked: merged.nationalIdMasked || null,
-            vehicle_make: merged.vehicle?.make || 'DRAFT',
-            vehicle_model: merged.vehicle?.model || 'DRAFT',
-            vehicle_year: merged.vehicle?.year || 2022,
-            vehicle_color: merged.vehicle?.color || 'White',
-            vehicle_reg_number: merged.vehicle?.registrationNumber || 'DRAFT',
-            seating_capacity: merged.vehicle?.seatingCapacity || 3,
-            insurance_expiry: merged.vehicle?.insuranceValidUntil || '2030-01-01',
-            fuel_type: merged.vehicle?.fuelType || 'petrol',
+            license_doc_url: null,
             verification_status: 'draft',
             updated_at: new Date().toISOString(),
           });
@@ -428,21 +412,14 @@ class KycService {
     if (isSupabaseConfigured() && currentProfile.userId) {
       try {
         const { data } = await supabase
-          .from('drivers')
+          .from('driver_profiles')
           .select('*')
-          .eq('id', currentProfile.userId)
+          .eq('user_id', currentProfile.userId)
           .maybeSingle();
 
         if (data && data.verification_status) {
           currentProfile.status = data.verification_status;
-          currentProfile.rejectionReason = data.rejection_reason || undefined;
-          currentProfile.trustScore = data.trust_score || 40;
           currentProfile.drivingLicenseNumber = data.license_number || currentProfile.drivingLicenseNumber;
-          currentProfile.drivingLicenseExpiry = data.license_expiry || currentProfile.drivingLicenseExpiry;
-          currentProfile.vehicle.registrationNumber = data.vehicle_reg_number || currentProfile.vehicle.registrationNumber;
-          currentProfile.vehicle.make = data.vehicle_make || currentProfile.vehicle.make;
-          currentProfile.vehicle.model = data.vehicle_model || currentProfile.vehicle.model;
-          currentProfile.vehicle.insuranceValidUntil = data.insurance_expiry || currentProfile.vehicle.insuranceValidUntil;
           await this.saveProfile(currentProfile);
         }
       } catch {
@@ -682,40 +659,13 @@ class KycService {
     // 10. Sync to Supabase PostgreSQL Database
     if (isSupabaseConfigured()) {
       try {
-        await supabase.from('drivers').upsert({
-          id: userId,
-          full_name: newProfile.fullName,
-          phone: newProfile.phone,
-          date_of_birth: newProfile.dateOfBirth,
-          email: newProfile.email,
-          address: newProfile.address,
-          city: newProfile.city,
-          country_code: newProfile.countryCode,
+        await supabase.from('driver_profiles').upsert({
+          user_id: userId,
           license_number: newProfile.drivingLicenseNumber,
-          license_expiry: newProfile.drivingLicenseExpiry,
           license_doc_url: licensePath || null,
-          national_id_type: newProfile.nationalIdType,
-          national_id_masked: newProfile.nationalIdMasked,
-          identity_doc_url: identityPath || null,
-          selfie_url: selfiePath || null,
-          vehicle_make: newProfile.vehicle.make,
-          vehicle_model: newProfile.vehicle.model,
-          vehicle_year: newProfile.vehicle.year,
-          vehicle_color: newProfile.vehicle.color,
-          vehicle_reg_number: newProfile.vehicle.registrationNumber,
-          seating_capacity: newProfile.vehicle.seatingCapacity,
-          rc_doc_url: rcPath || null,
-          insurance_doc_url: insurancePath || null,
-          insurance_expiry: newProfile.vehicle.insuranceValidUntil,
-          vehicle_photo_url: vehiclePhotoPath || null,
-          fuel_type: newProfile.vehicle.fuelType,
-          is_commercial: false,
           verification_status: 'under_review',
-          trust_score: 60,
-          declarations_confirmed: true,
-          terms_version_accepted: newProfile.termsVersionAccepted,
-          submitted_at: newProfile.submittedAt,
-          updated_at: new Date().toISOString(),
+          rating: 0,
+          trips_completed: 0,
         });
       } catch {
         // Fallback preserved

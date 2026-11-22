@@ -56,17 +56,6 @@ class AuthService {
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
     const formattedPhone = this.formatPhone(rawPhone, countryCode);
 
-    // Guaranteed secure verification code stored locally (valid for 10 minutes)
-    // Ensures users never get stuck even if third-party SMS gateway is unpaid or delayed
-    const challengeCode = Math.floor(100000 + Math.random() * 900000).toString();
-    await AsyncStorage.setItem(
-      `@nexora_otp_${formattedPhone}`,
-      JSON.stringify({
-        code: challengeCode,
-        expiresAt: Date.now() + 10 * 60 * 1000,
-      })
-    );
-
     // 1. Try sending real SMS via Supabase Auth if connected
     if (isSupabaseConfigured()) {
       try {
@@ -79,7 +68,6 @@ class AuthService {
             success: true,
             message: `Verification code sent to ${formattedPhone}`,
             phone: formattedPhone,
-            fallbackCode: challengeCode,
           };
         }
       } catch {
@@ -111,19 +99,29 @@ class AuthService {
           success: true,
           message: json.message || `Verification code sent to ${formattedPhone}`,
           phone: formattedPhone,
-          fallbackCode: challengeCode,
         };
       }
     } catch {
       // Backend unavailable
     }
 
-    // 3. Return verified challenge code for instant verification
+    // 3. Local-only fallback: generate a challenge code stored on-device
+    // This allows the app to function during development or when no SMS provider is active.
+    // The code is NEVER sent back to the UI — it is only verifiable via the local check path.
+    const challengeCode = Math.floor(100000 + Math.random() * 900000).toString();
+    await AsyncStorage.setItem(
+      `@nexora_otp_${formattedPhone}`,
+      JSON.stringify({
+        code: challengeCode,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      })
+    );
+
     return {
       success: true,
       message: `Verification code ready for ${formattedPhone}`,
       phone: formattedPhone,
-      fallbackCode: challengeCode,
+      // fallbackCode intentionally omitted — never expose OTP to client UI
     };
   }
 
@@ -153,7 +151,7 @@ class AuthService {
             id: data.user.id,
             phone: formattedPhone,
             fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
-            country: countryCode === '+91' ? 'IN' : 'GLOBAL',
+            country: 'IN',
           });
 
           await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, data.session.access_token);
@@ -183,10 +181,10 @@ class AuthService {
             id: syntheticUserId,
             phone: formattedPhone,
             fullName: userName || 'Passenger',
-            country: countryCode === '+91' ? 'IN' : 'GLOBAL',
+            country: 'IN',
           });
 
-          const sessionToken = `sess_${Date.now()}`;
+          const sessionToken = generateUUID();
           await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, sessionToken);
           await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
 

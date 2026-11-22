@@ -31,7 +31,7 @@ export async function getActiveCustomer(): Promise<CustomerIdentity> {
 }
 
 export const CURRENT_CUSTOMER: CustomerIdentity = {
-  customerId: 'usr_authenticated',
+  customerId: 'guest_user',
   name: 'Passenger',
   phone: '',
   isDemo: false,

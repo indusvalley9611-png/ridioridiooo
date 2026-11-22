@@ -18,7 +18,19 @@ console.log('Anon Key:', key ? key.substring(0, 20) + '...' : 'NONE');
 const supabase = createClient(url, key);
 
 async function check() {
-  const tables = ['users', 'drivers', 'rides', 'carpool_bookings', 'legal_documents', 'driver_consents'];
+  const tables = [
+    'profiles',
+    'users',
+    'vehicles',
+    'rides',
+    'bookings',
+    'carpool_bookings',
+    'drivers',
+    'driver_profiles',
+    'reviews',
+    'legal_documents',
+    'driver_consents'
+  ];
   for (const t of tables) {
     try {
       const { data, error } = await supabase.from(t).select('*');
@@ -35,14 +47,17 @@ async function check() {
     }
   }
 
-  // Also check auth settings
-  console.log('\n--- AUTH TEST ---');
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    console.log('getSession status:', error ? error.message : 'OK');
-  } catch (err) {
-    console.log('auth exception:', err.message);
-  }
+  // Check profiles columns
+  const { data: policies, error: polErr } = await supabase.rpc('get_policies');
+  if (polErr) console.log('RPC get_policies not available');
+
+  // Check bookings columns
+  const { data: bData, error: bErr } = await supabase.from('bookings').select('*').limit(1);
+  console.log('Bookings table check:', bErr ? bErr.message : 'OK', bData);
+
+  // Check driver_profiles columns
+  const { data: dData, error: dErr } = await supabase.from('driver_profiles').select('*').limit(1);
+  console.log('Driver_profiles check:', dErr ? dErr.message : 'OK', dData);
 }
 
 check();

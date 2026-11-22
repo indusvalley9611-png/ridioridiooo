@@ -1,17 +1,17 @@
 /**
- * NEXORA RIDE — Production Authentication Screen
+ * NEXORA RIDE — Production Authentication Screen (India Only)
  *
  * Real Phone OTP Verification:
  * 1. Heading: "One last thing"
  * 2. Full Name
- * 3. Country selector (default: India +91)
+ * 3. Country: India (fixed, +91)
  * 4. Mobile number (validated 10-digit)
  * 5. Optional invite code
  * 6. Send OTP with 30s resend timer
  * 7. 6 auto-advancing OTP digit boxes
  * 8. Real verification via Supabase / Twilio
  * 9. Persistent authenticated user session with verified phone number
- * 10. Zero demo or mock data
+ * 10. 100% Free — Zero Subscription — No Hidden Fees
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -26,8 +26,6 @@ import {
   Alert,
   TextInput,
   NativeSyntheticEvent,
-  Modal,
-  FlatList,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -166,7 +164,7 @@ export default function WelcomeScreen() {
     }
   };
 
-  // Autofill code into 6 boxes
+  // Autofill code into 6 boxes (used by paste handler)
   const handleAutoFillCode = (code: string) => {
     const digits = code.split('').slice(0, OTP_LENGTH);
     setOtpDigits(digits);
@@ -434,27 +432,16 @@ export default function WelcomeScreen() {
                   </Text>
                 </View>
 
-                {/* Instant Verification Code Banner (Zero SMS fee / guaranteed delivery) */}
+                {/* OTP sent indicator */}
                 {activeFallbackCode ? (
                   <View style={styles.fallbackOtpCard}>
                     <View style={styles.fallbackOtpHeader}>
-                      <Ionicons name="key-outline" size={16} color="#0D9488" />
-                      <Text style={styles.fallbackOtpTitle}>Your Verification Code</Text>
+                      <Ionicons name="shield-checkmark-outline" size={16} color="#0D9488" />
+                      <Text style={styles.fallbackOtpTitle}>Verification Code Sent</Text>
                     </View>
                     <Text style={styles.fallbackOtpSubtext}>
-                      Instant delivery code (verified locally for quick sign in):
+                      Please check your SMS inbox for the 6-digit code and enter it below.
                     </Text>
-                    <TouchableOpacity
-                      style={styles.fallbackOtpPill}
-                      onPress={() => handleAutoFillCode(activeFallbackCode)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.fallbackOtpCodeText}>{activeFallbackCode}</Text>
-                      <View style={styles.fallbackOtpTapHint}>
-                        <Text style={styles.fallbackOtpTapText}>Tap to autofill</Text>
-                        <Ionicons name="arrow-forward" size={13} color="#0D9488" />
-                      </View>
-                    </TouchableOpacity>
                   </View>
                 ) : null}
 
@@ -696,16 +683,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#15803D',
   },
-  countrySelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 48,
-  },
   countryFlagText: {
     fontSize: 20,
     marginRight: 10,
@@ -731,15 +708,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     backgroundColor: '#F1F5F9',
     borderRightWidth: 1.5,
-    borderRightColor: '#E2E8F0',
-    height: '100%',
-  },
-  phoneCodeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    borderRightWidth: 1,
     borderRightColor: '#E2E8F0',
     height: '100%',
   },
@@ -818,33 +786,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#475569',
     marginBottom: 8,
-  },
-  fallbackOtpPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  fallbackOtpCodeText: {
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: 4,
-    color: '#0F172A',
-  },
-  fallbackOtpTapHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  fallbackOtpTapText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0D9488',
-    marginRight: 4,
   },
   otpRow: {
     flexDirection: 'row',
