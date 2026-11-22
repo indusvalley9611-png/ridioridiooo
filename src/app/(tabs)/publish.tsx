@@ -41,6 +41,11 @@ export default function PublishRideScreen() {
   // Driver Profile & KYC
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
 
+  // Country & Currency Selection (India 🇮🇳 vs France 🇫🇷)
+  const [selectedCountry, setSelectedCountry] = useState<'IN' | 'FR'>('IN');
+  const isFrance = selectedCountry === 'FR';
+  const currSymbol = isFrance ? '€' : '₹';
+
   // Driver Identity Fields
   const [driverName, setDriverName] = useState('');
   const [driverPhone, setDriverPhone] = useState('');
@@ -128,9 +133,13 @@ export default function PublishRideScreen() {
 
   // Platform Economics Calculation
   const seatPriceNum = Math.max(0, parseFloat(pricePerSeat) || 0);
-  const platformFee = Math.round(seatPriceNum * 0.12); // 12% commission
-  const driverNetPerSeat = Math.max(0, seatPriceNum - platformFee);
-  const totalNetEarnings = driverNetPerSeat * seatsAvailable;
+  const platformFee = isFrance
+    ? Math.round(seatPriceNum * 0.10 * 100) / 100 // 10% commission in France
+    : 0; // 0% commission in India (100% Free Community)
+  const driverNetPerSeat = isFrance
+    ? Math.round(seatPriceNum * 0.90 * 100) / 100 // 90% payout in France
+    : seatPriceNum;
+  const totalNetEarnings = Math.round(driverNetPerSeat * seatsAvailable * 100) / 100;
 
   const handlePublish = async () => {
     // 0. Strict KYC Approval Gate
@@ -139,6 +148,8 @@ export default function PublishRideScreen() {
         'Driver Verification Required',
         kycProfile?.status === 'under_review' || kycProfile?.status === 'submitted'
           ? 'Your documents have been submitted and are under review by our compliance team. You can publish rides as soon as we cross-check and approve your records.'
+          : isFrance
+          ? 'Conformément à la réglementation française, veuillez soumettre votre Permis de Conduire et Carte Grise avant de publier un trajet.'
           : 'Under Indian Motor Vehicles Guidelines, you must submit your Driving License and Vehicle RC before publishing a ride.'
       );
       return;
@@ -149,8 +160,8 @@ export default function PublishRideScreen() {
       Alert.alert('Required Field', 'Please provide your Full Legal Name as the driver.');
       return;
     }
-    if (!driverPhone.trim() || driverPhone.trim().length < 10) {
-      Alert.alert('Required Field', 'Please provide a valid 10-digit mobile contact number.');
+    if (!driverPhone.trim() || driverPhone.trim().length < (isFrance ? 9 : 10)) {
+      Alert.alert('Required Field', `Please provide a valid mobile contact number.`);
       return;
     }
 
@@ -158,7 +169,9 @@ export default function PublishRideScreen() {
     if (!vehicleRegNumber.trim()) {
       Alert.alert(
         'Vehicle Required',
-        'Please enter your Vehicle Registration Plate Number (e.g. KA 05 AB 1234).'
+        isFrance
+          ? 'Veuillez saisir votre plaque d’immatriculation (ex. AA-123-AA).'
+          : 'Please enter your Vehicle Registration Plate Number (e.g. KA 05 AB 1234).'
       );
       return;
     }
@@ -183,8 +196,9 @@ export default function PublishRideScreen() {
     }
 
     // 4. Validate Pricing
-    if (!pricePerSeat.trim() || seatPriceNum < 50) {
-      Alert.alert('Price Required', 'Please set a price of at least ₹50 per passenger seat.');
+    const minPrice = isFrance ? 3 : 50;
+    if (!pricePerSeat.trim() || seatPriceNum < minPrice) {
+      Alert.alert('Price Required', `Please set a price of at least ${currSymbol}${minPrice} per passenger seat.`);
       return;
     }
 
@@ -234,6 +248,8 @@ export default function PublishRideScreen() {
         departureTime,
         seatsAvailable,
         pricePerSeat: seatPriceNum,
+        country: selectedCountry,
+        currency: isFrance ? 'EUR' : 'INR',
         carMake: carMake.trim(),
         carModel: carModel.trim(),
         carColor: carColor.trim(),
@@ -435,13 +451,57 @@ export default function PublishRideScreen() {
             </View>
           ) : (
             <>
+              {/* Country & Market Toggle */}
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>🌍 Country & Business Model</Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.countryToggleBtn,
+                      selectedCountry === 'IN' && styles.countryToggleBtnActive,
+                    ]}
+                    onPress={() => setSelectedCountry('IN')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={{ fontSize: 20 }}>🇮🇳</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.countryToggleTitle, selectedCountry === 'IN' && styles.countryToggleTitleActive]}>
+                        India (₹ INR)
+                      </Text>
+                      <Text style={styles.countryToggleSub}>100% Free • 0% Fee</Text>
+                    </View>
+                    {selectedCountry === 'IN' && <Ionicons name="checkmark-circle" size={16} color="#10B981" />}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.countryToggleBtn,
+                      selectedCountry === 'FR' && styles.countryToggleBtnActive,
+                    ]}
+                    onPress={() => setSelectedCountry('FR')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={{ fontSize: 20 }}>🇫🇷</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.countryToggleTitle, selectedCountry === 'FR' && styles.countryToggleTitleActive]}>
+                        France (€ EUR)
+                      </Text>
+                      <Text style={styles.countryToggleSub}>10% Comm. • 90% Net</Text>
+                    </View>
+                    {selectedCountry === 'FR' && <Ionicons name="checkmark-circle" size={16} color="#10B981" />}
+                  </TouchableOpacity>
+                </View>
+              </View>
+
               {/* Section 1: Driver Identity Verification */}
               <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>1. Verified Driver Details</Text>
               <View style={styles.complianceChip}>
                 <Ionicons name="shield-checkmark" size={12} color="#059669" />
-                <Text style={styles.complianceChipText}>Govt Compliance</Text>
+                <Text style={styles.complianceChipText}>
+                  {isFrance ? 'Code des transports' : 'Govt Compliance'}
+                </Text>
               </View>
             </View>
 
@@ -693,15 +753,17 @@ export default function PublishRideScreen() {
 
             {/* Seat Price */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>{t('price_per_seat')} *</Text>
+              <Text style={styles.label}>
+                {t('price_per_seat')} ({currSymbol}) *
+              </Text>
               <View style={styles.inputRow}>
-                <Text style={styles.currencyPrefix}>₹</Text>
+                <Text style={styles.currencyPrefix}>{currSymbol}</Text>
                 <TextInput
                   style={[styles.input, styles.priceInput]}
                   value={pricePerSeat}
                   onChangeText={setPricePerSeat}
                   keyboardType="numeric"
-                  placeholder="450"
+                  placeholder={isFrance ? '35' : '450'}
                   placeholderTextColor={colors.textTertiary}
                 />
               </View>
@@ -709,26 +771,43 @@ export default function PublishRideScreen() {
 
             {/* Economics Breakdown Card (Money-Making Model) */}
             <View style={styles.economicsCard}>
-              <Text style={styles.economicsTitle}>💵 Revenue Breakdown</Text>
+              <Text style={styles.economicsTitle}>
+                {isFrance ? '💶 Répartition des Revenus (France)' : '💵 Revenue Breakdown'}
+              </Text>
               <View style={styles.econRow}>
-                <Text style={styles.econLabel}>Passenger Fare (per seat):</Text>
-                <Text style={styles.econVal}>₹{seatPriceNum}</Text>
+                <Text style={styles.econLabel}>
+                  {isFrance ? 'Prix par passager :' : 'Passenger Fare (per seat):'}
+                </Text>
+                <Text style={styles.econVal}>{currSymbol}{seatPriceNum}</Text>
               </View>
               <View style={styles.econRow}>
-                <Text style={styles.econLabel}>{t('platform_commission')}:</Text>
-                <Text style={styles.econFee}>- ₹{platformFee}</Text>
+                <Text style={styles.econLabel}>
+                  {isFrance ? 'Frais de service Nexora (10 %) :' : `${t('platform_commission')} :`}
+                </Text>
+                <Text style={styles.econFee}>- {currSymbol}{platformFee}</Text>
               </View>
               <View style={styles.econDivider} />
               <View style={styles.econRow}>
-                <Text style={styles.econLabelBold}>{t('driver_net_earnings')} (per seat):</Text>
-                <Text style={styles.econValBold}>₹{driverNetPerSeat}</Text>
+                <Text style={styles.econLabelBold}>
+                  {isFrance ? 'Reversement net conducteur (90 %) :' : `${t('driver_net_earnings')} (per seat):`}
+                </Text>
+                <Text style={styles.econValBold}>{currSymbol}{driverNetPerSeat}</Text>
               </View>
               <View style={styles.payoutHighlight}>
                 <Ionicons name="wallet-outline" size={18} color="#059669" />
                 <Text style={styles.payoutHighlightText}>
-                  Total Payout for {seatsAvailable} Seats: <Text style={styles.payoutAmount}>₹{totalNetEarnings}</Text>
+                  {isFrance ? `Versement total net (${seatsAvailable} places) : ` : `Total Payout for ${seatsAvailable} Seats: `}
+                  <Text style={styles.payoutAmount}>{currSymbol}{totalNetEarnings}</Text>
                 </Text>
               </View>
+
+              {isFrance && (
+                <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, color: '#0F766E', lineHeight: 16 }}>
+                    ℹ️ Vos passagers peuvent bloquer une place avec 10 % d'acompte (€{Math.round(seatPriceNum * 0.10 * 100) / 100}) ou 100 % au comptant. Un passager payant 100 % est automatiquement prioritaire sur les places en acompte !
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -1212,5 +1291,33 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSizes.xs,
     fontWeight: typography.fontWeights.bold,
     color: colors.primary,
+  },
+  countryToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    borderRadius: borderRadius.md,
+  },
+  countryToggleBtnActive: {
+    borderColor: '#10B981',
+    backgroundColor: '#ECFDF5',
+  },
+  countryToggleTitle: {
+    fontSize: 13,
+    fontWeight: typography.fontWeights.bold,
+    color: colors.textPrimary,
+  },
+  countryToggleTitleActive: {
+    color: '#065F46',
+  },
+  countryToggleSub: {
+    fontSize: 10,
+    color: colors.textTertiary,
+    marginTop: 1,
   },
 });

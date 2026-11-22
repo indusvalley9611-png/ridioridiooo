@@ -60,6 +60,9 @@ export default function CarpoolTicketScreen() {
     );
   }
 
+  const isFrance = ticket.country === 'FR' || ticket.currency === 'EUR';
+  const currSymbol = isFrance ? '€' : '₹';
+
   const handleCallDriver = () => {
     const phone = (ticket?.ride?.driver as any)?.phone || '';
     if (phone) {
@@ -121,18 +124,52 @@ export default function CarpoolTicketScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Success Header Banner */}
-        <View style={styles.successBanner}>
-          <View style={styles.successIconCircle}>
-            <Ionicons name="checkmark" size={28} color="#FFFFFF" />
+        {/* Header Banner according to status */}
+        {ticket.status === 'provisional' ? (
+          <View style={[styles.successBanner, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
+            <View style={[styles.successIconCircle, { backgroundColor: '#D97706' }]}>
+              <Ionicons name="time" size={24} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.successTitle, { color: '#92400E' }]}>
+                Réservation Provisoire (Acompte 10 % Réglé)
+              </Text>
+              <Text style={[styles.successSubtitle, { color: '#B45309' }]}>
+                Acompte de {currSymbol}{ticket.advanceAmountPaid} payé. Priorité provisoire : un passager réglant 100 % peut devenir prioritaire jusqu'au départ. Sinon, confirmation automatique !
+              </Text>
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.successTitle}>Seat Reserved & Confirmed</Text>
-            <Text style={styles.successSubtitle}>
-              Show this pass to {ticket.ride.driver.name} when boarding.
-            </Text>
+        ) : ticket.status === 'bumped' ? (
+          <View style={[styles.successBanner, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
+            <View style={[styles.successIconCircle, { backgroundColor: '#DC2626' }]}>
+              <Ionicons name="alert-circle" size={24} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.successTitle, { color: '#991B1B' }]}>
+                Surpassé par un Paiement Intégral (100 %)
+              </Text>
+              <Text style={[styles.successSubtitle, { color: '#B91C1C' }]}>
+                Votre acompte de {currSymbol}{ticket.advanceAmountPaid} est 100 % protégé ! Un crédit de réservation a été généré sur votre compte, utilisable jusqu'à 24h après le {ticket.ride.date}.
+              </Text>
+            </View>
           </View>
-        </View>
+        ) : (
+          <View style={styles.successBanner}>
+            <View style={styles.successIconCircle}>
+              <Ionicons name="checkmark" size={28} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.successTitle}>
+                {isFrance ? 'Siège Réservé & Confirmé' : 'Seat Reserved & Confirmed'}
+              </Text>
+              <Text style={styles.successSubtitle}>
+                {isFrance
+                  ? `Présentez ce billet à ${ticket.ride.driver.name} lors de l'embarquement.`
+                  : `Show this pass to ${ticket.ride.driver.name} when boarding.`}
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* ─── DIGITAL PASS CARD ─── */}
         <View style={styles.ticketCard}>
@@ -266,16 +303,60 @@ export default function CarpoolTicketScreen() {
           <View style={styles.summarySection}>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Seats Reserved</Text>
-              <Text style={styles.summaryVal}>{ticket.seatsBooked} Passenger Seat(s)</Text>
+              <Text style={styles.summaryVal}>{ticket.seatsBooked} {isFrance ? 'Place(s)' : 'Passenger Seat(s)'}</Text>
             </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Total Amount (Cash/UPI)</Text>
-              <Text style={styles.summaryValBig}>₹{ticket.totalAmount}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Platform Convenience Fee</Text>
-              <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0 (Zero Fee Offer)</Text>
-            </View>
+
+            {isFrance ? (
+              <>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Total du Trajet</Text>
+                  <Text style={styles.summaryValBig}>€{ticket.totalAmount}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>
+                    {ticket.paymentType === 'advance_10_percent' ? 'Acompte Réglé (10%)' : 'Paiement Réglé (100%)'}
+                  </Text>
+                  <Text style={[styles.summaryVal, { color: '#059669', fontWeight: 'bold' }]}>
+                    €{ticket.advanceAmountPaid}
+                  </Text>
+                </View>
+                {ticket.paymentType === 'advance_10_percent' && (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Solde restant au conducteur</Text>
+                    <Text style={[styles.summaryVal, { color: '#D97706', fontWeight: 'bold' }]}>
+                      €{ticket.remainingAmountDue}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Frais de Service Plateforme (10%)</Text>
+                  <Text style={styles.summaryVal}>€{ticket.platformCommission || (Math.round(ticket.totalAmount * 0.10 * 100) / 100)}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Reversement Net Conducteur (90%)</Text>
+                  <Text style={styles.summaryVal}>€{ticket.driverPayout || (Math.round(ticket.totalAmount * 0.90 * 100) / 100)}</Text>
+                </View>
+                {ticket.creditExpiryDate && (
+                  <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 6, marginTop: 4 }]}>
+                    <Text style={[styles.summaryLabel, { color: '#0F766E' }]}>Protection Acompte Valable</Text>
+                    <Text style={[styles.summaryVal, { color: '#0F766E', fontSize: 11 }]}>
+                      Jusqu'à 24h après le trajet
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : (
+              <>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Total Amount (Cash/UPI)</Text>
+                  <Text style={styles.summaryValBig}>₹{ticket.totalAmount}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Platform Convenience Fee</Text>
+                  <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0 (Zero Fee Offer)</Text>
+                </View>
+              </>
+            )}
           </View>
         </View>
 

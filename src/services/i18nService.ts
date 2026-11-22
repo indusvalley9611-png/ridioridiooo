@@ -49,6 +49,9 @@ export const ALL_SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', countryCode: 'IN' },
   { code: 'mr', name: 'Marathi', nativeName: 'मराठी', countryCode: 'IN' },
   { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી', countryCode: 'IN' },
+
+  // European Languages
+  { code: 'fr', name: 'French', nativeName: 'Français', countryCode: 'FR' },
 ];
 
 export const COUNTRY_LANGUAGES: Record<
@@ -59,6 +62,11 @@ export const COUNTRY_LANGUAGES: Record<
     countryName: 'India',
     flag: '🇮🇳',
     languageCodes: ['en', 'hi', 'kn', 'ta', 'te', 'ml', 'bn', 'pa', 'mr', 'gu'],
+  },
+  FR: {
+    countryName: 'France',
+    flag: '🇫🇷',
+    languageCodes: ['fr', 'en'],
   },
 };
 

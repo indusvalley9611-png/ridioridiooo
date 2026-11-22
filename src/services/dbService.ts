@@ -35,7 +35,7 @@ export interface DbBooking {
   passengerPhone: string;
   seatsBooked: number;
   totalAmount: number;
-  status: 'confirmed' | 'boarded' | 'completed' | 'cancelled';
+  status: 'confirmed' | 'provisional' | 'bumped' | 'boarded' | 'completed' | 'cancelled';
   qrCodeUrl?: string;
   createdAt?: string;
 }

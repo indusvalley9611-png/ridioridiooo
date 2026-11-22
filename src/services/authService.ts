@@ -147,11 +147,12 @@ class AuthService {
         });
 
         if (!error && data.session && data.user) {
+          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
           const user = await dbService.upsertUserProfile({
             id: data.user.id,
             phone: formattedPhone,
             fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
-            country: 'IN',
+            country: resolvedCountry,
           });
 
           await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, data.session.access_token);
@@ -177,11 +178,12 @@ class AuthService {
           await AsyncStorage.removeItem(`@nexora_otp_${formattedPhone}`);
 
           const syntheticUserId = generateUUID();
+          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
           const user = await dbService.upsertUserProfile({
             id: syntheticUserId,
             phone: formattedPhone,
             fullName: userName || 'Passenger',
-            country: 'IN',
+            country: resolvedCountry,
           });
 
           const sessionToken = generateUUID();

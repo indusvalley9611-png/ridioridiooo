@@ -78,6 +78,11 @@ export interface PassengerBooking {
   seatsBooked: number;
   boardingPin: string; // 4-digit secure boarding verification PIN
   bookedAt: string;
+  paymentType?: 'full' | 'advance_10_percent';
+  bookingPriority?: 1 | 2; // 1 = Provisional (10% advance), 2 = Guaranteed Full (100%)
+  status?: 'confirmed' | 'provisional' | 'bumped' | 'cancelled';
+  advanceAmount?: number;
+  remainingAmount?: number;
 }
 
 export interface PriceBreakdown {
@@ -86,6 +91,8 @@ export interface PriceBreakdown {
   platformSafetyFee: number;
   totalPerSeat: number;
   co2SavedKg: number;
+  platformCommission?: number; // France: 10%
+  driverPayout?: number; // France: 90%
 }
 
 export interface CarpoolRide {
@@ -113,8 +120,9 @@ export interface CarpoolRide {
   distanceKm: number;
   totalSeats: number;
   availableSeats: number;
-  pricePerSeat: number; // in INR
-  currency: 'INR';
+  pricePerSeat: number; // in INR or EUR
+  currency: 'INR' | 'EUR';
+  country?: 'IN' | 'FR';
   priceBreakdown: PriceBreakdown;
   car: CarDetails;
   amenities: RideAmenities;
@@ -135,11 +143,32 @@ export interface CarpoolTicket {
   passengerPhone: string;
   seatsBooked: number;
   totalAmount: number;
-  currency: 'INR';
-  status: 'confirmed' | 'boarded' | 'completed' | 'cancelled';
+  currency: 'INR' | 'EUR';
+  country?: 'IN' | 'FR';
+  status: 'confirmed' | 'provisional' | 'bumped' | 'boarded' | 'completed' | 'cancelled';
+  paymentType: 'full' | 'advance_10_percent';
+  bookingPriority: 1 | 2; // 1 = Provisional, 2 = Priority Full
+  advanceAmountPaid?: number; // 10% advance paid for France provisional
+  remainingAmountDue?: number; // 90% due at journey
+  platformCommission?: number; // 10%
+  driverPayout?: number; // 90%
+  creditExpiryDate?: string; // 24 hours after journey date
   bookedAt: string;
   qrCodeUrl: string;
   ride: CarpoolRide;
+}
+
+export interface FranceBookingCredit {
+  id: string;
+  userId: string;
+  amountEur: number;
+  originalBookingId: string;
+  originalJourneyDate: string; // ISO date YYYY-MM-DD
+  expiresAt: string; // ISO timestamp (journey date + 24 hours)
+  isUsed: boolean;
+  usedInBookingId?: string;
+  createdAt: string;
+  reason: 'bumped_by_full_payment' | 'passenger_cancelled' | 'driver_schedule_change';
 }
 
 export interface ChatMessage {
@@ -160,6 +189,8 @@ export interface PublishRideInput {
   departureTime: string;
   seatsAvailable: number;
   pricePerSeat: number;
+  country?: 'IN' | 'FR';
+  currency?: 'INR' | 'EUR';
   carMake: string;
   carModel: string;
   carColor: string;

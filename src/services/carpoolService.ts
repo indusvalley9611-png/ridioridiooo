@@ -19,12 +19,15 @@ import type {
   CarpoolTicket,
   PublishRideInput,
   ChatMessage,
+  FranceBookingCredit,
+  PassengerBooking,
 } from '@/models/carpool';
 
 // Clean production keys with zero seeded demo data
 const STORAGE_CARPOOL_RIDES = '@nexora_carpool_published_rides_real';
 const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
 const STORAGE_CARPOOL_CHATS = '@nexora_carpool_chats_real';
+const STORAGE_FRANCE_BOOKING_CREDITS = '@nexora_france_booking_credits_v1';
 
 export class CarpoolService {
   /** Initialize rides: zero seed data injected */
@@ -222,9 +225,33 @@ export class CarpoolService {
     const driverName = user.fullName ? user.fullName : 'Verified Host';
 
     const price = input.pricePerSeat;
-    const fuelShare = Math.round(price * 0.78);
-    const tollShare = Math.round(price * 0.17);
-    const platformSafetyFee = Math.max(0, price - fuelShare - tollShare);
+    const country = input.country || 'IN';
+    const isFrance = country === 'FR' || input.currency === 'EUR';
+    const currency = isFrance ? 'EUR' : 'INR';
+
+    let fuelShare: number;
+    let tollShare: number;
+    let platformSafetyFee: number;
+    let platformCommission: number | undefined;
+    let driverPayout: number | undefined;
+
+    if (isFrance) {
+      // France Model: 10% Platform fee, 90% Driver net payout
+      platformCommission = Math.round(price * 0.10 * 100) / 100;
+      driverPayout = Math.round(price * 0.90 * 100) / 100;
+      fuelShare = Math.round(price * 0.70 * 100) / 100;
+      tollShare = Math.round(price * 0.20 * 100) / 100;
+      platformSafetyFee = platformCommission;
+    } else {
+      // India Model: 100% Free Community Cost-Sharing
+      fuelShare = Math.round(price * 0.78);
+      tollShare = Math.round(price * 0.17);
+      platformSafetyFee = Math.max(0, price - fuelShare - tollShare);
+      platformCommission = 0;
+      driverPayout = price;
+    }
+
+    const countrySuffix = isFrance ? 'France' : 'India';
 
     const newRide: CarpoolRide = {
       id: `cpr-${Date.now().toString().slice(-6)}`,
@@ -241,7 +268,7 @@ export class CarpoolService {
         isEmailVerified: true,
         isBackgroundChecked: true,
         memberSince: '2026',
-        miniBio: 'Verified carpool host on NEXORA RIDE.',
+        miniBio: isFrance ? 'Conducteur vérifié sur NEXORA RIDE France.' : 'Verified carpool host on NEXORA RIDE.',
         ratingBreakdown: {
           punctuality: 5.0,
           drivingSafety: 5.0,
@@ -253,12 +280,12 @@ export class CarpoolService {
       origin: {
         city: input.originCity,
         spot: input.originSpot || `${input.originCity} Central`,
-        address: `${input.originSpot || input.originCity}, India`,
+        address: `${input.originSpot || input.originCity}, ${countrySuffix}`,
       },
       destination: {
         city: input.destinationCity,
         spot: input.destinationSpot || `${input.destinationCity} Drop Point`,
-        address: `${input.destinationSpot || input.destinationCity}, India`,
+        address: `${input.destinationSpot || input.destinationCity}, ${countrySuffix}`,
       },
       stopovers: input.stopovers || [],
       date: input.date || new Date().toISOString().split('T')[0],
@@ -269,13 +296,16 @@ export class CarpoolService {
       totalSeats: input.seatsAvailable,
       availableSeats: input.seatsAvailable,
       pricePerSeat: price,
-      currency: 'INR',
+      currency,
+      country,
       priceBreakdown: {
         fuelShare,
         tollShare,
         platformSafetyFee,
         totalPerSeat: price,
         co2SavedKg: 18.4,
+        platformCommission,
+        driverPayout,
       },
       car: {
         make: input.carMake || 'Private Car',
@@ -313,13 +343,24 @@ export class CarpoolService {
     return newRide;
   }
 
-  /** Book seats in a carpool ride with 4-digit boarding PIN & dynamic QR code */
+  /**
+   * Book seats in a carpool ride:
+   * - India: 100% free community cost sharing.
+   * - France:
+   *   1. Advance Booking Option (10% advance payment): Provisional booking (priority 1).
+   *   2. Full Payment Option (100% payment): Guaranteed booking (priority 2).
+   *   3. Priority mechanism: A 100% full-paying customer supersedes (bumps) provisional 10% bookings if seats are full.
+   *   4. Bumped passengers instantly receive a 100% protected Reusable Booking Credit valid for 24h post-journey!
+   *   5. Auto-confirmation for non-bumped provisional bookings.
+   */
   static async bookRide(
     rideId: string,
     seatsCount: number,
     passengerName: string,
     passengerPhone: string,
-    userId?: string
+    userId?: string,
+    paymentOption: 'full' | 'advance_10_percent' = 'full',
+    appliedCreditId?: string
   ): Promise<CarpoolTicket> {
     const all = await this.getAllRides();
     const rideIndex = all.findIndex((r) => r.id === rideId);
@@ -328,8 +369,67 @@ export class CarpoolService {
     }
 
     const targetRide = all[rideIndex];
-    if (targetRide.availableSeats < seatsCount) {
-      throw new Error(`Only ${targetRide.availableSeats} seat(s) available.`);
+    const isFrance = targetRide.country === 'FR' || targetRide.currency === 'EUR';
+    const isAdvancePayment = isFrance && paymentOption === 'advance_10_percent';
+    const isFullPayment = !isAdvancePayment;
+
+    let available = targetRide.availableSeats;
+    const bumpedPassengerIds: string[] = [];
+
+    // Check seat availability & Full-Payment Priority Bump in France
+    if (available < seatsCount) {
+      if (isFrance && isFullPayment) {
+        // Find existing provisional (priority 1) passengers to bump
+        const provisionalPassengers = targetRide.passengers.filter(
+          (p) => p.paymentType === 'advance_10_percent' && p.status !== 'bumped' && p.status !== 'cancelled'
+        );
+        const provSeats = provisionalPassengers.reduce((s, p) => s + p.seatsBooked, 0);
+
+        if (available + provSeats >= seatsCount) {
+          let needed = seatsCount - available;
+          for (const prov of provisionalPassengers) {
+            if (needed <= 0) break;
+            bumpedPassengerIds.push(prov.passengerId);
+            prov.status = 'bumped';
+            needed -= prov.seatsBooked;
+            available += prov.seatsBooked;
+          }
+        } else {
+          throw new Error(`Only ${targetRide.availableSeats} seat(s) available.`);
+        }
+      } else {
+        throw new Error(`Only ${targetRide.availableSeats} seat(s) available.`);
+      }
+    }
+
+    // Process bumped passengers: issue 24h reusable credit
+    if (bumpedPassengerIds.length > 0) {
+      const tickets = await this.getMyBookings();
+      for (const bId of bumpedPassengerIds) {
+        const tIdx = tickets.findIndex((t) => t.rideId === rideId && t.passengerId === bId);
+        if (tIdx !== -1) {
+          const bumpedTicket = tickets[tIdx];
+          bumpedTicket.status = 'bumped';
+
+          // Issue protected credit valid until 24h after journey date
+          const creditAmount = bumpedTicket.advanceAmountPaid || Math.round(bumpedTicket.totalAmount * 0.10 * 100) / 100;
+          const journeyDateObj = new Date(`${targetRide.date}T23:59:59`);
+          const creditExpiry = new Date(journeyDateObj.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+          await this.saveBookingCredit({
+            id: generateUUID(),
+            userId: bId,
+            amountEur: creditAmount,
+            originalBookingId: bumpedTicket.bookingId,
+            originalJourneyDate: targetRide.date,
+            expiresAt: creditExpiry,
+            isUsed: false,
+            createdAt: new Date().toISOString(),
+            reason: 'bumped_by_full_payment',
+          });
+        }
+      }
+      await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
     }
 
     const effectiveUserId = userId || (await authService.getCurrentUser())?.id || generateUUID();
@@ -338,7 +438,48 @@ export class CarpoolService {
     const bookingCode = `BLA-${randomCode}`;
     const boardingPin = String(Math.floor(1000 + Math.random() * 9000));
 
-    const newPassenger = {
+    const totalAmount = targetRide.pricePerSeat * seatsCount;
+    const currency = targetRide.currency || (isFrance ? 'EUR' : 'INR');
+
+    let advanceAmountPaid = 0;
+    let remainingAmountDue = totalAmount;
+    let platformCommission = 0;
+    let driverPayout = totalAmount;
+    let bookingPriority: 1 | 2 = 2;
+    let bookingStatus: CarpoolTicket['status'] = 'confirmed';
+
+    if (isFrance) {
+      platformCommission = Math.round(totalAmount * 0.10 * 100) / 100; // 10% App Fee
+      driverPayout = Math.round(totalAmount * 0.90 * 100) / 100; // 90% Driver Share
+
+      if (isAdvancePayment) {
+        advanceAmountPaid = platformCommission; // 10% advance paid initially
+        remainingAmountDue = driverPayout; // 90% remaining
+        bookingPriority = 1; // Provisional priority
+        bookingStatus = 'provisional';
+      } else {
+        advanceAmountPaid = totalAmount; // 100% full payment
+        remainingAmountDue = 0;
+        bookingPriority = 2; // Guaranteed priority
+        bookingStatus = 'confirmed';
+      }
+    }
+
+    // Apply redeemed booking credit if provided
+    if (appliedCreditId) {
+      const credits = await this.getAvailableBookingCredits(effectiveUserId);
+      const creditToUse = credits.find((c) => c.id === appliedCreditId);
+      if (creditToUse && !creditToUse.isUsed) {
+        creditToUse.isUsed = true;
+        creditToUse.usedInBookingId = bookingId;
+        await this.updateBookingCredit(creditToUse);
+      }
+    }
+
+    const journeyDateObj = new Date(`${targetRide.date}T23:59:59`);
+    const creditExpiryDate = new Date(journeyDateObj.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+    const newPassenger: PassengerBooking = {
       id: `p-${Date.now().toString().slice(-4)}`,
       passengerId: effectiveUserId,
       passengerName: passengerName || 'Passenger',
@@ -346,9 +487,16 @@ export class CarpoolService {
       seatsBooked: seatsCount,
       boardingPin,
       bookedAt: new Date().toISOString(),
+      paymentType: isAdvancePayment ? 'advance_10_percent' : 'full',
+      bookingPriority,
+      status: bookingStatus === 'provisional' ? 'provisional' : 'confirmed',
+      advanceAmount: advanceAmountPaid,
+      remainingAmount: remainingAmountDue,
     };
 
-    targetRide.availableSeats -= seatsCount;
+    targetRide.availableSeats = available - seatsCount;
+    // Clean up any bumped passengers from active passenger list
+    targetRide.passengers = targetRide.passengers.filter((p) => p.status !== 'bumped');
     targetRide.passengers.push(newPassenger);
     all[rideIndex] = targetRide;
 
@@ -356,8 +504,6 @@ export class CarpoolService {
 
     const qrData = encodeURIComponent(`NEXORA-CARPOOL:${bookingCode}:${boardingPin}:${targetRide.id}`);
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrData}`;
-
-    const totalAmount = targetRide.pricePerSeat * seatsCount;
 
     const ticket: CarpoolTicket = {
       bookingId,
@@ -369,8 +515,16 @@ export class CarpoolService {
       passengerPhone: newPassenger.passengerPhone,
       seatsBooked: seatsCount,
       totalAmount,
-      currency: 'INR',
-      status: 'confirmed',
+      currency,
+      country: targetRide.country || (isFrance ? 'FR' : 'IN'),
+      status: bookingStatus,
+      paymentType: isAdvancePayment ? 'advance_10_percent' : 'full',
+      bookingPriority,
+      advanceAmountPaid,
+      remainingAmountDue,
+      platformCommission,
+      driverPayout,
+      creditExpiryDate,
       bookedAt: new Date().toISOString(),
       qrCodeUrl,
       ride: targetRide,
@@ -381,19 +535,23 @@ export class CarpoolService {
     const updatedTickets = [ticket, ...myTickets];
     await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(updatedTickets));
 
-    // Also sync to Supabase via dbService
-    await dbService.createBooking({
-      rideId,
-      userId: effectiveUserId,
-      bookingCode,
-      boardingPin,
-      passengerName: newPassenger.passengerName,
-      passengerPhone: newPassenger.passengerPhone,
-      seatsBooked: seatsCount,
-      totalAmount,
-      status: 'confirmed',
-      qrCodeUrl,
-    });
+    // Sync to Supabase via dbService
+    try {
+      await dbService.createBooking({
+        rideId,
+        userId: effectiveUserId,
+        bookingCode,
+        boardingPin,
+        passengerName: newPassenger.passengerName,
+        passengerPhone: newPassenger.passengerPhone,
+        seatsBooked: seatsCount,
+        totalAmount,
+        status: bookingStatus === 'provisional' ? 'provisional' : 'confirmed',
+        qrCodeUrl,
+      });
+    } catch {
+      // Local fallback preserved
+    }
 
     return ticket;
   }
@@ -419,7 +577,10 @@ export class CarpoolService {
     return all.filter((r) => r.driver.id === user.id);
   }
 
-  /** Cancel a booked carpool ticket */
+  /**
+   * Cancel a booked ticket:
+   * If France: 10% advance is protected as reusable credit for 24 hours after journey date!
+   */
   static async cancelBooking(bookingId: string): Promise<boolean> {
     const tickets = await this.getMyBookings();
     const ticketIndex = tickets.findIndex((t) => t.bookingId === bookingId);
@@ -439,7 +600,98 @@ export class CarpoolService {
       await AsyncStorage.setItem(STORAGE_CARPOOL_RIDES, JSON.stringify(allRides));
     }
 
+    // France: Advance Payment Protection — convert advance to 24h reusable credit
+    const isFrance = ticket.country === 'FR' || ticket.currency === 'EUR';
+    if (isFrance && ticket.advanceAmountPaid && ticket.advanceAmountPaid > 0) {
+      const journeyDateObj = new Date(`${ticket.ride.date}T23:59:59`);
+      const creditExpiry = new Date(journeyDateObj.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+      await this.saveBookingCredit({
+        id: generateUUID(),
+        userId: ticket.passengerId,
+        amountEur: ticket.advanceAmountPaid,
+        originalBookingId: ticket.bookingId,
+        originalJourneyDate: ticket.ride.date,
+        expiresAt: creditExpiry,
+        isUsed: false,
+        createdAt: new Date().toISOString(),
+        reason: 'passenger_cancelled',
+      });
+    }
+
     return true;
+  }
+
+  /**
+   * Check and auto-confirm provisional bookings whose deadline passed without a bump
+   */
+  static async checkAutoConfirmations(): Promise<void> {
+    try {
+      const tickets = await this.getMyBookings();
+      let changed = false;
+      const now = new Date().getTime();
+
+      for (const t of tickets) {
+        if (t.status === 'provisional' && t.ride?.date) {
+          // If journey date is today or passed without bump, auto-confirm
+          const depTime = new Date(`${t.ride.date}T23:59:59`).getTime();
+          if (now >= depTime - 4 * 60 * 60 * 1000) {
+            t.status = 'confirmed';
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Get user's active, unexpired booking credits in France */
+  static async getAvailableBookingCredits(userId: string): Promise<FranceBookingCredit[]> {
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_FRANCE_BOOKING_CREDITS);
+      if (!stored) return [];
+      const list: FranceBookingCredit[] = JSON.parse(stored);
+      const now = new Date().getTime();
+
+      return list.filter(
+        (c) => c.userId === userId && !c.isUsed && new Date(c.expiresAt).getTime() > now
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  /** Save new booking credit */
+  static async saveBookingCredit(credit: FranceBookingCredit): Promise<void> {
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_FRANCE_BOOKING_CREDITS);
+      const list: FranceBookingCredit[] = stored ? JSON.parse(stored) : [];
+      list.unshift(credit);
+      await AsyncStorage.setItem(STORAGE_FRANCE_BOOKING_CREDITS, JSON.stringify(list));
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Update existing booking credit */
+  static async updateBookingCredit(credit: FranceBookingCredit): Promise<void> {
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_FRANCE_BOOKING_CREDITS);
+      if (!stored) return;
+      const list: FranceBookingCredit[] = JSON.parse(stored);
+      const idx = list.findIndex((c) => c.id === credit.id);
+      if (idx !== -1) {
+        list[idx] = credit;
+        await AsyncStorage.setItem(STORAGE_FRANCE_BOOKING_CREDITS, JSON.stringify(list));
+      }
+    } catch {
+      // Ignore
+    }
   }
 
   /** In-App Chat: Get conversation messages between passenger and driver */

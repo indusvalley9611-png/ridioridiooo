@@ -39,6 +39,73 @@ export interface DriverConsentRecord {
 const STORAGE_KEY_LOCAL_CONSENTS = '@nexora_driver_consents_history';
 
 // ---------------------------------------------------------------------------
+// Seed Legal Terms for France (FR) — Covoiturage & Conditions Générales
+// ---------------------------------------------------------------------------
+export const SEED_FRANCE_DRIVER_TERMS: LegalDocument = {
+  id: 'doc_fr_driver_terms_v1',
+  countryCode: 'FR',
+  docType: 'driver_terms',
+  version: '1.0.0',
+  language: 'fr',
+  title: 'NEXORA RIDE — Conditions Générales de Covoiturage (France)',
+  effectiveDate: '2026-11-22',
+  isActive: true,
+  content: `# NEXORA RIDE — Conditions Générales de Covoiturage (France)
+**Version du document : 1.0.0**  
+**Date d'entrée en vigueur : 22 novembre 2026**  
+**Juridiction : République Française**  
+
+Conformément à l'article L. 3132-1 du Code des transports français, le covoiturage se définit comme l'utilisation commune d'un véhicule terrestre à moteur par un conducteur et un ou plusieurs passagers, effectuée à titre non onéreux, excepté le partage des frais, dans le cadre d'un déplacement que le conducteur effectue pour son propre compte.
+
+---
+
+### 1. Modèle Économique & Rémunération du Conducteur
+1.1 **Commission de la plateforme (10%)** : Pour tout trajet réservé en France, NEXORA perçoit des frais d'intermédiation de service équivalents à 10 % du montant total de la réservation.  
+1.2 **Reversement Conducteur (90%)** : Le conducteur perçoit 90 % de la contribution aux frais versée par chaque passager, virés conformément au calendrier de versement après réalisation du trajet.  
+1.3 **Absence de bénéfice commercial** : Le montant total perçu par le conducteur pour un trajet ne peut excéder le barème fiscal kilométrique applicable et le partage des frais directs (péages, carburant).
+
+### 2. Système de Réservation avec Acompte de 10 % et Priorité de Paiement
+2.1 **Réservation provisoire à 10 % d'acompte** : Un passager peut pré-réserver une place en réglant un acompte initial de 10 % du montant du trajet. La place est alors réservée à titre provisoire.  
+2.2 **Priorité accordée au paiement intégral (100 %)** : Tout autre passager souhaitant régler l'intégralité du trajet (100 %) bénéficie d'une priorité immédiate sur une place provisoire. La place lui est alors attribuée de manière définitive.  
+2.3 **Confirmation automatique** : Si aucun passager ne règle le montant total avant le départ, la place est définitivement confirmée pour le passager ayant versé l'acompte initial de 10 %.
+
+### 3. Protection de l'Acompte (Crédit Valable 24h Après le Trajet)
+3.1 **Crédit réutilisable garanti** : Si le passager ne peut voyager (changement de planning, désistement ou priorité accordée à un passager à 100 %), son acompte de 10 % n'est pas perdu.  
+3.2 **Fenêtre de 24 heures** : Le montant de l'acompte est converti en un crédit de réservation utilisable pour un nouveau trajet sur la plateforme dans un délai de 24 heures suivant la date initialement prévue du trajet.  
+3.3 **Expiration** : À l'issue des 24 heures suivant la date du trajet initial, le crédit non utilisé est conservé conformément aux conditions d'annulation et à la réglementation de protection des consommateurs.
+
+### 4. Obligations du Véhicule et Permis de Conduire
+4.1 Le conducteur certifie être titulaire d'un Permis de Conduire en cours de validité conforme à la législation européenne/française.  
+4.2 Le véhicule utilisé doit faire l'objet d'un Certificat d'Immatriculation valide (Carte Grise) et d'une assurance responsabilité civile automobile couvrant l'ensemble des passagers transportés.`,
+};
+
+export const SEED_FRANCE_PRIVACY_POLICY: LegalDocument = {
+  id: 'doc_fr_privacy_policy_v1',
+  countryCode: 'FR',
+  docType: 'privacy_policy',
+  version: '1.0.0',
+  language: 'fr',
+  title: 'NEXORA RIDE — Politique de Confidentialité & RGPD (France)',
+  effectiveDate: '2026-11-22',
+  isActive: true,
+  content: `# NEXORA RIDE — Politique de Confidentialité & RGPD (France)
+**Version : 1.0.0**  
+**Date d'entrée en vigueur : 22 novembre 2026**  
+
+NEXORA s'engage à protéger les données personnelles de ses utilisateurs conformément au Règlement Général sur la Protection des Données (RGPD - Règlement UE 2016/679) et à la loi Informatique et Libertés.
+
+---
+
+### 1. Données collectées
+- Données d'identité (Nom, prénom, numéro de téléphone, justificatif de permis).
+- Données relatives aux trajets et aux réservations de covoiturage.
+- Historique des acomptes (10 %), crédits 24h et paiements sécurisés.
+
+### 2. Vos droits RGPD
+Vous disposez des droits d'accès, de rectification, de portabilité et d'effacement de vos données personnelles, exerçables directement depuis l'espace Confidentialité de l'application.`,
+};
+
+// ---------------------------------------------------------------------------
 // Seed Legal Terms for India (IN) — DRAFT FOR LEGAL REVIEW
 // ---------------------------------------------------------------------------
 export const SEED_INDIA_DRIVER_TERMS: LegalDocument = {
@@ -207,10 +274,15 @@ class LegalService {
       }
     }
 
-    // 2. Local certified seeds (strictly for India only)
+    // 2. Local certified seeds (India & France)
     if (cleanCountry === 'IN') {
       if (docType === 'driver_terms') return SEED_INDIA_DRIVER_TERMS;
       if (docType === 'privacy_policy') return SEED_INDIA_PRIVACY_POLICY;
+    }
+
+    if (cleanCountry === 'FR') {
+      if (docType === 'driver_terms') return SEED_FRANCE_DRIVER_TERMS;
+      if (docType === 'privacy_policy') return SEED_FRANCE_PRIVACY_POLICY;
     }
 
     // If country is not supported, return null (STRICT BLOCKING)

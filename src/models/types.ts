@@ -129,7 +129,7 @@ export interface FareEstimate {
   isDistanceApprox: boolean;
   /** Whether this is a demo estimate */
   isDemo: boolean;
-  currency: 'INR';
+  currency: 'INR' | 'EUR';
   disclaimer: string;
 }
 
@@ -185,7 +185,7 @@ export interface Booking {
   estimatedDurationMinutes: number | null;
   estimatedFareMin: number;
   estimatedFareMax: number;
-  currency: 'INR';
+  currency: 'INR' | 'EUR';
   status: BookingStatus;
   createdAt: string;
   updatedAt: string;
@@ -216,6 +216,6 @@ export interface CreateBookingPayload {
   estimated_duration_minutes?: number | null;
   estimated_fare_min: number;
   estimated_fare_max: number;
-  currency: 'INR';
+  currency: 'INR' | 'EUR';
   idempotency_key?: string;
 }

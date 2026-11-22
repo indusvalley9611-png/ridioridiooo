@@ -161,8 +161,15 @@ function RideCard({ ride, onPress }: RideCardProps) {
         </View>
 
         <View style={cardStyles.priceBlock}>
-          <Text style={cardStyles.price}>₹{ride.pricePerSeat}</Text>
+          <Text style={cardStyles.price}>
+            {ride.currency === 'EUR' || ride.country === 'FR' ? '€' : '₹'}{ride.pricePerSeat}
+          </Text>
           <Text style={cardStyles.perSeat}>per seat</Text>
+          {(ride.currency === 'EUR' || ride.country === 'FR') && (
+            <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, marginTop: 2 }}>
+              <Text style={{ fontSize: 9, fontWeight: '700', color: '#B45309' }}>10 % Acompte</Text>
+            </View>
+          )}
         </View>
       </View>
 

@@ -68,7 +68,10 @@ type TextInputKeyPressEventData = { key: string };
 const OTP_LENGTH = 6;
 const RESEND_TIMEOUT = 30; // 30-second timer per specification
 
-const INDIA_COUNTRY = { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' };
+const COUNTRIES = [
+  { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91', badge: '100% Free Community', desc: 'Zero Subscription • No Commission' },
+  { name: 'France', code: 'FR', flag: '🇫🇷', phoneCode: '+33', badge: '10% Advance & Commission', desc: '10% Advance Booking • 10% Platform Fee' },
+];
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -77,6 +80,10 @@ export default function WelcomeScreen() {
 
   // Screen step: 'details' -> 'otp'
   const [step, setStep] = useState<'details' | 'otp'>('details');
+
+  // Country Selection (Default: India, switchable to France)
+  const [selectedCountryCode, setSelectedCountryCode] = useState<'IN' | 'FR'>('IN');
+  const selectedCountry = COUNTRIES.find((c) => c.code === selectedCountryCode) || COUNTRIES[0];
 
   // Form Fields
   const [fullName, setFullName] = useState('');
@@ -180,18 +187,28 @@ export default function WelcomeScreen() {
       return;
     }
 
-    const phoneValidation = validateIndianMobileNumber(phoneNumber);
-    if (!phoneValidation.isValid) {
-      setError(phoneValidation.error || 'Please enter a valid 10-digit mobile number');
-      triggerHaptic.error();
-      return;
+    if (selectedCountryCode === 'IN') {
+      const phoneValidation = validateIndianMobileNumber(phoneNumber);
+      if (!phoneValidation.isValid) {
+        setError(phoneValidation.error || 'Please enter a valid 10-digit mobile number');
+        triggerHaptic.error();
+        return;
+      }
+    } else {
+      // France phone validation: 9 or 10 digits
+      const cleaned = phoneNumber.replace(/\D/g, '');
+      if (cleaned.length < 9 || cleaned.length > 10) {
+        setError('Veuillez saisir un numéro de mobile français valide (9 ou 10 chiffres)');
+        triggerHaptic.error();
+        return;
+      }
     }
 
     setError(null);
     setIsLoading(true);
     triggerHaptic.impactLight();
 
-    const res = await sendOtp(phoneNumber, '+91');
+    const res = await sendOtp(phoneNumber, selectedCountry.phoneCode);
     setIsLoading(false);
 
     if (res.success) {
@@ -223,7 +240,7 @@ export default function WelcomeScreen() {
       phoneNumber,
       otpCode,
       fullName.trim(),
-      '+91'
+      selectedCountry.phoneCode
     );
     setIsLoading(false);
 
@@ -233,8 +250,8 @@ export default function WelcomeScreen() {
       try {
         await kycService.saveUserProfile({
           fullName: fullName.trim(),
-          phone: `+91 ${phoneNumber.trim()}`,
-          country: 'IN',
+          phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
+          country: selectedCountryCode,
         });
       } catch {
         // Non-blocking
@@ -296,7 +313,9 @@ export default function WelcomeScreen() {
                   <View style={styles.freeBadgeBanner}>
                     <Ionicons name="sparkles" size={14} color="#059669" />
                     <Text style={styles.freeBadgeText}>
-                      100% Free in India • Zero Subscription • No Hidden Fees
+                      {selectedCountryCode === 'FR'
+                        ? 'France • 10% Advance Booking • 10% Platform Fee'
+                        : '100% Free in India • Zero Subscription • No Hidden Fees'}
                     </Text>
                   </View>
                 </View>
@@ -319,7 +338,7 @@ export default function WelcomeScreen() {
                   >
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. Rahul Sharma"
+                      placeholder={selectedCountryCode === 'FR' ? 'ex. Jean Dupont' : 'e.g. Rahul Sharma'}
                       placeholderTextColor="#94A3B8"
                       value={fullName}
                       onChangeText={(t) => {
@@ -333,17 +352,36 @@ export default function WelcomeScreen() {
                   </View>
                 </View>
 
-                {/* 2. Country (Fixed to India) */}
+                {/* 2. Country Selector (India 🇮🇳 & France 🇫🇷) */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Country *</Text>
-                  <View style={styles.countryFixedBox}>
-                    <View style={styles.countryFlagName}>
-                      <Text style={styles.countryFlagText}>🇮🇳</Text>
-                      <Text style={styles.countryNameText}>India</Text>
-                    </View>
-                    <View style={styles.freePill}>
-                      <Text style={styles.freePillText}>Free Community</Text>
-                    </View>
+                  <Text style={styles.fieldLabel}>Country & Market *</Text>
+                  <View style={styles.countryTabsRow}>
+                    {COUNTRIES.map((c) => {
+                      const isSelected = c.code === selectedCountryCode;
+                      return (
+                        <TouchableOpacity
+                          key={c.code}
+                          style={[styles.countryTabItem, isSelected && styles.countryTabItemActive]}
+                          onPress={() => {
+                            setSelectedCountryCode(c.code as 'IN' | 'FR');
+                            setError(null);
+                            triggerHaptic.selection();
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.countryTabFlag}>{c.flag}</Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.countryTabName, isSelected && styles.countryTabNameActive]}>
+                              {c.name}
+                            </Text>
+                            <Text style={styles.countryTabBadge} numberOfLines={1}>
+                              {c.badge}
+                            </Text>
+                          </View>
+                          {isSelected && <Ionicons name="checkmark-circle" size={18} color="#10B981" />}
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 </View>
 
@@ -357,18 +395,18 @@ export default function WelcomeScreen() {
                     ]}
                   >
                     <View style={styles.phoneCodeBoxFixed}>
-                      <Text style={styles.phoneCodeText}>+91</Text>
+                      <Text style={styles.phoneCodeText}>{selectedCountry.phoneCode}</Text>
                     </View>
                     <TextInput
                       style={styles.phoneTextInput}
-                      placeholder="98765 43210"
+                      placeholder={selectedCountryCode === 'FR' ? '6 12 34 56 78' : '98765 43210'}
                       placeholderTextColor="#94A3B8"
                       value={phoneNumber}
                       onChangeText={handlePhoneChange}
                       onFocus={() => setFocusedField('phone')}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="phone-pad"
-                      maxLength={10}
+                      maxLength={selectedCountryCode === 'FR' ? 12 : 10}
                     />
                   </View>
                 </View>
@@ -657,31 +695,39 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#065F46',
   },
-  countryFixedBox: {
+  countryTabsRow: {
+    gap: 8,
+  },
+  countryTabItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
+    borderColor: '#E2E8F0',
     borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
   },
-  countryFlagName: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  countryTabItemActive: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
   },
-  freePill: {
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+  countryTabFlag: {
+    fontSize: 22,
   },
-  freePillText: {
-    fontSize: 11,
+  countryTabName: {
+    fontSize: 14,
     fontWeight: '700',
-    color: '#15803D',
+    color: '#334155',
+  },
+  countryTabNameActive: {
+    color: '#0F172A',
+  },
+  countryTabBadge: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
   },
   countryFlagText: {
     fontSize: 20,

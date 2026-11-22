@@ -18,7 +18,7 @@ import { legalService } from './legalService';
 import { generateUUID } from '../utils/validation';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
-export type CountryCode = 'IN';
+export type CountryCode = 'IN' | 'FR';
 
 export interface DriverKycProfile {
   userId: string;
@@ -188,6 +188,18 @@ export function validateDrivingLicense(
     if (!expRes.valid) return { valid: false, error: expRes.error, normalized: clean };
   }
 
+  // France Driving Licence Validation (Permis de conduire - 12 digits or EU alphanumeric 9-12)
+  if (country === 'FR') {
+    if (clean.length < 9 || clean.length > 15) {
+      return {
+        valid: false,
+        error: 'Le numéro de permis de conduire français doit comporter entre 9 et 15 caractères (ex. 12 chiffres ou format européen).',
+        normalized: clean,
+      };
+    }
+    return { valid: true, normalized: clean };
+  }
+
   // Indian Driving Licence Validation
   if (clean.length < 15 || clean.length > 16) {
     return {
@@ -228,6 +240,22 @@ export function validateVehicleRC(
 
   if (!clean || clean.length < 5) {
     return { valid: false, error: 'Vehicle registration number is too short', normalized: clean, isCommercial: false };
+  }
+
+  if (country === 'FR') {
+    // France SIV format: AA-123-AA (7 chars) or older FNI format (e.g. 1234 AB 75)
+    const sivRegex = /^[A-Z]{2}[0-9]{3}[A-Z]{2}$/;
+    const fniRegex = /^[0-9]{1,4}[A-Z]{1,3}[0-9]{2,3}$/;
+
+    if (!sivRegex.test(clean) && !fniRegex.test(clean)) {
+      return {
+        valid: false,
+        error: "Numéro d'immatriculation français invalide (ex: AA-123-AA ou 1234 AB 75).",
+        normalized: clean,
+        isCommercial: false,
+      };
+    }
+    return { valid: true, normalized: clean, isCommercial: false };
   }
 
   if (country === 'IN') {
@@ -282,6 +310,20 @@ export function validateNationalId(
   rawId: string,
   country: CountryCode = 'IN'
 ): { valid: boolean; error?: string; masked: string } {
+  const clean = rawId.trim();
+  if (country === 'FR') {
+    // France: CNI (12 alphanum), Passeport (9 alphanum), or Numéro Fiscal (13 digits)
+    const alphanum = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (alphanum.length < 4) {
+      return {
+        valid: false,
+        error: 'Veuillez saisir votre pièce d’identité (CNI, Passeport ou 4 derniers chiffres).',
+        masked: '',
+      };
+    }
+    return { valid: true, masked: `•••• •••• ${alphanum.slice(-4)}` };
+  }
+
   const digitsOnly = rawId.replace(/\D/g, '');
   if (digitsOnly.length === 4) {
     return { valid: true, masked: `•••• •••• ${digitsOnly}` };

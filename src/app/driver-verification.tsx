@@ -67,8 +67,8 @@ export default function DriverVerificationScreen() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [hasDraft, setHasDraft] = useState(false);
 
-  // Step 1: Personal (Strictly India & Free Platform)
-  const selectedCountry: CountryCode = 'IN';
+  // Step 1: Personal (India 🇮🇳 & France 🇫🇷)
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [email, setEmail] = useState('');
@@ -668,11 +668,13 @@ export default function DriverVerificationScreen() {
         </View>
       )}
 
-      {/* Free Model Announcement Banner */}
+      {/* Model Announcement Banner */}
       <View style={styles.freeDriverBanner}>
         <Ionicons name="sparkles" size={15} color="#059669" />
         <Text style={styles.freeDriverBannerText}>
-          100% Free Verification in India • Zero Subscription • 0% Commission
+          {selectedCountry === 'FR'
+            ? 'France • Modèle 10 % Commission / 90 % Conducteur • Acompte & Paiement Intégral'
+            : '100% Free Verification in India • Zero Subscription • 0% Commission'}
         </Text>
       </View>
 
@@ -683,21 +685,46 @@ export default function DriverVerificationScreen() {
             <Text style={styles.cardTitle}>1. Personal Information</Text>
             <Text style={styles.cardSub}>Details must match your official Government Driving Licence.</Text>
 
-            {/* Operating Jurisdiction (India Fixed) */}
+            {/* Operating Jurisdiction (India & France) */}
             <Text style={styles.inputLabel}>OPERATING JURISDICTION *</Text>
-            <View style={styles.indiaLockedCard}>
-              <View style={styles.indiaLockedHeader}>
-                <Text style={styles.indiaFlag}>🇮🇳</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.indiaLockedTitle}>India (Domestic Intercity Carpool)</Text>
-                  <Text style={styles.indiaLockedSub}>
-                    Motor Vehicles Act, 1988 • Section 66 Non-Commercial Cost Sharing
-                  </Text>
+            <View style={{ gap: 8, marginBottom: spacing.md }}>
+              <TouchableOpacity
+                style={[styles.indiaLockedCard, selectedCountry === 'IN' && { borderColor: '#10B981', backgroundColor: '#F0FDF4' }]}
+                onPress={() => setSelectedCountry('IN')}
+                activeOpacity={0.8}
+              >
+                <View style={styles.indiaLockedHeader}>
+                  <Text style={styles.indiaFlag}>🇮🇳</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.indiaLockedTitle}>India (Domestic Intercity Carpool)</Text>
+                    <Text style={styles.indiaLockedSub}>
+                      Motor Vehicles Act, 1988 • Section 66 Non-Commercial Cost Sharing
+                    </Text>
+                  </View>
+                  <View style={styles.indiaFreePill}>
+                    <Text style={styles.indiaFreePillText}>100% Free</Text>
+                  </View>
                 </View>
-                <View style={styles.indiaFreePill}>
-                  <Text style={styles.indiaFreePillText}>100% Free</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.indiaLockedCard, selectedCountry === 'FR' && { borderColor: '#10B981', backgroundColor: '#F0FDF4' }]}
+                onPress={() => setSelectedCountry('FR')}
+                activeOpacity={0.8}
+              >
+                <View style={styles.indiaLockedHeader}>
+                  <Text style={styles.indiaFlag}>🇫🇷</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.indiaLockedTitle}>France (Covoiturage Intercités)</Text>
+                    <Text style={styles.indiaLockedSub}>
+                      Code des transports Art. L. 3132-1 • 10 % Commission / 90 % Reversement Net
+                    </Text>
+                  </View>
+                  <View style={[styles.indiaFreePill, { backgroundColor: '#E0F2FE' }]}>
+                    <Text style={[styles.indiaFreePillText, { color: '#0284C7' }]}>Modèle 10/90</Text>
+                  </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             </View>
 
             {/* Full Name */}

@@ -22,7 +22,7 @@ import { colors, spacing, borderRadius, typography, shadows } from '@/theme/toke
 import { CarpoolService } from '@/services/carpoolService';
 import { kycService } from '@/services/kycService';
 import { authService } from '@/services/authService';
-import type { CarpoolRide } from '@/models/carpool';
+import type { CarpoolRide, FranceBookingCredit } from '@/models/carpool';
 import { triggerHaptic } from '@/utils/haptics';
 
 export default function CarpoolDetailScreen() {
@@ -37,6 +37,11 @@ export default function CarpoolDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isBooking, setIsBooking] = useState(false);
 
+  // France Booking & Payment State
+  const [paymentOption, setPaymentOption] = useState<'full' | 'advance_10_percent'>('advance_10_percent');
+  const [availableCredits, setAvailableCredits] = useState<FranceBookingCredit[]>([]);
+  const [appliedCreditId, setAppliedCreditId] = useState<string | null>(null);
+
   useEffect(() => {
     let isMounted = true;
     (async () => {
@@ -46,6 +51,20 @@ export default function CarpoolDetailScreen() {
       if (isMounted) {
         setRide(data);
         setIsLoading(false);
+      }
+
+      // Check available booking credits for France
+      try {
+        const authUser = await authService.getCurrentUser();
+        if (authUser?.id && isMounted) {
+          const credits = await CarpoolService.getAvailableBookingCredits(authUser.id);
+          setAvailableCredits(credits);
+          if (credits.length > 0) {
+            setAppliedCreditId(credits[0].id);
+          }
+        }
+      } catch {
+        // Non-blocking
       }
     })();
     return () => {
@@ -62,10 +81,28 @@ export default function CarpoolDetailScreen() {
     );
   }
 
+  const isFrance = ride.country === 'FR' || ride.currency === 'EUR';
+  const currSymbol = isFrance ? '€' : '₹';
+
   const totalPrice = ride.pricePerSeat * selectedSeats;
+  const advanceAmount = Math.round(totalPrice * 0.10 * 100) / 100;
+  const driverPayout = Math.round(totalPrice * 0.90 * 100) / 100;
+
+  const appliedCredit = availableCredits.find((c) => c.id === appliedCreditId);
+  const creditDeduction = appliedCredit
+    ? Math.min(
+        appliedCredit.amountEur,
+        isFrance && paymentOption === 'advance_10_percent' ? advanceAmount : totalPrice
+      )
+    : 0;
+  const finalPayableNow = isFrance
+    ? paymentOption === 'advance_10_percent'
+      ? Math.max(0, advanceAmount - creditDeduction)
+      : Math.max(0, totalPrice - creditDeduction)
+    : totalPrice;
 
   const handleBookSeat = async () => {
-    if (selectedSeats > ride.availableSeats) {
+    if (selectedSeats > ride.availableSeats && (!isFrance || paymentOption === 'advance_10_percent')) {
       Alert.alert('Seats Unavailable', `Only ${ride.availableSeats} seat(s) remaining on this trip.`);
       return;
     }
@@ -93,7 +130,9 @@ export default function CarpoolDetailScreen() {
         selectedSeats,
         passengerName,
         passengerPhone,
-        authUser.id
+        authUser.id,
+        paymentOption,
+        appliedCredit?.id
       );
       triggerHaptic.success();
 
@@ -103,7 +142,7 @@ export default function CarpoolDetailScreen() {
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to complete booking.';
-      Alert.alert('Booking Error', msg);
+      Alert.alert('Booking Notice', msg);
     } finally {
       setIsBooking(false);
     }
@@ -399,30 +438,182 @@ export default function CarpoolDetailScreen() {
 
         {/* ─── 5. TRANSPARENT COST SHARING ─── */}
         <View style={styles.card}>
-          <Text style={styles.cardHeader}>Transparent Cost Sharing</Text>
+          <Text style={styles.cardHeader}>
+            {isFrance ? 'Partage des Frais Transparent (France)' : 'Transparent Cost Sharing'}
+          </Text>
           <Text style={styles.costSub}>
-            Regulated non-commercial cost-sharing capped by Nexora rules:
+            {isFrance
+              ? 'Conforme à l’article L. 3132-1 du Code des transports (Strict partage des coûts réels sans profit) :'
+              : 'Regulated non-commercial cost-sharing capped by Nexora rules:'}
           </Text>
 
-          <View style={styles.costBreakdownRow}>
-            <Text style={styles.costItemName}>Fuel Contribution Share</Text>
-            <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.fuelShare || 360}</Text>
-          </View>
-          <View style={styles.costBreakdownRow}>
-            <Text style={styles.costItemName}>Highway Fastag Toll Share</Text>
-            <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.tollShare || 70}</Text>
-          </View>
-          <View style={styles.costBreakdownRow}>
-            <Text style={styles.costItemName}>Nexora 24x7 Safety & Insurance</Text>
-            <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.platformSafetyFee || 20}</Text>
-          </View>
-          <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
-            <Text style={styles.costTotalName}>Price Per Passenger Seat</Text>
-            <Text style={styles.costTotalValue}>₹{ride.pricePerSeat}</Text>
-          </View>
+          {isFrance ? (
+            <>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Part Carburant & Entretien</Text>
+                <Text style={styles.costItemValue}>€{ride.priceBreakdown?.fuelShare || Math.round(ride.pricePerSeat * 0.70)}</Text>
+              </View>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Part Péages Autoroute</Text>
+                <Text style={styles.costItemValue}>€{ride.priceBreakdown?.tollShare || Math.round(ride.pricePerSeat * 0.20)}</Text>
+              </View>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Frais de service Nexora (10 % Commission)</Text>
+                <Text style={[styles.costItemValue, { color: '#0284C7' }]}>
+                  €{ride.priceBreakdown?.platformCommission || (Math.round(ride.pricePerSeat * 0.10 * 100) / 100)}
+                </Text>
+              </View>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Reversement net au Conducteur (90 %)</Text>
+                <Text style={[styles.costItemValue, { color: '#059669' }]}>
+                  €{ride.priceBreakdown?.driverPayout || (Math.round(ride.pricePerSeat * 0.90 * 100) / 100)}
+                </Text>
+              </View>
+              <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
+                <Text style={styles.costTotalName}>Contribution Totale par Siège</Text>
+                <Text style={styles.costTotalValue}>€{ride.pricePerSeat}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Fuel Contribution Share</Text>
+                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.fuelShare || 360}</Text>
+              </View>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Highway Fastag Toll Share</Text>
+                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.tollShare || 70}</Text>
+              </View>
+              <View style={styles.costBreakdownRow}>
+                <Text style={styles.costItemName}>Nexora 24x7 Safety & Insurance</Text>
+                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.platformSafetyFee || 20}</Text>
+              </View>
+              <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
+                <Text style={styles.costTotalName}>Price Per Passenger Seat</Text>
+                <Text style={styles.costTotalValue}>₹{ride.pricePerSeat}</Text>
+              </View>
+            </>
+          )}
         </View>
 
-        {/* ─── 6. SEAT SELECTION ─── */}
+        {/* ─── 6. FRANCE PAYMENT OPTIONS: 10% ADVANCE vs 100% FULL PAYMENT ─── */}
+        {isFrance && (
+          <View style={styles.card}>
+            <Text style={styles.cardHeader}>Mode de Réservation (France)</Text>
+            <Text style={styles.costSub}>
+              Choisissez entre la réservation avec acompte de 10% ou le paiement intégral prioritaire :
+            </Text>
+
+            {/* Reusable Credit Pill if available */}
+            {availableCredits.length > 0 && (
+              <TouchableOpacity
+                style={[styles.creditBanner, appliedCredit && styles.creditBannerActive]}
+                onPress={() => {
+                  setAppliedCreditId((prev) => (prev ? null : availableCredits[0].id));
+                  triggerHaptic.selection();
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="gift-outline" size={18} color="#0D9488" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.creditBannerTitle}>
+                    Crédit de réservation disponible : €{availableCredits[0].amountEur}
+                  </Text>
+                  <Text style={styles.creditBannerSub}>
+                    Issu d'une pré-réservation protégée • {appliedCredit ? '✓ Appliqué à ce trajet' : 'Appuyer pour déduire'}
+                  </Text>
+                </View>
+                <Ionicons
+                  name={appliedCredit ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={20}
+                  color={appliedCredit ? '#0D9488' : '#94A3B8'}
+                />
+              </TouchableOpacity>
+            )}
+
+            {/* Option A: 10% Advance */}
+            <TouchableOpacity
+              style={[
+                styles.paymentOptionCard,
+                paymentOption === 'advance_10_percent' && styles.paymentOptionCardSelected,
+              ]}
+              onPress={() => {
+                setPaymentOption('advance_10_percent');
+                triggerHaptic.selection();
+              }}
+              activeOpacity={0.85}
+            >
+              <View style={styles.paymentOptionHeader}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.paymentOptionTitleRow}>
+                    <Text style={styles.paymentOptionTitle}>Payer 10 % d'acompte</Text>
+                    <View style={styles.advanceBadge}>
+                      <Text style={styles.advanceBadgeText}>Acompte Provisoire</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.paymentOptionAmount}>€{advanceAmount} maintenant</Text>
+                  <Text style={styles.paymentOptionRemaining}>
+                    (Solde de €{driverPayout} restant dû au trajet)
+                  </Text>
+                </View>
+                <Ionicons
+                  name={paymentOption === 'advance_10_percent' ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color={paymentOption === 'advance_10_percent' ? colors.primary : '#CBD5E1'}
+                />
+              </View>
+
+              <View style={styles.protectionPill}>
+                <Ionicons name="shield-checkmark" size={14} color="#059669" />
+                <Text style={styles.protectionText}>
+                  Acompte 100% protégé : si un imprévu survient ou si un passager payant à 100% est prioritaire, votre acompte de €{advanceAmount} reste réutilisable pendant 24h après la date du trajet !
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Option B: 100% Full Payment */}
+            <TouchableOpacity
+              style={[
+                styles.paymentOptionCard,
+                paymentOption === 'full' && styles.paymentOptionCardSelected,
+              ]}
+              onPress={() => {
+                setPaymentOption('full');
+                triggerHaptic.selection();
+              }}
+              activeOpacity={0.85}
+            >
+              <View style={styles.paymentOptionHeader}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.paymentOptionTitleRow}>
+                    <Text style={styles.paymentOptionTitle}>Paiement 100 % Intégral</Text>
+                    <View style={styles.priorityBadge}>
+                      <Text style={styles.priorityBadgeText}>Priorité Absolue</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.paymentOptionAmount}>€{totalPrice} au total</Text>
+                  <Text style={styles.paymentOptionRemaining}>
+                    (Frais Nexora 10% inclus : €{Math.round(totalPrice * 0.10 * 100) / 100} • Conducteur 90% : €{Math.round(totalPrice * 0.90 * 100) / 100})
+                  </Text>
+                </View>
+                <Ionicons
+                  name={paymentOption === 'full' ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color={paymentOption === 'full' ? colors.primary : '#CBD5E1'}
+                />
+              </View>
+
+              <View style={[styles.protectionPill, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                <Ionicons name="star" size={14} color="#0284C7" />
+                <Text style={[styles.protectionText, { color: '#0369A1' }]}>
+                  Siège garanti instantanément : vous obtenez la priorité prioritaire sur tout siège réservé à titre provisoire.
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ─── 7. SEAT SELECTION ─── */}
         <View style={styles.card}>
           <Text style={styles.cardHeader}>Select Number of Seats</Text>
 
@@ -431,7 +622,9 @@ export default function CarpoolDetailScreen() {
               <Text style={styles.seatsAvailableLabel}>
                 {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} available
               </Text>
-              <Text style={styles.pricePerSeatSub}>₹{ride.pricePerSeat} per seat</Text>
+              <Text style={styles.pricePerSeatSub}>
+                {currSymbol}{ride.pricePerSeat} per seat
+              </Text>
             </View>
 
             <View style={styles.counterRow}>
@@ -463,8 +656,19 @@ export default function CarpoolDetailScreen() {
       {/* Sticky Bottom Booking Bar */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomPriceCol}>
-          <Text style={styles.totalLabel}>Total Price ({selectedSeats} seats)</Text>
-          <Text style={styles.totalPriceText}>₹{totalPrice}</Text>
+          <Text style={styles.totalLabel}>
+            {isFrance
+              ? paymentOption === 'advance_10_percent'
+                ? `Acompte 10 % (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
+                : `Total Intégral (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
+              : `Total Price (${selectedSeats} seats)`}
+          </Text>
+          <Text style={styles.totalPriceText}>
+            {currSymbol}{finalPayableNow}
+            {appliedCredit ? (
+              <Text style={{ fontSize: 12, color: '#059669', fontWeight: 'bold' }}> (-€{creditDeduction})</Text>
+            ) : null}
+          </Text>
         </View>
 
         <TouchableOpacity
@@ -479,7 +683,11 @@ export default function CarpoolDetailScreen() {
             <>
               <Ionicons name="flash" size={18} color={colors.accentText} />
               <Text style={styles.bookBtnText}>
-                Instant Book ({selectedSeats} {selectedSeats === 1 ? 'Seat' : 'Seats'})
+                {isFrance
+                  ? paymentOption === 'advance_10_percent'
+                    ? `Payer l'acompte (${currSymbol}${finalPayableNow})`
+                    : `Réserver & Payer (${currSymbol}${finalPayableNow})`
+                  : `Instant Book (${selectedSeats} ${selectedSeats === 1 ? 'Seat' : 'Seats'})`}
               </Text>
             </>
           )}
@@ -1055,5 +1263,110 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSizes.sm,
     fontWeight: typography.fontWeights.bold,
     color: colors.accentText,
+  },
+  creditBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1.5,
+    borderColor: '#99F6E4',
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    marginBottom: spacing.md,
+  },
+  creditBannerActive: {
+    borderColor: '#0D9488',
+    backgroundColor: '#CCFBF1',
+  },
+  creditBannerTitle: {
+    fontSize: typography.fontSizes.xs,
+    fontWeight: typography.fontWeights.bold,
+    color: '#0F766E',
+  },
+  creditBannerSub: {
+    fontSize: 11,
+    color: '#115E59',
+    marginTop: 2,
+  },
+  paymentOptionCard: {
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  paymentOptionCardSelected: {
+    borderColor: colors.primary,
+    backgroundColor: '#FFFFFF',
+    ...shadows.sm,
+  },
+  paymentOptionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  paymentOptionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexWrap: 'wrap',
+  },
+  paymentOptionTitle: {
+    fontSize: typography.fontSizes.sm,
+    fontWeight: typography.fontWeights.bold,
+    color: colors.textPrimary,
+  },
+  advanceBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+  },
+  advanceBadgeText: {
+    fontSize: 10,
+    fontWeight: typography.fontWeights.bold,
+    color: '#B45309',
+  },
+  priorityBadge: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+  },
+  priorityBadgeText: {
+    fontSize: 10,
+    fontWeight: typography.fontWeights.bold,
+    color: '#15803D',
+  },
+  paymentOptionAmount: {
+    fontSize: typography.fontSizes.base,
+    fontWeight: typography.fontWeights.heavy,
+    color: colors.textPrimary,
+    marginTop: 4,
+  },
+  paymentOptionRemaining: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  protectionPill: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    marginTop: spacing.sm,
+  },
+  protectionText: {
+    flex: 1,
+    fontSize: 11,
+    color: '#065F46',
+    lineHeight: 16,
+    fontWeight: '500',
   },
 });
