@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from backend.app.config import settings
 from backend.app.database import Base, engine
-from backend.app.routers import admin, auth, health, rides, safety
+from backend.app.routers import admin, auth, france_carpool, health, rides, safety
 
 # Configure structured JSON logging
 logging.basicConfig(
@@ -143,6 +143,7 @@ app.include_router(rides.router)
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(safety.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
+app.include_router(france_carpool.router)
 
 
 @app.exception_handler(Exception)

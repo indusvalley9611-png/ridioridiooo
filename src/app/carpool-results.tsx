@@ -155,7 +155,7 @@ function RideCard({ ride, onPress }: RideCardProps) {
           </View>
           <View style={cardStyles.ratingRow}>
             <Ionicons name="star" size={12} color="#F59E0B" />
-            <Text style={cardStyles.ratingText}>{ride.driver.rating.toFixed(1)}</Text>
+            <Text style={cardStyles.ratingText}>{ride.driver.rating !== null ? ride.driver.rating.toFixed(1) : 'New'}</Text>
             <Text style={cardStyles.tripCount}>• {ride.driver.tripsCompleted} trips</Text>
           </View>
         </View>
@@ -429,7 +429,7 @@ export default function CarpoolResultsScreen() {
     } else if (sortFilter === 'cheapest') {
       list.sort((a, b) => a.pricePerSeat - b.pricePerSeat);
     } else if (sortFilter === 'toprated') {
-      list.sort((a, b) => b.driver.rating - a.driver.rating);
+      list.sort((a, b) => (b.driver.rating ?? 0) - (a.driver.rating ?? 0));
     } else if (sortFilter === 'earliest') {
       list.sort((a, b) => a.departureTime.localeCompare(b.departureTime));
     }

@@ -26,18 +26,18 @@ export interface CarpoolDriver {
   id: string;
   name: string;
   avatarUrl?: string;
-  rating: number; // e.g. 4.9
-  reviewCount: number; // e.g. 42
-  experienceLevel: 'Newbie' | 'Intermediate' | 'Experienced' | 'Ambassador';
-  chattiness: ChattinessLevel;
+  rating: number | null; // null if no reviews yet
+  reviewCount: number;
+  experienceLevel?: 'Newbie' | 'Intermediate' | 'Experienced' | 'Ambassador';
+  chattiness?: ChattinessLevel;
   isIdVerified: boolean;
   isPhoneVerified: boolean;
   isEmailVerified: boolean;
   isBackgroundChecked: boolean;
   memberSince: string;
   miniBio?: string;
-  ratingBreakdown: DriverRatingBreakdown;
-  recentReviews: PassengerReview[];
+  ratingBreakdown?: DriverRatingBreakdown;
+  recentReviews?: PassengerReview[];
   tripsCompleted: number;
 }
 
@@ -135,7 +135,7 @@ export interface CarpoolRide {
 
 export interface CarpoolTicket {
   bookingId: string;
-  bookingCode: string; // e.g. "BLA-73821"
+  bookingCode: string; // e.g. "NX-73821"
   boardingPin: string; // 4-digit PIN e.g. "4821"
   rideId: string;
   passengerId: string;
@@ -145,14 +145,17 @@ export interface CarpoolTicket {
   totalAmount: number;
   currency: 'INR' | 'EUR';
   country?: 'IN' | 'FR';
-  status: 'confirmed' | 'provisional' | 'bumped' | 'boarded' | 'completed' | 'cancelled';
-  paymentType: 'full' | 'advance_10_percent';
-  bookingPriority: 1 | 2; // 1 = Provisional, 2 = Priority Full
-  advanceAmountPaid?: number; // 10% advance paid for France provisional
-  remainingAmountDue?: number; // 90% due at journey
+  status: 'pending_payment' | 'confirmed' | 'provisional' | 'bumped' | 'boarded' | 'completed' | 'cancelled';
+  paymentType?: 'full' | 'advance_10_percent';
+  paymentStatus?: 'unpaid' | 'paid' | 'refunded' | 'non_refundable' | 'free_community';
+  bookingPriority?: 1 | 2; // Legacy fallback
+  advanceAmountPaid?: number; // 10% advance paid online
+  remainingAmountDue?: number; // 90% due directly to driver
   platformCommission?: number; // 10%
   driverPayout?: number; // 90%
-  creditExpiryDate?: string; // 24 hours after journey date
+  stripePaymentIntentId?: string;
+  expiresAt?: string;
+  creditExpiryDate?: string;
   bookedAt: string;
   qrCodeUrl: string;
   ride: CarpoolRide;
@@ -189,6 +192,8 @@ export interface PublishRideInput {
   departureTime: string;
   seatsAvailable: number;
   pricePerSeat: number;
+  distanceKm?: number;
+  durationMin?: number;
   country?: 'IN' | 'FR';
   currency?: 'INR' | 'EUR';
   carMake: string;

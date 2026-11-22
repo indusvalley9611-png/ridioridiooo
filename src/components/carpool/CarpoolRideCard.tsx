@@ -89,7 +89,7 @@ export const CarpoolRideCard: React.FC<CarpoolRideCardProps> = ({ ride, onPress 
             </View>
             <View style={styles.ratingRow}>
               <Ionicons name="star" size={12} color="#F59E0B" />
-              <Text style={styles.ratingText}>{ride.driver.rating.toFixed(1)}</Text>
+              <Text style={styles.ratingText}>{ride.driver.rating !== null ? ride.driver.rating.toFixed(1) : 'New'}</Text>
               <Text style={styles.reviewsCount}>({ride.driver.reviewCount})</Text>
               <View style={styles.chattinessPill}>
                 <Text style={styles.chattinessText}>{ride.driver.chattiness}</Text>

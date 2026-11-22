@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     # Active bookings cap per user
     MAX_ACTIVE_BOOKINGS_PER_USER: int = 3
 
+    # France Market Carpool & Payment Config
+    FR_MAX_EUR_PER_KM: float = 0.20
+    FR_TAXI_ENABLED: bool = False
+    STRIPE_SECRET_KEY: SecretStr | None = None
+    STRIPE_WEBHOOK_SECRET: SecretStr | None = None
+    STRIPE_PUBLISHABLE_KEY: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=(
             os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"),

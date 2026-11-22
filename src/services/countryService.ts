@@ -142,31 +142,45 @@ class CountryService {
     }
 
     try {
-      // 1. Direct explicit active country key
-      const stored = await AsyncStorage.getItem(STORAGE_KEY_ACTIVE_COUNTRY);
-      if (stored === 'IN' || stored === 'FR') {
-        this.activeCountry = stored;
-        return stored;
+      // 1. Check verified phone number and profile (+33 is France, +91 is India)
+      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
+      if (userJson) {
+        const user = JSON.parse(userJson);
+        const phone = String(user.phone || '');
+        if (phone.startsWith('+33') || phone.startsWith('33')) {
+          this.activeCountry = 'FR';
+          return 'FR';
+        }
+        if (phone.startsWith('+91') || phone.startsWith('91')) {
+          this.activeCountry = 'IN';
+          return 'IN';
+        }
+        if (user.country === 'FR' || user.country === 'IN') {
+          this.activeCountry = user.country;
+          return user.country;
+        }
       }
 
       // 2. Personal profile
       const profileJson = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
       if (profileJson) {
         const profile = JSON.parse(profileJson);
-        if (profile.country === 'FR' || profile.country === 'IN') {
-          this.activeCountry = profile.country;
-          return profile.country;
+        const phone = String(profile.phone || '');
+        if (phone.startsWith('+33') || phone.startsWith('33') || profile.country === 'FR') {
+          this.activeCountry = 'FR';
+          return 'FR';
+        }
+        if (phone.startsWith('+91') || phone.startsWith('91') || profile.country === 'IN') {
+          this.activeCountry = 'IN';
+          return 'IN';
         }
       }
 
-      // 3. Current user
-      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
-      if (userJson) {
-        const user = JSON.parse(userJson);
-        if (user.country === 'FR' || user.country === 'IN') {
-          this.activeCountry = user.country;
-          return user.country;
-        }
+      // 3. Stored preference fallback
+      const stored = await AsyncStorage.getItem(STORAGE_KEY_ACTIVE_COUNTRY);
+      if (stored === 'IN' || stored === 'FR') {
+        this.activeCountry = stored;
+        return stored;
       }
     } catch {
       // Default fallback

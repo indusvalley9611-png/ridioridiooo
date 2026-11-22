@@ -22,7 +22,7 @@ import { colors, spacing, borderRadius, typography, shadows } from '@/theme/toke
 import { CarpoolService } from '@/services/carpoolService';
 import { kycService } from '@/services/kycService';
 import { authService } from '@/services/authService';
-import type { CarpoolRide, FranceBookingCredit } from '@/models/carpool';
+import type { CarpoolRide } from '@/models/carpool';
 import { triggerHaptic } from '@/utils/haptics';
 
 export default function CarpoolDetailScreen() {
@@ -35,12 +35,8 @@ export default function CarpoolDetailScreen() {
     Math.max(1, parseInt(params.seats || '1', 10))
   );
   const [isLoading, setIsLoading] = useState(true);
+  // France payment: always 10% advance only (no full payment option)
   const [isBooking, setIsBooking] = useState(false);
-
-  // France Booking & Payment State
-  const [paymentOption, setPaymentOption] = useState<'full' | 'advance_10_percent'>('advance_10_percent');
-  const [availableCredits, setAvailableCredits] = useState<FranceBookingCredit[]>([]);
-  const [appliedCreditId, setAppliedCreditId] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -53,19 +49,7 @@ export default function CarpoolDetailScreen() {
         setIsLoading(false);
       }
 
-      // Check available booking credits for France
-      try {
-        const authUser = await authService.getCurrentUser();
-        if (authUser?.id && isMounted) {
-          const credits = await CarpoolService.getAvailableBookingCredits(authUser.id);
-          setAvailableCredits(credits);
-          if (credits.length > 0) {
-            setAppliedCreditId(credits[0].id);
-          }
-        }
-      } catch {
-        // Non-blocking
-      }
+      // Check available booking credits removed — France uses 10% advance only
     })();
     return () => {
       isMounted = false;
@@ -88,21 +72,11 @@ export default function CarpoolDetailScreen() {
   const advanceAmount = Math.round(totalPrice * 0.10 * 100) / 100;
   const driverPayout = Math.round(totalPrice * 0.90 * 100) / 100;
 
-  const appliedCredit = availableCredits.find((c) => c.id === appliedCreditId);
-  const creditDeduction = appliedCredit
-    ? Math.min(
-        appliedCredit.amountEur,
-        isFrance && paymentOption === 'advance_10_percent' ? advanceAmount : totalPrice
-      )
-    : 0;
-  const finalPayableNow = isFrance
-    ? paymentOption === 'advance_10_percent'
-      ? Math.max(0, advanceAmount - creditDeduction)
-      : Math.max(0, totalPrice - creditDeduction)
-    : totalPrice;
+  // France: always 10% advance. India: free community.
+  const finalPayableNow = isFrance ? advanceAmount : totalPrice;
 
   const handleBookSeat = async () => {
-    if (selectedSeats > ride.availableSeats && (!isFrance || paymentOption === 'advance_10_percent')) {
+    if (selectedSeats > ride.availableSeats) {
       Alert.alert('Seats Unavailable', `Only ${ride.availableSeats} seat(s) remaining on this trip.`);
       return;
     }
@@ -130,9 +104,7 @@ export default function CarpoolDetailScreen() {
         selectedSeats,
         passengerName,
         passengerPhone,
-        authUser.id,
-        paymentOption,
-        appliedCredit?.id
+        authUser.id
       );
       triggerHaptic.success();
 
@@ -280,7 +252,7 @@ export default function CarpoolDetailScreen() {
               </Text>
               <View style={styles.driverRatingRow}>
                 <Ionicons name="star" size={14} color="#F59E0B" />
-                <Text style={styles.driverRatingText}>{ride.driver.rating.toFixed(2)}</Text>
+                <Text style={styles.driverRatingText}>{ride.driver.rating !== null ? ride.driver.rating.toFixed(2) : 'Nouveau'}</Text>
                 <Text style={styles.driverRatingCount}>({ride.driver.reviewCount} ratings)</Text>
               </View>
             </View>
@@ -496,120 +468,39 @@ export default function CarpoolDetailScreen() {
           )}
         </View>
 
-        {/* ─── 6. FRANCE PAYMENT OPTIONS: 10% ADVANCE vs 100% FULL PAYMENT ─── */}
+        {/* ─── 6. FRANCE: 10% ADVANCE PAYMENT INFO ─── */}
         {isFrance && (
           <View style={styles.card}>
-            <Text style={styles.cardHeader}>Mode de Réservation (France)</Text>
+            <Text style={styles.cardHeader}>Réservation (France)</Text>
             <Text style={styles.costSub}>
-              Choisissez entre la réservation avec acompte de 10% ou le paiement intégral prioritaire :
+              Conformément au Code des transports, le conducteur partage uniquement ses frais.
             </Text>
 
-            {/* Reusable Credit Pill if available */}
-            {availableCredits.length > 0 && (
-              <TouchableOpacity
-                style={[styles.creditBanner, appliedCredit && styles.creditBannerActive]}
-                onPress={() => {
-                  setAppliedCreditId((prev) => (prev ? null : availableCredits[0].id));
-                  triggerHaptic.selection();
-                }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="gift-outline" size={18} color="#0D9488" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.creditBannerTitle}>
-                    Crédit de réservation disponible : €{availableCredits[0].amountEur}
-                  </Text>
-                  <Text style={styles.creditBannerSub}>
-                    Issu d'une pré-réservation protégée • {appliedCredit ? '✓ Appliqué à ce trajet' : 'Appuyer pour déduire'}
-                  </Text>
-                </View>
-                <Ionicons
-                  name={appliedCredit ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={20}
-                  color={appliedCredit ? '#0D9488' : '#94A3B8'}
-                />
-              </TouchableOpacity>
-            )}
-
-            {/* Option A: 10% Advance */}
-            <TouchableOpacity
-              style={[
-                styles.paymentOptionCard,
-                paymentOption === 'advance_10_percent' && styles.paymentOptionCardSelected,
-              ]}
-              onPress={() => {
-                setPaymentOption('advance_10_percent');
-                triggerHaptic.selection();
-              }}
-              activeOpacity={0.85}
-            >
+            {/* 10% Advance Info */}
+            <View style={[styles.paymentOptionCard, styles.paymentOptionCardSelected]}>
               <View style={styles.paymentOptionHeader}>
                 <View style={{ flex: 1 }}>
                   <View style={styles.paymentOptionTitleRow}>
-                    <Text style={styles.paymentOptionTitle}>Payer 10 % d'acompte</Text>
+                    <Text style={styles.paymentOptionTitle}>Acompte de réservation (10 %)</Text>
                     <View style={styles.advanceBadge}>
-                      <Text style={styles.advanceBadgeText}>Acompte Provisoire</Text>
+                      <Text style={styles.advanceBadgeText}>Frais de service</Text>
                     </View>
                   </View>
-                  <Text style={styles.paymentOptionAmount}>€{advanceAmount} maintenant</Text>
+                  <Text style={styles.paymentOptionAmount}>€{advanceAmount.toFixed(2)} maintenant</Text>
                   <Text style={styles.paymentOptionRemaining}>
-                    (Solde de €{driverPayout} restant dû au trajet)
+                    Montant à régler directement au conducteur : €{driverPayout.toFixed(2)}
                   </Text>
                 </View>
-                <Ionicons
-                  name={paymentOption === 'advance_10_percent' ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color={paymentOption === 'advance_10_percent' ? colors.primary : '#CBD5E1'}
-                />
+                <Ionicons name="shield-checkmark" size={22} color="#059669" />
               </View>
 
               <View style={styles.protectionPill}>
-                <Ionicons name="shield-checkmark" size={14} color="#059669" />
+                <Ionicons name="information-circle" size={14} color="#059669" />
                 <Text style={styles.protectionText}>
-                  Acompte 100% protégé : si un imprévu survient ou si un passager payant à 100% est prioritaire, votre acompte de €{advanceAmount} reste réutilisable pendant 24h après la date du trajet !
+                  Annulation gratuite jusqu'à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
                 </Text>
               </View>
-            </TouchableOpacity>
-
-            {/* Option B: 100% Full Payment */}
-            <TouchableOpacity
-              style={[
-                styles.paymentOptionCard,
-                paymentOption === 'full' && styles.paymentOptionCardSelected,
-              ]}
-              onPress={() => {
-                setPaymentOption('full');
-                triggerHaptic.selection();
-              }}
-              activeOpacity={0.85}
-            >
-              <View style={styles.paymentOptionHeader}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.paymentOptionTitleRow}>
-                    <Text style={styles.paymentOptionTitle}>Paiement 100 % Intégral</Text>
-                    <View style={styles.priorityBadge}>
-                      <Text style={styles.priorityBadgeText}>Priorité Absolue</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.paymentOptionAmount}>€{totalPrice} au total</Text>
-                  <Text style={styles.paymentOptionRemaining}>
-                    (Frais Nexora 10% inclus : €{Math.round(totalPrice * 0.10 * 100) / 100} • Conducteur 90% : €{Math.round(totalPrice * 0.90 * 100) / 100})
-                  </Text>
-                </View>
-                <Ionicons
-                  name={paymentOption === 'full' ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color={paymentOption === 'full' ? colors.primary : '#CBD5E1'}
-                />
-              </View>
-
-              <View style={[styles.protectionPill, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
-                <Ionicons name="star" size={14} color="#0284C7" />
-                <Text style={[styles.protectionText, { color: '#0369A1' }]}>
-                  Siège garanti instantanément : vous obtenez la priorité prioritaire sur tout siège réservé à titre provisoire.
-                </Text>
-              </View>
-            </TouchableOpacity>
+            </View>
           </View>
         )}
 
@@ -658,16 +549,11 @@ export default function CarpoolDetailScreen() {
         <View style={styles.bottomPriceCol}>
           <Text style={styles.totalLabel}>
             {isFrance
-              ? paymentOption === 'advance_10_percent'
-                ? `Acompte 10 % (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
-                : `Total Intégral (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
+              ? `Acompte 10 % (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
               : `Total Price (${selectedSeats} seats)`}
           </Text>
           <Text style={styles.totalPriceText}>
-            {currSymbol}{finalPayableNow}
-            {appliedCredit ? (
-              <Text style={{ fontSize: 12, color: '#059669', fontWeight: 'bold' }}> (-€{creditDeduction})</Text>
-            ) : null}
+            {currSymbol}{finalPayableNow.toFixed(2)}
           </Text>
         </View>
 
@@ -684,9 +570,7 @@ export default function CarpoolDetailScreen() {
               <Ionicons name="flash" size={18} color={colors.accentText} />
               <Text style={styles.bookBtnText}>
                 {isFrance
-                  ? paymentOption === 'advance_10_percent'
-                    ? `Payer l'acompte (${currSymbol}${finalPayableNow})`
-                    : `Réserver & Payer (${currSymbol}${finalPayableNow})`
+                  ? `Payer l'acompte (${currSymbol}${finalPayableNow.toFixed(2)})`
                   : `Instant Book (${selectedSeats} ${selectedSeats === 1 ? 'Seat' : 'Seats'})`}
               </Text>
             </>

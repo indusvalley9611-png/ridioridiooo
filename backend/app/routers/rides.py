@@ -86,7 +86,17 @@ def create_ride(
     """
     idempotency_key = (payload.idempotency_key or idempotency_key_header or "").strip() or None
 
-    # 1. Check existing idempotent booking for this customer
+    # 1. Check France Taxi Prohibition (Code des transports L3132-1: Carpool only)
+    is_france_location = (
+        41.0 <= payload.pickup.latitude <= 51.5 and -5.5 <= payload.pickup.longitude <= 10.0
+    ) or (bool(customer.phone and customer.phone.startswith("+33")))
+    if is_france_location and not settings.FR_TAXI_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Taxi and on-demand rides are not available in France. Only peer-to-peer carpool is permitted (Code des transports L3132-1).",
+        )
+
+    # 2. Check existing idempotent booking for this customer
     if idempotency_key:
         existing = (
             db.query(Booking)
