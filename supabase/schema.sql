@@ -17,17 +17,17 @@ CREATE TABLE IF NOT EXISTS public.users (
     email TEXT,
     avatar_url TEXT,
     country TEXT DEFAULT 'IN',
-    is_phone_verified BOOLEAN DEFAULT true,
+    is_phone_verified BOOLEAN DEFAULT false,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Public profiles are viewable by all authenticated users"
+CREATE POLICY "Users can view own profile only"
     ON public.users FOR SELECT
     TO authenticated
-    USING (true);
+    USING (auth.uid() = id);
 
 CREATE POLICY "Users can update own profile"
     ON public.users FOR UPDATE
@@ -138,9 +138,24 @@ CREATE TABLE IF NOT EXISTS public.drivers (
 
 ALTER TABLE public.drivers ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Drivers can view own profile or public approved"
+CREATE POLICY "Drivers can view own profile"
     ON public.drivers FOR SELECT
-    USING (auth.uid() = id OR verification_status = 'approved');
+    TO authenticated
+    USING (auth.uid() = id);
+
+-- Minimal public view for approved drivers (hides license docs, national IDs, DOB, address)
+CREATE OR REPLACE VIEW public.drivers_public AS
+SELECT
+    id,
+    split_part(full_name, ' ', 1) AS first_name,
+    vehicle_make,
+    vehicle_model,
+    vehicle_color,
+    (verification_status = 'approved') AS is_id_verified
+FROM public.drivers
+WHERE verification_status = 'approved';
+
+GRANT SELECT ON public.drivers_public TO authenticated, anon;
 
 CREATE POLICY "Drivers can insert their own draft profile"
     ON public.drivers FOR INSERT
@@ -260,10 +275,10 @@ CREATE POLICY "Users can view own payment transactions"
     TO authenticated
     USING (auth.uid() = user_id);
 
-CREATE POLICY "Users can insert own payments"
+CREATE POLICY "Service role only insert payments"
     ON public.payments FOR INSERT
-    TO authenticated
-    WITH CHECK (auth.uid() = user_id);
+    TO service_role
+    WITH CHECK (true);
 
 -- ----------------------------------------------------------------------------
 -- 8. NOTIFICATIONS TABLE
