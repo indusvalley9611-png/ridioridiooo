@@ -1,9 +1,9 @@
-from logging.config import fileConfig
 import os
 import sys
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from logging.config import fileConfig
+
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
 # Add repository root to sys.path so backend package is importable
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -13,7 +13,7 @@ if project_root not in sys.path:
 
 from backend.app.config import settings
 from backend.app.database import Base
-from backend.app.models.booking import Booking  # noqa: F401
+from backend.app.models import AdminAuditLog, Booking, SosEvent  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
