@@ -47,36 +47,60 @@ export const SEED_FRANCE_DRIVER_TERMS: LegalDocument = {
   docType: 'driver_terms',
   version: '1.0.0',
   language: 'fr',
-  title: 'NEXORA RIDE — Conditions Générales de Covoiturage (France)',
+  title: 'NEXORA RIDE — Conditions Générales de Covoiturage (France) [PROJET]',
   effectiveDate: '2026-11-22',
   isActive: true,
-  content: `# NEXORA RIDE — Conditions Générales de Covoiturage (France)
-**Version du document : 1.0.0**  
-**Date d'entrée en vigueur : 22 novembre 2026**  
-**Juridiction : République Française**  
+  content: `# [PROJET / DRAFT] Conditions Générales d'Utilisation et de Covoiturage (France)
+> **AVERTISSEMENT : Document préparatoire soumis à revue obligatoire par un avocat spécialisé en droit des transports français avant toute mise en exploitation commerciale.**
 
-Conformément à l'article L. 3132-1 du Code des transports français, le covoiturage se définit comme l'utilisation commune d'un véhicule terrestre à moteur par un conducteur et un ou plusieurs passagers, effectuée à titre non onéreux, excepté le partage des frais, dans le cadre d'un déplacement que le conducteur effectue pour son propre compte.
+**Version : 1.0.0-DRAFT**  
+**Date d'entrée en vigueur : 22 novembre 2026**  
+**Réglementation applicable : Code des transports (notamment article L. 3132-1), Code de la consommation, Code civil.**
 
 ---
 
-### 1. Modèle Économique & Rémunération du Conducteur
-1.1 **Commission de la plateforme (10%)** : Pour tout trajet réservé en France, NEXORA perçoit des frais d'intermédiation de service équivalents à 10 % du montant total de la réservation.  
-1.2 **Reversement Conducteur (90%)** : Le conducteur perçoit 90 % de la contribution aux frais versée par chaque passager, virés conformément au calendrier de versement après réalisation du trajet.  
-1.3 **Absence de bénéfice commercial** : Le montant total perçu par le conducteur pour un trajet ne peut excéder le barème fiscal kilométrique applicable et le partage des frais directs (péages, carburant).
+### 1. Définition et Cadre Légal du Covoiturage (Art. L. 3132-1)
+Le covoiturage est défini en France par l'article L. 3132-1 du Code des transports comme :
+*"L'utilisation commune d'un véhicule terrestre à moteur par un conducteur et un ou plusieurs passagers, effectuée à titre non onéreux, excepté le partage des frais, dans le cadre d'un déplacement que le conducteur effectue pour son propre compte."*
 
-### 2. Système de Réservation avec Acompte de 10 % et Priorité de Paiement
-2.1 **Réservation provisoire à 10 % d'acompte** : Un passager peut pré-réserver une place en réglant un acompte initial de 10 % du montant du trajet. La place est alors réservée à titre provisoire.  
-2.2 **Priorité accordée au paiement intégral (100 %)** : Tout autre passager souhaitant régler l'intégralité du trajet (100 %) bénéficie d'une priorité immédiate sur une place provisoire. La place lui est alors attribuée de manière définitive.  
-2.3 **Confirmation automatique** : Si aucun passager ne règle le montant total avant le départ, la place est définitivement confirmée pour le passager ayant versé l'acompte initial de 10 %.
+Le conducteur s'engage formellement à :
+1. Effectuer le déplacement pour son motif personnel (travail, loisirs, domicile).
+2. Ne tirer **aucun bénéfice financier** direct ou indirect du transport de passagers.
+3. Respecter le barème kilométrique fiscal officiel en vigueur. Le tarif proposé sur NEXORA RIDE est strictement plafonné par kilomètre parcouru (par défaut 0,20 € / km par passager).
 
-### 3. Protection de l'Acompte (Crédit Valable 24h Après le Trajet)
-3.1 **Crédit réutilisable garanti** : Si le passager ne peut voyager (changement de planning, désistement ou priorité accordée à un passager à 100 %), son acompte de 10 % n'est pas perdu.  
-3.2 **Fenêtre de 24 heures** : Le montant de l'acompte est converti en un crédit de réservation utilisable pour un nouveau trajet sur la plateforme dans un délai de 24 heures suivant la date initialement prévue du trajet.  
-3.3 **Expiration** : À l'issue des 24 heures suivant la date du trajet initial, le crédit non utilisé est conservé conformément aux conditions d'annulation et à la réglementation de protection des consommateurs.
+---
 
-### 4. Obligations du Véhicule et Permis de Conduire
-4.1 Le conducteur certifie être titulaire d'un Permis de Conduire en cours de validité conforme à la législation européenne/française.  
-4.2 Le véhicule utilisé doit faire l'objet d'un Certificat d'Immatriculation valide (Carte Grise) et d'une assurance responsabilité civile automobile couvrant l'ensemble des passagers transportés.`,
+### 2. Modèle Économique & Rôle d'Intermédiaire de NEXORA
+2.1 **Frais de service de la plateforme (Acompte de 10 %)** :
+- Lors de la réservation en ligne, le passager règle un acompte équivalent à **10 % du montant total de la contribution aux frais**.
+- Cet acompte constitue la rémunération exclusive de NEXORA pour ses services de mise en relation, de vérification des profils, d'infrastructure technique et de support client.
+
+2.2 **Paiement direct au conducteur (Solde de 90 %)** :
+- Le solde restant dû (équivalent à **90 % du montant convenu**) est réglé **directement par le passager au conducteur, de la main à la main ou par paiement direct convenu entre eux**, à bord du véhicule ou au terme du trajet.
+- **NEXORA n'encaisse, ne séquestre, ne détient et ne reverse AUCUNE somme due au conducteur.** NEXORA n'agit à aucun moment comme établissement de paiement ou mandataire d'encaissement pour compte de tiers au titre des contributions conducteurs.
+
+2.3 **Validation de montée à bord (Code PIN)** :
+- À la prise en charge, le passager présente un code de confirmation (PIN à 4 chiffres) que le conducteur valide sur son application pour enregistrer le statut « À bord ».
+
+---
+
+### 3. Politique d'Annulation et de Remboursement
+3.1 **Annulation par le passager plus de 24 heures avant le départ** :
+- L'acompte de 10 % réglé en ligne est intégralement remboursé sur la carte bancaire d'origine via Stripe.
+3.2 **Annulation tardive par le passager (moins de 24 heures avant le départ) ou non-présentation (No-Show)** :
+- L'acompte de 10 % est conservé par NEXORA au titre de frais de réservation tardive non remboursables. Le passager n'est pas redevable des 90 % restants auprès du conducteur s'il n'a pas pris part au trajet.
+3.3 **Annulation par le conducteur** :
+- Si le conducteur annule le trajet, le passager est remboursé à 100 % de son acompte de 10 %.
+
+---
+
+### 4. Obligations du Conducteur (KYC et Sécurité)
+4.1 **Permis et Assurance** :
+- Le conducteur doit détenir un permis de conduire valide autorisant la conduite du véhicule utilisé.
+- Le véhicule doit être couvert par une assurance automobile responsabilité civile couvrant l'ensemble des passagers tiers.
+- Le véhicule doit être à jour de son contrôle technique obligatoire.
+4.2 **Plaque d'immatriculation** :
+- Le véhicule doit être immatriculé sous le système SIV français (AA-123-BB) ou équivalent légal. Tout véhicule à vocation commerciale de transport avec chauffeur (VTC, Taxi sans licence) est strictement exclu de la présente plateforme de covoiturage solidaire.`,
 };
 
 export const SEED_FRANCE_PRIVACY_POLICY: LegalDocument = {
@@ -85,24 +109,35 @@ export const SEED_FRANCE_PRIVACY_POLICY: LegalDocument = {
   docType: 'privacy_policy',
   version: '1.0.0',
   language: 'fr',
-  title: 'NEXORA RIDE — Politique de Confidentialité & RGPD (France)',
+  title: 'NEXORA RIDE — Politique de Confidentialité & RGPD (France) [PROJET]',
   effectiveDate: '2026-11-22',
   isActive: true,
-  content: `# NEXORA RIDE — Politique de Confidentialité & RGPD (France)
-**Version : 1.0.0**  
-**Date d'entrée en vigueur : 22 novembre 2026**  
+  content: `# [PROJET / DRAFT] Politique de Confidentialité & Protection des Données (RGPD - France)
+> **AVERTISSEMENT : Document préliminaire soumis à revue juridique avant mise en production.**
 
-NEXORA s'engage à protéger les données personnelles de ses utilisateurs conformément au Règlement Général sur la Protection des Données (RGPD - Règlement UE 2016/679) et à la loi Informatique et Libertés.
+**Version : 1.0.0-DRAFT**  
+**Date d'entrée en vigueur : 22 novembre 2026**  
+**Responsable du traitement : NEXORA Mobility Europe**
+
+Conformément au Règlement Général sur la Protection des Données (RGPD - Règlement UE 2016/679) et à la Loi Informatique et Libertés du 6 janvier 1978 modifiée :
 
 ---
 
-### 1. Données collectées
-- Données d'identité (Nom, prénom, numéro de téléphone, justificatif de permis).
-- Données relatives aux trajets et aux réservations de covoiturage.
-- Historique des acomptes (10 %), crédits 24h et paiements sécurisés.
+### 1. Données Personnelles Collectées
+- **Identité** : Nom, prénom, date de naissance, numéro de téléphone (+33 vérifié).
+- **Justificatifs conducteurs** : Type de pièce d'identité (CNI, Passeport, Titre de séjour - numéros stockés sous forme masquée uniquement), numéro de permis de conduire, immatriculation du véhicule. Les pièces justificatives sont chiffrées au repos dans un compartiment de stockage privé et sécurisé.
+- **Paiements** : Traités exclusivement par Stripe Payments Europe, Ltd. NEXORA ne stocke aucun numéro complet de carte bancaire.
+- **Données de localisation et trajets** : Coordonnées de départ, d'arrivée et d'étapes uniquement dans le cadre de la fourniture du service d'itinéraire.
 
-### 2. Vos droits RGPD
-Vous disposez des droits d'accès, de rectification, de portabilité et d'effacement de vos données personnelles, exerçables directement depuis l'espace Confidentialité de l'application.`,
+### 2. Finalités et Base Juridique
+- Exécution du contrat de service et de mise en relation de covoiturage (Art. 6.1.b RGPD).
+- Respect des obligations légales et de vérification d'identité (Art. 6.1.c RGPD).
+- Prévention de la fraude et sécurisation de la plateforme (Art. 6.1.f RGPD).
+
+### 3. Durée de Conservation & Droit à l'Oubli (RGPD Art. 17)
+- Les données de trajet sont archivées pendant la durée légale applicable.
+- Les documents d'identité et justificatifs de conduite sont conservés pendant une durée maximale de 3 ans après la clôture du compte conducteur.
+- Tout utilisateur peut demander à tout moment l'export complet de ses données personnelles (Article 15) ou l'effacement définitif de son compte et de ses données associées (Article 17) via l'interface dédiée de l'application ou par requête auprès de notre DPO.`,
 };
 
 // ---------------------------------------------------------------------------

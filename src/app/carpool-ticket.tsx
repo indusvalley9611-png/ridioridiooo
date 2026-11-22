@@ -125,31 +125,35 @@ export default function CarpoolTicketScreen() {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Header Banner according to status */}
-        {ticket.status === 'provisional' ? (
+        {ticket.status === 'pending_payment' ? (
           <View style={[styles.successBanner, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
             <View style={[styles.successIconCircle, { backgroundColor: '#D97706' }]}>
               <Ionicons name="time" size={24} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.successTitle, { color: '#92400E' }]}>
-                Réservation Provisoire (Acompte 10 % Réglé)
+                {isFrance ? 'Paiement de l\'acompte en attente' : 'Payment Pending'}
               </Text>
               <Text style={[styles.successSubtitle, { color: '#B45309' }]}>
-                Acompte de {currSymbol}{ticket.advanceAmountPaid} payé. Priorité provisoire : un passager réglant 100 % peut devenir prioritaire jusqu'au départ. Sinon, confirmation automatique !
+                {isFrance
+                  ? `Place bloquée pendant 15 min. Veuillez finaliser le règlement de l'acompte (${currSymbol}${ticket.advanceAmountPaid || Math.round(ticket.totalAmount * 0.10 * 100) / 100}).`
+                  : 'Holding seats pending payment confirmation.'}
               </Text>
             </View>
           </View>
-        ) : ticket.status === 'bumped' ? (
+        ) : ticket.status === 'cancelled' ? (
           <View style={[styles.successBanner, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
             <View style={[styles.successIconCircle, { backgroundColor: '#DC2626' }]}>
-              <Ionicons name="alert-circle" size={24} color="#FFFFFF" />
+              <Ionicons name="close-circle" size={24} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.successTitle, { color: '#991B1B' }]}>
-                Surpassé par un Paiement Intégral (100 %)
+                {isFrance ? 'Réservation Annulée' : 'Booking Cancelled'}
               </Text>
               <Text style={[styles.successSubtitle, { color: '#B91C1C' }]}>
-                Votre acompte de {currSymbol}{ticket.advanceAmountPaid} est 100 % protégé ! Un crédit de réservation a été généré sur votre compte, utilisable jusqu'à 24h après le {ticket.ride.date}.
+                {isFrance
+                  ? 'Trajet annulé. Selon les conditions d\'annulation (>= 24h avant départ ou annulation conducteur), l\'acompte est remboursé via Stripe.'
+                  : 'This booking has been cancelled.'}
               </Text>
             </View>
           </View>
@@ -164,7 +168,7 @@ export default function CarpoolTicketScreen() {
               </Text>
               <Text style={styles.successSubtitle}>
                 {isFrance
-                  ? `Présentez ce billet à ${ticket.ride.driver.name} lors de l'embarquement.`
+                  ? `Présentez votre code PIN à ${ticket.ride.driver.name} lors de la montée à bord.`
                   : `Show this pass to ${ticket.ride.driver.name} when boarding.`}
               </Text>
             </View>
@@ -309,41 +313,34 @@ export default function CarpoolTicketScreen() {
             {isFrance ? (
               <>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Total du Trajet</Text>
-                  <Text style={styles.summaryValBig}>€{ticket.totalAmount}</Text>
+                  <Text style={styles.summaryLabel}>Total du Trajet ({ticket.seatsBooked} place{ticket.seatsBooked > 1 ? 's' : ''})</Text>
+                  <Text style={styles.summaryValBig}>€{ticket.totalAmount.toFixed(2)}</Text>
                 </View>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>
-                    {ticket.paymentType === 'advance_10_percent' ? 'Acompte Réglé (10%)' : 'Paiement Réglé (100%)'}
-                  </Text>
+                  <Text style={styles.summaryLabel}>Acompte Réglé en Ligne (Frais Nexora 10 %)</Text>
                   <Text style={[styles.summaryVal, { color: '#059669', fontWeight: 'bold' }]}>
-                    €{ticket.advanceAmountPaid}
+                    €{(ticket.advanceAmountPaid ?? Math.round(ticket.totalAmount * 0.10 * 100) / 100).toFixed(2)}
                   </Text>
                 </View>
-                {ticket.paymentType === 'advance_10_percent' && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Solde à Régler Directement au Conducteur</Text>
+                  <Text style={[styles.summaryVal, { color: '#D97706', fontWeight: 'bold' }]}>
+                    €{(ticket.remainingAmountDue ?? Math.round(ticket.totalAmount * 0.90 * 100) / 100).toFixed(2)}
+                  </Text>
+                </View>
+                {ticket.paymentStatus && (
                   <View style={styles.summaryRow}>
-                    <Text style={styles.summaryLabel}>Solde restant au conducteur</Text>
-                    <Text style={[styles.summaryVal, { color: '#D97706', fontWeight: 'bold' }]}>
-                      €{ticket.remainingAmountDue}
+                    <Text style={styles.summaryLabel}>Statut du Paiement en Ligne</Text>
+                    <Text style={[styles.summaryVal, { color: ticket.paymentStatus === 'paid' ? '#059669' : '#D97706', fontWeight: '600' }]}>
+                      {ticket.paymentStatus === 'paid' ? 'Acompte Payé (Stripe)' : ticket.paymentStatus === 'refunded' ? 'Remboursé' : ticket.paymentStatus}
                     </Text>
                   </View>
                 )}
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Frais de Service Plateforme (10%)</Text>
-                  <Text style={styles.summaryVal}>€{ticket.platformCommission || (Math.round(ticket.totalAmount * 0.10 * 100) / 100)}</Text>
+                <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, color: '#64748B', lineHeight: 16 }}>
+                    ℹ️ NEXORA ne détient ni ne verse d'argent au conducteur. Le solde de 90 % est réglé directement par le passager au conducteur à bord du véhicule.
+                  </Text>
                 </View>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Reversement Net Conducteur (90%)</Text>
-                  <Text style={styles.summaryVal}>€{ticket.driverPayout || (Math.round(ticket.totalAmount * 0.90 * 100) / 100)}</Text>
-                </View>
-                {ticket.creditExpiryDate && (
-                  <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 6, marginTop: 4 }]}>
-                    <Text style={[styles.summaryLabel, { color: '#0F766E' }]}>Protection Acompte Valable</Text>
-                    <Text style={[styles.summaryVal, { color: '#0F766E', fontSize: 11 }]}>
-                      Jusqu'à 24h après le trajet
-                    </Text>
-                  </View>
-                )}
               </>
             ) : (
               <>

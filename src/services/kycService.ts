@@ -80,6 +80,41 @@ const STORAGE_KEY_DRIVER_KYC = '@nexora_driver_kyc_profile_real';
 const STORAGE_KEY_DRIVER_DRAFT = '@nexora_driver_kyc_draft';
 const STORAGE_KEY_USER_PROFILE = '@nexora_user_personal_profile_real';
 
+// France KYC — ID types (no Aadhaar for FR)
+export const FRANCE_ID_TYPES = [
+  { value: 'cni', label: "Carte nationale d'identité" },
+  { value: 'passeport', label: 'Passeport' },
+  { value: 'titre_sejour', label: 'Titre de séjour' },
+] as const;
+
+// France KYC — Required documents
+export const FRANCE_DRIVER_DOCUMENTS = [
+  { key: 'permis', label: 'Permis de conduire', required: true },
+  { key: 'carte_grise', label: 'Carte grise (certificat d\'immatriculation)', required: true },
+  { key: 'attestation_assurance', label: 'Attestation d\'assurance automobile', required: true },
+] as const;
+
+// France plate format: AA-123-BB (SIV system since 2009)
+export function validateFrenchPlate(plate: string): { valid: boolean; error?: string; normalized: string } {
+  const clean = plate.trim().toUpperCase().replace(/[\s-]+/g, '-');
+  // SIV format: AA-123-BB or legacy FNI format
+  if (/^[A-Z]{2}-\d{3}-[A-Z]{2}$/.test(clean)) {
+    return { valid: true, normalized: clean };
+  }
+  // Legacy FNI: 1234 AB 75 (dept code)
+  if (/^\d{1,4}\s?[A-Z]{1,3}\s?\d{2,3}$/.test(clean.replace(/-/g, ' '))) {
+    return { valid: true, normalized: clean };
+  }
+  return {
+    valid: false,
+    error: "Format d'immatriculation invalide. Format attendu : AA-123-BB (SIV) ou ancien format FNI.",
+    normalized: clean,
+  };
+}
+
+// GDPR retention period for France documents (days)
+export const FRANCE_GDPR_RETENTION_DAYS = 365 * 3; // 3 years after account closure
+
 // Valid Indian State & Union Territory Codes (36)
 const INDIAN_STATE_CODES = new Set([
   'AN', 'AP', 'AR', 'AS', 'BR', 'CH', 'CG', 'DN', 'DD', 'DL',
@@ -100,7 +135,7 @@ export const INITIAL_EMPTY_KYC: DriverKycProfile = {
   status: 'draft',
   drivingLicenseNumber: '',
   drivingLicenseExpiry: '',
-  nationalIdType: 'aadhaar',
+  nationalIdType: 'aadhaar', // Default for India; France uses 'cni' | 'passeport' | 'titre_sejour'
   nationalIdMasked: '',
   vehicle: {
     registrationNumber: '',
