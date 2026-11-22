@@ -26,6 +26,7 @@ import {
   Alert,
   TextInput,
   NativeSyntheticEvent,
+  Modal,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -69,8 +70,8 @@ const OTP_LENGTH = 6;
 const RESEND_TIMEOUT = 30; // 30-second timer per specification
 
 const COUNTRIES = [
-  { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91', badge: '100% Free Community', desc: 'Zero Subscription • No Commission' },
-  { name: 'France', code: 'FR', flag: '🇫🇷', phoneCode: '+33', badge: '10% Advance & Commission', desc: '10% Advance Booking • 10% Platform Fee' },
+  { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' },
+  { name: 'France', code: 'FR', flag: '🇫🇷', phoneCode: '+33' },
 ];
 
 export default function WelcomeScreen() {
@@ -81,9 +82,10 @@ export default function WelcomeScreen() {
   // Screen step: 'details' -> 'otp'
   const [step, setStep] = useState<'details' | 'otp'>('details');
 
-  // Country Selection (Default: India, switchable to France)
+  // Country Selection (Default: India, selectable from modal)
   const [selectedCountryCode, setSelectedCountryCode] = useState<'IN' | 'FR'>('IN');
   const selectedCountry = COUNTRIES.find((c) => c.code === selectedCountryCode) || COUNTRIES[0];
+  const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
 
   // Form Fields
   const [fullName, setFullName] = useState('');
@@ -310,14 +312,6 @@ export default function WelcomeScreen() {
                   <Text style={styles.subheadline}>
                     Verify your phone number to book and offer rides
                   </Text>
-                  <View style={styles.freeBadgeBanner}>
-                    <Ionicons name="sparkles" size={14} color="#059669" />
-                    <Text style={styles.freeBadgeText}>
-                      {selectedCountryCode === 'FR'
-                        ? 'France • 10% Advance Booking • 10% Platform Fee'
-                        : '100% Free in India • Zero Subscription • No Hidden Fees'}
-                    </Text>
-                  </View>
                 </View>
 
                 {error ? (
@@ -352,38 +346,85 @@ export default function WelcomeScreen() {
                   </View>
                 </View>
 
-                {/* 2. Country Selector (India 🇮🇳 & France 🇫🇷) */}
+                {/* 2. Country Dropdown Selector */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Country & Market *</Text>
-                  <View style={styles.countryTabsRow}>
-                    {COUNTRIES.map((c) => {
-                      const isSelected = c.code === selectedCountryCode;
-                      return (
-                        <TouchableOpacity
-                          key={c.code}
-                          style={[styles.countryTabItem, isSelected && styles.countryTabItemActive]}
-                          onPress={() => {
-                            setSelectedCountryCode(c.code as 'IN' | 'FR');
-                            setError(null);
-                            triggerHaptic.selection();
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={styles.countryTabFlag}>{c.flag}</Text>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.countryTabName, isSelected && styles.countryTabNameActive]}>
-                              {c.name}
-                            </Text>
-                            <Text style={styles.countryTabBadge} numberOfLines={1}>
-                              {c.badge}
-                            </Text>
-                          </View>
-                          {isSelected && <Ionicons name="checkmark-circle" size={18} color="#10B981" />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  <Text style={styles.fieldLabel}>Country *</Text>
+                  <TouchableOpacity
+                    style={styles.countryPickerBtn}
+                    onPress={() => {
+                      setIsCountryModalOpen(true);
+                      triggerHaptic.selection();
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.countryPickerLeft}>
+                      <Text style={styles.countryPickerFlag}>{selectedCountry.flag}</Text>
+                      <Text style={styles.countryPickerName}>{selectedCountry.name}</Text>
+                    </View>
+                    <Ionicons name="chevron-down" size={18} color="#64748B" />
+                  </TouchableOpacity>
                 </View>
+
+                {/* Country Selection Modal */}
+                <Modal
+                  visible={isCountryModalOpen}
+                  transparent
+                  animationType="fade"
+                  onRequestClose={() => setIsCountryModalOpen(false)}
+                >
+                  <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setIsCountryModalOpen(false)}
+                  >
+                    <View style={styles.modalCard} onStartShouldSetResponder={() => true}>
+                      <View style={styles.modalHeader}>
+                        <Text style={styles.modalTitle}>Select Country</Text>
+                        <TouchableOpacity
+                          onPress={() => setIsCountryModalOpen(false)}
+                          hitSlop={10}
+                        >
+                          <Ionicons name="close" size={22} color="#64748B" />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={styles.modalList}>
+                        {COUNTRIES.map((c) => {
+                          const isSelected = c.code === selectedCountryCode;
+                          return (
+                            <TouchableOpacity
+                              key={c.code}
+                              style={[
+                                styles.countryModalItem,
+                                isSelected && styles.countryModalItemActive,
+                              ]}
+                              onPress={() => {
+                                setSelectedCountryCode(c.code as 'IN' | 'FR');
+                                setIsCountryModalOpen(false);
+                                setError(null);
+                                triggerHaptic.selection();
+                              }}
+                              activeOpacity={0.7}
+                            >
+                              <Text style={styles.countryModalFlag}>{c.flag}</Text>
+                              <Text
+                                style={[
+                                  styles.countryModalName,
+                                  isSelected && styles.countryModalNameActive,
+                                ]}
+                              >
+                                {c.name} ({c.phoneCode})
+                              </Text>
+                              {isSelected && (
+                                <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+                              )}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </Modal>
 
                 {/* 3. Mobile number */}
                 <View style={styles.fieldGroup}>
@@ -678,56 +719,93 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     padding: 0,
   },
-  freeBadgeBanner: {
+  countryPickerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  freeBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#065F46',
-  },
-  countryTabsRow: {
-    gap: 8,
-  },
-  countryTabItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  countryPickerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
-  countryTabItemActive: {
-    borderColor: '#10B981',
-    backgroundColor: '#F0FDF4',
+  countryPickerFlag: {
+    fontSize: 20,
   },
-  countryTabFlag: {
-    fontSize: 22,
-  },
-  countryTabName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  countryTabNameActive: {
+  countryPickerName: {
+    fontSize: 15,
+    fontWeight: '600',
     color: '#0F172A',
   },
-  countryTabBadge: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 1,
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  modalList: {
+    gap: 8,
+  },
+  countryModalItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  countryModalItemActive: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#10B981',
+  },
+  countryModalFlag: {
+    fontSize: 22,
+  },
+  countryModalName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  countryModalNameActive: {
+    color: '#0F172A',
+    fontWeight: '700',
   },
   countryFlagText: {
     fontSize: 20,
