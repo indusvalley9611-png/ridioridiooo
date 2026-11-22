@@ -86,10 +86,10 @@ Welcome to the NEXORA RIDE community platform. By submitting your driver registr
 5.2 **Non-Discrimination**: You shall not discriminate against or refuse service to any passenger on grounds of religion, race, caste, sex, descent, place of birth, disability, marital status, or sexual orientation.  
 5.3 **Mobile Usage**: Operating hand-held mobile devices while driving without approved hands-free vehicle cradles is prohibited.  
 
-### 6. Platform Fees, Cost-Sharing Economics and Payouts
-6.1 **Pure Cost Recovery**: Seat contributions collected via the Platform are calculated solely on a fuel and maintenance cost-recovery basis, ensuring peer-to-peer non-commercial status under Indian law.  
-6.2 **Platform Maintenance Fee**: NEXORA charges a transparent 12% platform facilitation fee on each confirmed passenger booking to support continuous platform security, routing algorithms, payment gateway infrastructure, and 24x7 SOS emergency assistance.  
-6.3 **Disbursements**: Driver payouts are disbursed via Indian Unified Payments Interface (UPI) or direct NEFT/IMPS bank transfer within 24 hours of successful trip completion and OTP boarding confirmation. Cash surcharges outside the platform are strictly prohibited.  
+### 6. 100% Free Community Cost-Sharing Model (Zero Subscription & Zero Commission)
+6.1 **Free Community Platform**: NEXORA RIDE operates as a 100% free community carpooling and ride-sharing facilitation service across India. There is **NO subscription fee**, **NO membership tier**, **NO driver commission**, and **NO platform booking fee**.  
+6.2 **Direct Peer-to-Peer Cost Sharing**: The price per seat published by the driver represents genuine fuel and toll cost-recovery among co-travellers in accordance with Section 66 of the Motor Vehicles Act, 1988. 100% of the passenger cost-share goes directly to the driver for vehicle operating costs.  
+6.3 **No Platform Deductions**: NEXORA RIDE takes zero cuts, deductions, or commissions from any ride. Co-travellers settle their shared fuel contributions directly via UPI or cash upon boarding.  
 
 ### 7. Tax Obligations
 7.1 You acknowledge sole responsibility for understanding and fulfilling any personal income tax obligations or statutory filings applicable to expense-sharing reimbursements under the Indian Income Tax Act, 1961.  

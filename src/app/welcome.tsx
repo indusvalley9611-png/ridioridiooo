@@ -70,25 +70,7 @@ type TextInputKeyPressEventData = { key: string };
 const OTP_LENGTH = 6;
 const RESEND_TIMEOUT = 30; // 30-second timer per specification
 
-interface CountryOption {
-  name: string;
-  code: string;
-  flag: string;
-  phoneCode: string;
-}
-
-const COUNTRIES: CountryOption[] = [
-  { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' },
-  { name: 'United Arab Emirates', code: 'AE', flag: '🇦🇪', phoneCode: '+971' },
-  { name: 'United States', code: 'US', flag: '🇺🇸', phoneCode: '+1' },
-  { name: 'United Kingdom', code: 'GB', flag: '🇬🇧', phoneCode: '+44' },
-  { name: 'Singapore', code: 'SG', flag: '🇸🇬', phoneCode: '+65' },
-  { name: 'Canada', code: 'CA', flag: '🇨🇦', phoneCode: '+1' },
-  { name: 'Germany', code: 'DE', flag: '🇩🇪', phoneCode: '+49' },
-  { name: 'Australia', code: 'AU', flag: '🇦🇺', phoneCode: '+61' },
-  { name: 'Saudi Arabia', code: 'SA', flag: '🇸🇦', phoneCode: '+966' },
-  { name: 'Qatar', code: 'QA', flag: '🇶🇦', phoneCode: '+974' },
-];
+const INDIA_COUNTRY = { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' };
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -100,15 +82,10 @@ export default function WelcomeScreen() {
 
   // Form Fields
   const [fullName, setFullName] = useState('');
-  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(COUNTRIES[0]);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [inviteCode, setInviteCode] = useState('');
 
   const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'invite' | null>(null);
-
-  // Modal for country picker
-  const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
-  const [countrySearchQuery, setCountrySearchQuery] = useState('');
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
@@ -205,12 +182,6 @@ export default function WelcomeScreen() {
       return;
     }
 
-    if (!selectedCountry) {
-      setError('Please select your country');
-      triggerHaptic.error();
-      return;
-    }
-
     const phoneValidation = validateIndianMobileNumber(phoneNumber);
     if (!phoneValidation.isValid) {
       setError(phoneValidation.error || 'Please enter a valid 10-digit mobile number');
@@ -222,7 +193,7 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactLight();
 
-    const res = await sendOtp(phoneNumber, selectedCountry.phoneCode);
+    const res = await sendOtp(phoneNumber, '+91');
     setIsLoading(false);
 
     if (res.success) {
@@ -254,7 +225,7 @@ export default function WelcomeScreen() {
       phoneNumber,
       otpCode,
       fullName.trim(),
-      selectedCountry.phoneCode
+      '+91'
     );
     setIsLoading(false);
 
@@ -264,8 +235,8 @@ export default function WelcomeScreen() {
       try {
         await kycService.saveUserProfile({
           fullName: fullName.trim(),
-          phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
-          country: selectedCountry.code,
+          phone: `+91 ${phoneNumber.trim()}`,
+          country: 'IN',
         });
       } catch {
         // Non-blocking
@@ -292,13 +263,6 @@ export default function WelcomeScreen() {
     triggerHaptic.impactLight();
     router.replace('/(tabs)');
   };
-
-  // Filtered Country List
-  const filteredCountries = COUNTRIES.filter(
-    (c) =>
-      c.name.toLowerCase().includes(countrySearchQuery.toLowerCase()) ||
-      c.phoneCode.includes(countrySearchQuery)
-  );
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -331,6 +295,12 @@ export default function WelcomeScreen() {
                   <Text style={styles.subheadline}>
                     Verify your phone number to book and offer rides
                   </Text>
+                  <View style={styles.freeBadgeBanner}>
+                    <Ionicons name="sparkles" size={14} color="#059669" />
+                    <Text style={styles.freeBadgeText}>
+                      100% Free in India • Zero Subscription • No Hidden Fees
+                    </Text>
+                  </View>
                 </View>
 
                 {error ? (
@@ -365,18 +335,18 @@ export default function WelcomeScreen() {
                   </View>
                 </View>
 
-                {/* 2. Country */}
+                {/* 2. Country (Fixed to India) */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Country *</Text>
-                  <TouchableOpacity
-                    style={styles.countrySelector}
-                    onPress={() => setIsCountryModalOpen(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.countryFlagText}>{selectedCountry.flag}</Text>
-                    <Text style={styles.countryNameText}>{selectedCountry.name}</Text>
-                    <Ionicons name="chevron-down" size={18} color="#64748B" />
-                  </TouchableOpacity>
+                  <View style={styles.countryFixedBox}>
+                    <View style={styles.countryFlagName}>
+                      <Text style={styles.countryFlagText}>🇮🇳</Text>
+                      <Text style={styles.countryNameText}>India</Text>
+                    </View>
+                    <View style={styles.freePill}>
+                      <Text style={styles.freePillText}>Free Community</Text>
+                    </View>
+                  </View>
                 </View>
 
                 {/* 3. Mobile number */}
@@ -388,13 +358,9 @@ export default function WelcomeScreen() {
                       focusedField === 'phone' && styles.inputWrapperFocused,
                     ]}
                   >
-                    <TouchableOpacity
-                      style={styles.phoneCodeBox}
-                      onPress={() => setIsCountryModalOpen(true)}
-                    >
-                      <Text style={styles.phoneCodeText}>{selectedCountry.phoneCode}</Text>
-                      <Ionicons name="caret-down" size={11} color="#64748B" />
-                    </TouchableOpacity>
+                    <View style={styles.phoneCodeBoxFixed}>
+                      <Text style={styles.phoneCodeText}>+91</Text>
+                    </View>
                     <TextInput
                       style={styles.phoneTextInput}
                       placeholder="98765 43210"
@@ -464,7 +430,7 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>Enter verification code</Text>
                   <Text style={styles.subheadline}>
-                    Code sent via SMS to {selectedCountry.phoneCode} {phoneNumber}
+                    Code sent via SMS to +91 {phoneNumber}
                   </Text>
                 </View>
 
@@ -566,52 +532,6 @@ export default function WelcomeScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* Country Selection Modal */}
-      <Modal visible={isCountryModalOpen} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Country</Text>
-              <TouchableOpacity onPress={() => setIsCountryModalOpen(false)}>
-                <Ionicons name="close" size={24} color="#0F172A" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.searchBox}>
-              <Ionicons name="search" size={16} color="#64748B" style={{ marginRight: 8 }} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search country..."
-                placeholderTextColor="#94A3B8"
-                value={countrySearchQuery}
-                onChangeText={setCountrySearchQuery}
-              />
-            </View>
-
-            <FlatList
-              data={filteredCountries}
-              keyExtractor={(item) => item.code}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.countryItem,
-                    selectedCountry.code === item.code && styles.countryItemActive,
-                  ]}
-                  onPress={() => {
-                    setSelectedCountry(item);
-                    setIsCountryModalOpen(false);
-                  }}
-                >
-                  <Text style={styles.countryItemFlag}>{item.flag}</Text>
-                  <Text style={styles.countryItemName}>{item.name}</Text>
-                  <Text style={styles.countryItemCode}>{item.phoneCode}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -733,6 +653,49 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     padding: 0,
   },
+  freeBadgeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  freeBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  countryFixedBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  countryFlagName: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  freePill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  freePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#15803D',
+  },
   countrySelector: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -748,7 +711,6 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   countryNameText: {
-    flex: 1,
     fontSize: 15,
     fontWeight: '600',
     color: '#0F172A',
@@ -762,6 +724,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     height: 48,
     overflow: 'hidden',
+  },
+  phoneCodeBoxFixed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    backgroundColor: '#F1F5F9',
+    borderRightWidth: 1.5,
+    borderRightColor: '#E2E8F0',
+    height: '100%',
   },
   phoneCodeBox: {
     flexDirection: 'row',
@@ -920,69 +891,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#94A3B8',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '75%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 42,
-    marginBottom: 12,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0F172A',
-  },
-  countryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  countryItemActive: {
-    backgroundColor: '#F0FDFA',
-  },
-  countryItemFlag: {
-    fontSize: 22,
-    marginRight: 12,
-  },
-  countryItemName: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-  countryItemCode: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '500',
   },
 });

@@ -18,7 +18,7 @@ import { legalService } from './legalService';
 import { generateUUID } from '../utils/validation';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
-export type CountryCode = 'IN' | 'US' | 'GB' | 'AE' | 'GLOBAL';
+export type CountryCode = 'IN';
 
 export interface DriverKycProfile {
   userId: string;
@@ -188,49 +188,32 @@ export function validateDrivingLicense(
     if (!expRes.valid) return { valid: false, error: expRes.error, normalized: clean };
   }
 
-  if (country === 'IN') {
-    if (clean.length < 15 || clean.length > 16) {
-      return {
-        valid: false,
-        error: 'Indian DL must be 15 or 16 alphanumeric characters (e.g. DL1420110012345 or KA0120180012345).',
-        normalized: clean,
-      };
-    }
-    const state = clean.substring(0, 2);
-    if (!INDIAN_STATE_CODES.has(state)) {
-      return {
-        valid: false,
-        error: `Invalid Indian State RTO code '${state}'. Must be a valid 2-letter state code (e.g. KA, DL, MH, TN).`,
-        normalized: clean,
-      };
-    }
-    const yearStr = clean.substring(4, 8);
-    const issueYear = parseInt(yearStr, 10);
-    const currentYear = new Date().getFullYear();
-    if (isNaN(issueYear) || issueYear < 1970 || issueYear > currentYear) {
-      return {
-        valid: false,
-        error: `Invalid issue year in DL (${yearStr}). Must be between 1970 and ${currentYear}.`,
-        normalized: clean,
-      };
-    }
-    return { valid: true, normalized: clean };
+  // Indian Driving Licence Validation
+  if (clean.length < 15 || clean.length > 16) {
+    return {
+      valid: false,
+      error: 'Indian DL must be 15 or 16 alphanumeric characters (e.g. DL1420110012345 or KA0120180012345).',
+      normalized: clean,
+    };
   }
-
-  if (country === 'US') {
-    if (clean.length < 7 || clean.length > 12) {
-      return { valid: false, error: "US Driver's License must be 7-12 characters.", normalized: clean };
-    }
-    return { valid: true, normalized: clean };
+  const state = clean.substring(0, 2);
+  if (!INDIAN_STATE_CODES.has(state)) {
+    return {
+      valid: false,
+      error: `Invalid Indian State RTO code '${state}'. Must be a valid 2-letter state code (e.g. KA, DL, MH, TN).`,
+      normalized: clean,
+    };
   }
-
-  if (country === 'GB') {
-    if (clean.length < 16) {
-      return { valid: false, error: 'UK DVLA Driver Licence must be 16 characters.', normalized: clean };
-    }
-    return { valid: true, normalized: clean };
+  const yearStr = clean.substring(4, 8);
+  const issueYear = parseInt(yearStr, 10);
+  const currentYear = new Date().getFullYear();
+  if (isNaN(issueYear) || issueYear < 1970 || issueYear > currentYear) {
+    return {
+      valid: false,
+      error: `Invalid issue year in DL (${yearStr}). Must be between 1970 and ${currentYear}.`,
+      normalized: clean,
+    };
   }
-
   return { valid: true, normalized: clean };
 }
 
@@ -293,38 +276,24 @@ export function validateVehicleRC(
 }
 
 /**
- * Validates National ID without storing raw number
+ * Validates Indian National ID (Aadhaar / PAN) without storing raw number
  */
 export function validateNationalId(
   rawId: string,
-  country: CountryCode
+  country: CountryCode = 'IN'
 ): { valid: boolean; error?: string; masked: string } {
-  const clean = rawId.replace(/[^A-Za-z0-9]/g, '');
-
-  if (country === 'IN') {
-    const digitsOnly = rawId.replace(/\D/g, '');
-    if (digitsOnly.length === 4) {
-      return { valid: true, masked: `•••• •••• ${digitsOnly}` };
-    }
-    if (digitsOnly.length === 12) {
-      return { valid: true, masked: `•••• •••• ${digitsOnly.slice(-4)}` };
-    }
-    return {
-      valid: false,
-      error: 'Please provide either the last 4 digits (e.g. 8842) or your 12-digit Aadhaar number.',
-      masked: '',
-    };
+  const digitsOnly = rawId.replace(/\D/g, '');
+  if (digitsOnly.length === 4) {
+    return { valid: true, masked: `•••• •••• ${digitsOnly}` };
   }
-
-  if (clean.length < 4) {
-    return {
-      valid: false,
-      error: 'Please provide at least the last 4 characters of your Government ID.',
-      masked: '',
-    };
+  if (digitsOnly.length === 12) {
+    return { valid: true, masked: `•••• •••• ${digitsOnly.slice(-4)}` };
   }
-
-  return { valid: true, masked: `•••• ${clean.slice(-4)}` };
+  return {
+    valid: false,
+    error: 'Please provide either the last 4 digits (e.g. 8842) or your 12-digit Aadhaar number.',
+    masked: '',
+  };
 }
 
 // ─── KYC SERVICE CLASS ─────────────────────────────────────────────────

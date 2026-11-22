@@ -54,14 +54,6 @@ interface DocumentFile {
   ext: string;
 }
 
-const COUNTRIES: { code: CountryCode; label: string; flag: string; dlLabel: string; idLabel: string }[] = [
-  { code: 'IN', label: 'India', flag: '🇮🇳', dlLabel: 'MoRTH Driving License', idLabel: 'Aadhaar (Last 4 Digits)' },
-  { code: 'US', label: 'United States', flag: '🇺🇸', dlLabel: "State Driver's License", idLabel: 'SSN (Last 4 Digits)' },
-  { code: 'GB', label: 'United Kingdom', flag: '🇬🇧', dlLabel: 'DVLA Driving Licence', idLabel: 'National Insurance (Last 4)' },
-  { code: 'AE', label: 'UAE', flag: '🇦🇪', dlLabel: 'UAE Driving License', idLabel: 'Emirates ID (Last 4)' },
-  { code: 'GLOBAL', label: 'Global / Other', flag: '🌐', dlLabel: 'International Driving Permit', idLabel: 'Passport / National ID' },
-];
-
 export default function DriverVerificationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -75,8 +67,8 @@ export default function DriverVerificationScreen() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [hasDraft, setHasDraft] = useState(false);
 
-  // Step 1: Personal
-  const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
+  // Step 1: Personal (Strictly India & Free Platform)
+  const selectedCountry: CountryCode = 'IN';
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [email, setEmail] = useState('');
@@ -137,7 +129,6 @@ export default function DriverVerificationScreen() {
       if (p.email) setEmail(p.email);
       if (p.address) setAddress(p.address);
       if (p.city) setCity(p.city);
-      if (p.countryCode) setSelectedCountry(p.countryCode);
       if (p.drivingLicenseNumber) setDlNumber(p.drivingLicenseNumber);
       if (p.drivingLicenseExpiry) setDlExpiry(p.drivingLicenseExpiry);
       if (p.nationalIdMasked) setNationalIdRaw(p.nationalIdMasked.replace(/[^0-9]/g, ''));
@@ -677,6 +668,14 @@ export default function DriverVerificationScreen() {
         </View>
       )}
 
+      {/* Free Model Announcement Banner */}
+      <View style={styles.freeDriverBanner}>
+        <Ionicons name="sparkles" size={15} color="#059669" />
+        <Text style={styles.freeDriverBannerText}>
+          100% Free Verification in India • Zero Subscription • 0% Commission
+        </Text>
+      </View>
+
       <ScrollView contentContainerStyle={styles.formScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* ── STEP 1: PERSONAL DETAILS ── */}
         {step === 1 && (
@@ -684,21 +683,21 @@ export default function DriverVerificationScreen() {
             <Text style={styles.cardTitle}>1. Personal Information</Text>
             <Text style={styles.cardSub}>Details must match your official Government Driving Licence.</Text>
 
-            {/* Country Selector */}
-            <Text style={styles.inputLabel}>COUNTRY OF OPERATION *</Text>
-            <View style={styles.countryRow}>
-              {COUNTRIES.map((c) => (
-                <TouchableOpacity
-                  key={c.code}
-                  style={[styles.countryChip, selectedCountry === c.code && styles.countryChipActive]}
-                  onPress={() => setSelectedCountry(c.code)}
-                >
-                  <Text style={styles.countryChipFlag}>{c.flag}</Text>
-                  <Text style={[styles.countryChipText, selectedCountry === c.code && styles.countryChipTextActive]}>
-                    {c.label}
+            {/* Operating Jurisdiction (India Fixed) */}
+            <Text style={styles.inputLabel}>OPERATING JURISDICTION *</Text>
+            <View style={styles.indiaLockedCard}>
+              <View style={styles.indiaLockedHeader}>
+                <Text style={styles.indiaFlag}>🇮🇳</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.indiaLockedTitle}>India (Domestic Intercity Carpool)</Text>
+                  <Text style={styles.indiaLockedSub}>
+                    Motor Vehicles Act, 1988 • Section 66 Non-Commercial Cost Sharing
                   </Text>
-                </TouchableOpacity>
-              ))}
+                </View>
+                <View style={styles.indiaFreePill}>
+                  <Text style={styles.indiaFreePillText}>100% Free</Text>
+                </View>
+              </View>
             </View>
 
             {/* Full Name */}
@@ -1009,7 +1008,7 @@ export default function DriverVerificationScreen() {
               <Text style={styles.reviewRow}>DOB: <Text style={styles.reviewRowBold}>{dateOfBirth}</Text></Text>
               <Text style={styles.reviewRow}>Phone: <Text style={styles.reviewRowBold}>{phone}</Text></Text>
               <Text style={styles.reviewRow}>Address: <Text style={styles.reviewRowBold}>{address}, {city}</Text></Text>
-              <Text style={styles.reviewRow}>Country: <Text style={styles.reviewRowBold}>{selectedCountry}</Text></Text>
+              <Text style={styles.reviewRow}>Jurisdiction: <Text style={styles.reviewRowBold}>India 🇮🇳 (100% Free Model)</Text></Text>
             </View>
 
             {/* Summary Section 2: Documents */}
@@ -1088,7 +1087,7 @@ export default function DriverVerificationScreen() {
                     <Text style={styles.legalLink} onPress={() => handleOpenTerms('privacy_policy')}>
                       Privacy Policy
                     </Text>{' '}
-                    for {selectedCountry}.
+                    for India.
                   </Text>
                 </TouchableOpacity>
 
@@ -1102,7 +1101,7 @@ export default function DriverVerificationScreen() {
                     {declarationLicenceInsurance && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    I confirm I hold a valid driving licence and valid vehicle insurance as required by the laws of {selectedCountry}.
+                    I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1315,6 +1314,62 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: '#064E3B',
+  },
+  freeDriverBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    borderRadius: 10,
+  },
+  freeDriverBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065F46',
+    flex: 1,
+  },
+  indiaLockedCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 6,
+  },
+  indiaLockedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  indiaFlag: {
+    fontSize: 24,
+  },
+  indiaLockedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  indiaLockedSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  indiaFreePill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  indiaFreePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#15803D',
   },
   countryRow: {
     flexDirection: 'row',

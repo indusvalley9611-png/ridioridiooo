@@ -49,18 +49,6 @@ export const ALL_SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', countryCode: 'IN' },
   { code: 'mr', name: 'Marathi', nativeName: 'मराठी', countryCode: 'IN' },
   { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી', countryCode: 'IN' },
-
-  // Middle East
-  { code: 'ar', name: 'Arabic', nativeName: 'العربية', countryCode: 'AE' },
-
-  // Americas & Europe
-  { code: 'es', name: 'Spanish', nativeName: 'Español', countryCode: 'US' },
-  { code: 'fr', name: 'French', nativeName: 'Français', countryCode: 'CA' },
-  { code: 'de', name: 'German', nativeName: 'Deutsch', countryCode: 'DE' },
-
-  // Asia Pacific
-  { code: 'zh', name: 'Chinese', nativeName: '中文', countryCode: 'SG' },
-  { code: 'ms', name: 'Malay', nativeName: 'Bahasa Melayu', countryCode: 'SG' },
 ];
 
 export const COUNTRY_LANGUAGES: Record<
@@ -71,51 +59,6 @@ export const COUNTRY_LANGUAGES: Record<
     countryName: 'India',
     flag: '🇮🇳',
     languageCodes: ['en', 'hi', 'kn', 'ta', 'te', 'ml', 'bn', 'pa', 'mr', 'gu'],
-  },
-  AE: {
-    countryName: 'United Arab Emirates',
-    flag: '🇦🇪',
-    languageCodes: ['en', 'ar', 'hi'],
-  },
-  SA: {
-    countryName: 'Saudi Arabia',
-    flag: '🇸🇦',
-    languageCodes: ['en', 'ar'],
-  },
-  QA: {
-    countryName: 'Qatar',
-    flag: '🇶🇦',
-    languageCodes: ['en', 'ar'],
-  },
-  US: {
-    countryName: 'United States',
-    flag: '🇺🇸',
-    languageCodes: ['en', 'es'],
-  },
-  GB: {
-    countryName: 'United Kingdom',
-    flag: '🇬🇧',
-    languageCodes: ['en'],
-  },
-  CA: {
-    countryName: 'Canada',
-    flag: '🇨🇦',
-    languageCodes: ['en', 'fr'],
-  },
-  AU: {
-    countryName: 'Australia',
-    flag: '🇦🇺',
-    languageCodes: ['en'],
-  },
-  DE: {
-    countryName: 'Germany',
-    flag: '🇩🇪',
-    languageCodes: ['en', 'de'],
-  },
-  SG: {
-    countryName: 'Singapore',
-    flag: '🇸🇬',
-    languageCodes: ['en', 'zh', 'ms', 'ta'],
   },
 };
 

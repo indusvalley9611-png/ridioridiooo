@@ -176,21 +176,10 @@ export const COMPREHENSIVE_CITIES: PlaceSuggestion[] = [
   { placeId: 'city-panaji', name: 'Panaji (North Goa)', address: 'Goa, India', coordinates: { latitude: 15.4909, longitude: 73.8278 }, isDemo: false },
   { placeId: 'city-margao', name: 'Margao (South Goa)', address: 'Goa, India', coordinates: { latitude: 15.2832, longitude: 73.9862 }, isDemo: false },
   { placeId: 'city-pondicherry', name: 'Puducherry (Pondicherry)', address: 'Puducherry, India', coordinates: { latitude: 11.9416, longitude: 79.8083 }, isDemo: false },
-
-  // ── Major Global Transit Cities ──
-  { placeId: 'global-dubai', name: 'Dubai', address: 'United Arab Emirates', coordinates: { latitude: 25.2048, longitude: 55.2708 }, isDemo: false },
-  { placeId: 'global-abudhabi', name: 'Abu Dhabi', address: 'United Arab Emirates', coordinates: { latitude: 24.4539, longitude: 54.3773 }, isDemo: false },
-  { placeId: 'global-sharjah', name: 'Sharjah', address: 'United Arab Emirates', coordinates: { latitude: 25.3463, longitude: 55.4209 }, isDemo: false },
-  { placeId: 'global-singapore', name: 'Singapore', address: 'Singapore', coordinates: { latitude: 1.3521, longitude: 103.8198 }, isDemo: false },
-  { placeId: 'global-london', name: 'London', address: 'United Kingdom', coordinates: { latitude: 51.5074, longitude: -0.1278 }, isDemo: false },
-  { placeId: 'global-newyork', name: 'New York City', address: 'New York, USA', coordinates: { latitude: 40.7128, longitude: -74.0060 }, isDemo: false },
-  { placeId: 'global-sanfrancisco', name: 'San Francisco', address: 'California, USA', coordinates: { latitude: 37.7749, longitude: -122.4194 }, isDemo: false },
-  { placeId: 'global-toronto', name: 'Toronto', address: 'Ontario, Canada', coordinates: { latitude: 43.6532, longitude: -79.3832 }, isDemo: false },
-  { placeId: 'global-sydney', name: 'Sydney', address: 'New South Wales, Australia', coordinates: { latitude: -33.8688, longitude: 151.2093 }, isDemo: false },
-  { placeId: 'global-paris', name: 'Paris', address: 'France', coordinates: { latitude: 48.8566, longitude: 2.3522 }, isDemo: false },
-  { placeId: 'global-berlin', name: 'Berlin', address: 'Germany', coordinates: { latitude: 52.5200, longitude: 13.4050 }, isDemo: false },
-  { placeId: 'global-riyadh', name: 'Riyadh', address: 'Saudi Arabia', coordinates: { latitude: 24.7136, longitude: 46.6753 }, isDemo: false },
-  { placeId: 'global-doha', name: 'Doha', address: 'Qatar', coordinates: { latitude: 25.2854, longitude: 51.5310 }, isDemo: false },
+  { placeId: 'city-shimla', name: 'Shimla', address: 'Himachal Pradesh, India', coordinates: { latitude: 31.1048, longitude: 77.1734 }, isDemo: false },
+  { placeId: 'city-manali', name: 'Manali', address: 'Himachal Pradesh, India', coordinates: { latitude: 32.2432, longitude: 77.1892 }, isDemo: false },
+  { placeId: 'city-dehradun', name: 'Dehradun', address: 'Uttarakhand, India', coordinates: { latitude: 30.3165, longitude: 78.0322 }, isDemo: false },
+  { placeId: 'city-rishikesh', name: 'Rishikesh', address: 'Uttarakhand, India', coordinates: { latitude: 30.0869, longitude: 78.2676 }, isDemo: false },
 ];
 
 export class RealGeocodingProvider implements GeocodingProvider {
