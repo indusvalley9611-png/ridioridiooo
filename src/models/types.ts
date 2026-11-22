@@ -78,7 +78,7 @@ export interface PlaceSuggestion {
   district?: string;
   state?: string;
   postcode?: string;
-  category?: 'city' | 'town' | 'village' | 'commune' | 'locality' | 'street' | 'station' | 'airport' | 'poi' | 'district' | 'state';
+  category?: 'city' | 'town' | 'village' | 'commune' | 'locality' | 'street' | 'station' | 'airport' | 'poi' | 'district' | 'state' | 'amenity';
 }
 
 /** Provider for geocoding & place search */

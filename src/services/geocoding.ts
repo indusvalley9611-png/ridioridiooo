@@ -418,7 +418,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
   ): Promise<PlaceSuggestion[]> {
     const results: PlaceSuggestion[] = [];
     const encoded = encodeURIComponent(query.trim());
-    const url = `https://nominatim.openstreetmap.org/search?q=${encoded}&countrycodes=${countryCodeParam}&format=json&limit=12&addressdetails=1`;
+    const url = `https://nominatim.openstreetmap.org/search?q=${encoded}&countrycodes=${countryCodeParam}&format=json&limit=20&addressdetails=1&extratags=1&namedetails=1`;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
@@ -446,14 +446,23 @@ export class RealGeocodingProvider implements GeocodingProvider {
           }
 
           const addr = item.address || {};
+          const nameDetails = item.namedetails || {};
+          const extraTags = item.extratags || {};
+
+          // For amenities/POIs (university, hostel, hospital, etc.), use the item name directly
           const shortName =
             item.name ||
+            nameDetails['name:en'] ||
+            nameDetails.name ||
+            extraTags.name ||
+            addr.amenity ||
+            addr.building ||
             addr.village ||
             addr.hamlet ||
             addr.town ||
             addr.city ||
             addr.suburb ||
-            item.display_name.split(',')[0];
+            (item.display_name || '').split(',')[0];
 
           const district = addr.county || addr.state_district || addr.district || '';
           const state = addr.state || '';
@@ -484,7 +493,22 @@ export class RealGeocodingProvider implements GeocodingProvider {
             district,
             state,
             postcode,
-            category: addr.village || addr.hamlet ? 'village' : addr.town ? 'town' : addr.city ? 'city' : 'locality',
+            category:
+              item.type === 'university' || item.type === 'college' || extraTags?.amenity === 'university'
+                ? 'amenity'
+                : item.type === 'hostel' || extraTags?.amenity === 'hostel'
+                ? 'amenity'
+                : item.type === 'hospital' || item.type === 'clinic'
+                ? 'amenity'
+                : item.type === 'station' || item.type === 'stop_area'
+                ? 'station'
+                : addr.village || addr.hamlet
+                ? 'village'
+                : addr.town
+                ? 'town'
+                : addr.city
+                ? 'city'
+                : 'locality',
           };
 
           this.cacheResolvedLocation(suggestion);

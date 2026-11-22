@@ -20,6 +20,7 @@ import {
   ActivityIndicator,
   Keyboard,
   Alert,
+  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -80,6 +81,81 @@ export default function LocationSearchScreen() {
   const dropInputRef = useRef<any>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSeqRef = useRef(0);
+
+  // ── Voice Search State ─────────────────────────────────────────────────────
+  const [isListening, setIsListening] = useState(false);
+  const [listeningFor, setListeningFor] = useState<ActiveField | null>(null);
+  const recognitionRef = useRef<any>(null);
+  // Stable ref to handleQuerySearch so startVoiceSearch can call it without circular dep
+  const handleQuerySearchRef = useRef<(text: string, country: CountryCode) => void>(() => {});
+
+  const startVoiceSearch = useCallback((field: ActiveField) => {
+    // Web Speech API — works in Chrome/Edge on web
+    const SpeechRecognition =
+      (typeof window !== 'undefined' &&
+        ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
+      null;
+
+    if (!SpeechRecognition) {
+      Alert.alert(
+        'Voice Search Unavailable',
+        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // Stop any active session first
+    if (recognitionRef.current) {
+      recognitionRef.current.abort();
+      recognitionRef.current = null;
+    }
+
+    if (isListening && listeningFor === field) {
+      setIsListening(false);
+      setListeningFor(null);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
+
+    recognition.onstart = () => {
+      setIsListening(true);
+      setListeningFor(field);
+    };
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setIsListening(false);
+      setListeningFor(null);
+      if (field === 'pickup') {
+        setPickupText(transcript);
+        setActiveField('pickup');
+        handleQuerySearchRef.current(transcript, activeCountry);
+      } else {
+        setDropText(transcript);
+        setActiveField('destination');
+        handleQuerySearchRef.current(transcript, activeCountry);
+      }
+    };
+
+    recognition.onerror = () => {
+      setIsListening(false);
+      setListeningFor(null);
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      setListeningFor(null);
+    };
+
+    recognition.start();
+  }, [isListening, listeningFor, activeCountry]);
 
   // Safe Back Navigation
   const handleBack = () => {
@@ -156,6 +232,9 @@ export default function LocationSearchScreen() {
       }
     }, DEBOUNCE_MS);
   }, []);
+
+  // Keep ref in sync so voice search can call it
+  handleQuerySearchRef.current = handleQuerySearch;
 
   // Handle typing in Pickup field
   const handlePickupChange = (text: string) => {
@@ -393,6 +472,22 @@ export default function LocationSearchScreen() {
                 <Ionicons name="add" size={20} color="#64748B" />
               </TouchableOpacity>
             )}
+            {/* 🎤 Voice Search — Pickup */}
+            <TouchableOpacity
+              onPress={() => startVoiceSearch('pickup')}
+              hitSlop={8}
+              style={[
+                styles.micBtn,
+                isListening && listeningFor === 'pickup' && styles.micBtnActive,
+              ]}
+              accessibilityLabel="Voice search pickup"
+            >
+              <Ionicons
+                name={isListening && listeningFor === 'pickup' ? 'mic' : 'mic-outline'}
+                size={20}
+                color={isListening && listeningFor === 'pickup' ? '#EF4444' : '#64748B'}
+              />
+            </TouchableOpacity>
           </View>
 
           {/* Divider */}
@@ -431,6 +526,22 @@ export default function LocationSearchScreen() {
                 <Ionicons name="close-circle" size={18} color="#94A3B8" />
               </TouchableOpacity>
             )}
+            {/* 🎤 Voice Search — Drop */}
+            <TouchableOpacity
+              onPress={() => startVoiceSearch('destination')}
+              hitSlop={8}
+              style={[
+                styles.micBtn,
+                isListening && listeningFor === 'destination' && styles.micBtnActive,
+              ]}
+              accessibilityLabel="Voice search destination"
+            >
+              <Ionicons
+                name={isListening && listeningFor === 'destination' ? 'mic' : 'mic-outline'}
+                size={20}
+                color={isListening && listeningFor === 'destination' ? '#EF4444' : '#64748B'}
+              />
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -446,6 +557,19 @@ export default function LocationSearchScreen() {
           <Text style={styles.mapPillText}>{isFrance ? 'Carte' : 'Map'}</Text>
         </TouchableOpacity>
       </View>
+
+      {/* ─── Listening Banner ─── */}
+      {isListening && (
+        <View style={styles.listeningBanner}>
+          <Ionicons name="mic" size={18} color="#EF4444" />
+          <Text style={styles.listeningText}>
+            {isFrance ? '🎤 Écoute en cours...' : '🎤 Listening... Speak your location'}
+          </Text>
+          <TouchableOpacity onPress={() => { recognitionRef.current?.abort?.(); setIsListening(false); setListeningFor(null); }}>
+            <Ionicons name="stop-circle-outline" size={20} color="#EF4444" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ─── Search Loading Indicator ─── */}
       {isSearching && (
@@ -694,6 +818,35 @@ const styles = StyleSheet.create({
   },
   plusBtn: {
     padding: 4,
+  },
+  micBtn: {
+    padding: 6,
+    marginLeft: 2,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micBtnActive: {
+    backgroundColor: '#FEF2F2',
+  },
+  listeningBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderLeftWidth: 3,
+    borderLeftColor: '#EF4444',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    marginHorizontal: spacing.lg,
+    marginBottom: 4,
+    borderRadius: borderRadius.md,
+  },
+  listeningText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#EF4444',
   },
   routeDivider: {
     height: 1,
