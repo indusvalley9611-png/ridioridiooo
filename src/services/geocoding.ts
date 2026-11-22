@@ -27,6 +27,42 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GeocodingProvider, PlaceSuggestion, ResolvedLocation } from '@/models/types';
 import { countryService, type CountryCode, INDIA_CONFIG, FRANCE_CONFIG } from './countryService';
 
+// ─── QUERY RELAXATION HELPERS (Handles long or descriptive queries like 'presidency university girls and boys hostel') ───
+const NOISE_TOKENS = new Set([
+  'girls', 'boys', 'hostel', 'hostels', 'pg', 'mess', 'canteen', 'campus',
+  'gate', 'gates', 'block', 'blocks', 'tower', 'towers', 'building', 'buildings',
+  'phase', 'stage', 'floor', 'room', 'and', '&', 'near', 'opp', 'opposite',
+  'behind', 'beside', 'front', 'platform', 'terminal', 'entry', 'exit',
+  'dept', 'department', 'wing', 'branch'
+]);
+
+function getRelaxedQueries(rawQuery: string): string[] {
+  const candidates: string[] = [];
+  const words = rawQuery.trim().toLowerCase().split(/\s+/);
+  if (words.length <= 1) return candidates;
+
+  // 1. Filter out noise tokens and trailing single-character / single-digit identifiers (e.g. gate 2 -> gate removed, 2 removed)
+  const filtered = words.filter((w, idx) => {
+    if (NOISE_TOKENS.has(w)) return false;
+    if (idx > 0 && /^\d{1,2}$/.test(w) && NOISE_TOKENS.has(words[idx - 1])) return false;
+    return true;
+  });
+
+  const relaxed1 = filtered.join(' ');
+  if (relaxed1 && relaxed1 !== rawQuery.trim().toLowerCase() && filtered.length >= 2) {
+    candidates.push(relaxed1);
+  }
+
+  // 2. If more than 2 words, take top 2 keywords (e.g. 'presidency university')
+  if (filtered.length > 2) {
+    candidates.push(filtered.slice(0, 2).join(' '));
+  } else if (words.length > 2) {
+    candidates.push(words.slice(0, 2).join(' '));
+  }
+
+  return Array.from(new Set(candidates));
+}
+
 // ─── BUILT-IN GEOGRAPHICAL SEED DATA (0ms Instant Pre-Render) ───────────────
 
 export const INDIA_SEED_LOCATIONS: PlaceSuggestion[] = [
@@ -362,6 +398,54 @@ export class RealGeocodingProvider implements GeocodingProvider {
       }
     }
 
+    // Query Relaxation for France (same as India — handles descriptive queries)
+    if (results.length === 0) {
+      const relaxedQueries = getRelaxedQueries(query);
+      for (const relaxed of relaxedQueries) {
+        try {
+          const banUrl = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(relaxed)}&limit=10&autocomplete=1`;
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 3200);
+          const res = await fetch(banUrl, { signal: controller.signal });
+          clearTimeout(timeout);
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.features?.length > 0) {
+              for (const feat of data.features) {
+                const props = feat.properties || {};
+                const coords = feat.geometry?.coordinates;
+                if (!coords || coords.length < 2) continue;
+                const lat = coords[1];
+                const lon = coords[0];
+                if (!countryService.isCoordinatesInCountry({ latitude: lat, longitude: lon }, 'FR')) continue;
+                const name = props.name || props.city || props.label;
+                const postcode = props.postcode || '';
+                const city = props.city || '';
+                const context = props.context || '';
+                let displayAddress = props.label || `${name}, ${context}, France`;
+                if (context) displayAddress = `${postcode ? postcode + ' ' : ''}${city || name}, ${context}, France`;
+                results.push({
+                  placeId: `ban-${props.id || `${lat.toFixed(4)}_${lon.toFixed(4)}`}`,
+                  name,
+                  address: displayAddress,
+                  coordinates: { latitude: lat, longitude: lon },
+                  isDemo: false,
+                  countryCode: 'FR',
+                  district: context.split(',')[1]?.trim() || context.split(',')[0]?.trim(),
+                  state: context.split(',')[2]?.trim() || context,
+                  postcode,
+                  category: props.type === 'municipality' ? 'commune' : props.type === 'locality' ? 'village' : 'street',
+                });
+              }
+              if (results.length > 0) break;
+            }
+          }
+        } catch {
+          // Continue to next candidate
+        }
+      }
+    }
+
     return results;
   }
 
@@ -402,6 +486,34 @@ export class RealGeocodingProvider implements GeocodingProvider {
         results.push(...photonResults);
       } catch {
         // Safe fallback
+      }
+    }
+
+    // Provider 3: Intelligent Query Relaxation (if 0 results found for long/descriptive query)
+    // Resolves queries like "presidency university girls and boys hostel" -> "presidency university"
+    if (results.length === 0) {
+      const relaxedQueries = getRelaxedQueries(query);
+      for (const relaxed of relaxedQueries) {
+        try {
+          const relaxedResults = await this.queryNominatim(relaxed, 'in', 'IN');
+          if (relaxedResults.length > 0) {
+            results.push(...relaxedResults);
+            break;
+          }
+        } catch {
+          // Continue to next candidate
+        }
+      }
+
+      if (results.length === 0 && relaxedQueries.length > 0) {
+        try {
+          const photonRelaxed = await this.queryPhoton(relaxedQueries[0], 'IN');
+          if (photonRelaxed.length > 0) {
+            results.push(...photonRelaxed);
+          }
+        } catch {
+          // Safe fallback
+        }
       }
     }
 

@@ -10,6 +10,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { Booking, BookingStatus, CreateBookingPayload, CustomerIdentity } from '@/models/types';
 import { authService } from './authService';
+import { supabase } from './supabaseClient';
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      return { Authorization: `Bearer ${token}` };
+    }
+  } catch {
+    // Session retrieval error
+  }
+  return {};
+}
 
 // Real Verified Customer Identity Resolver
 export async function getActiveCustomer(): Promise<CustomerIdentity> {
@@ -99,12 +113,13 @@ class RideService {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${this.baseUrl}/api/v1/rides`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Customer-Id': CURRENT_CUSTOMER.customerId,
           'Idempotency-Key': key,
+          ...authHeaders,
         },
         body: JSON.stringify(fullPayload),
         signal: controller.signal,
@@ -145,9 +160,10 @@ class RideService {
         ? `${this.baseUrl}/api/v1/rides?status=${statusFilter}`
         : `${this.baseUrl}/api/v1/rides`;
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(url, {
         headers: {
-          'X-Customer-Id': CURRENT_CUSTOMER.customerId,
+          ...authHeaders,
         },
         signal: controller.signal,
       });
@@ -182,9 +198,10 @@ class RideService {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${this.baseUrl}/api/v1/rides/${rideId}`, {
         headers: {
-          'X-Customer-Id': CURRENT_CUSTOMER.customerId,
+          ...authHeaders,
         },
         signal: controller.signal,
       });
@@ -215,11 +232,12 @@ class RideService {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${this.baseUrl}/api/v1/rides/${rideId}/cancel`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Customer-Id': CURRENT_CUSTOMER.customerId,
+          ...authHeaders,
         },
         body: JSON.stringify({ reason }),
         signal: controller.signal,

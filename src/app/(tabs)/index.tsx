@@ -170,6 +170,10 @@ export default function HomeScreen() {
   // Passenger Modal
   const [passengerModalVisible, setPassengerModalVisible] = useState(false);
 
+  // Voice Search (Speech Recognition)
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<any>(null);
 
@@ -278,6 +282,63 @@ export default function HomeScreen() {
       }
     }, DEBOUNCE_MS);
   }, [activeCountry]);
+
+  // ── Voice Search (Web Speech API) ──────────────────────────────────
+  const startVoiceSearch = useCallback(() => {
+    const SpeechRecognition =
+      (typeof window !== 'undefined' &&
+        ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
+      null;
+
+    if (!SpeechRecognition) {
+      Alert.alert(
+        'Voice Search Unavailable',
+        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // Stop any active session first
+    if (recognitionRef.current) {
+      recognitionRef.current.abort();
+      recognitionRef.current = null;
+    }
+
+    if (isListening) {
+      setIsListening(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
+
+    recognition.onstart = () => {
+      setIsListening(true);
+    };
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setIsListening(false);
+      setModalSearchQuery(transcript);
+      handleQueryChange(transcript);
+    };
+
+    recognition.onerror = () => {
+      setIsListening(false);
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognition.start();
+  }, [activeCountry, isListening, handleQueryChange]);
 
   // Selecting a location
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
@@ -727,6 +788,23 @@ export default function HomeScreen() {
               clearButtonMode="while-editing"
             />
             {isSearching && <ActivityIndicator size="small" color="#0284C7" />}
+            <TouchableOpacity
+              onPress={startVoiceSearch}
+              hitSlop={8}
+              style={{
+                marginLeft: 6,
+                padding: 4,
+                borderRadius: 20,
+                backgroundColor: isListening ? '#FEE2E2' : 'transparent',
+              }}
+              accessibilityLabel="Voice search"
+            >
+              <Ionicons
+                name={isListening ? 'mic' : 'mic-outline'}
+                size={22}
+                color={isListening ? '#EF4444' : '#64748B'}
+              />
+            </TouchableOpacity>
           </View>
 
           {/* Quick Popular Cities Pills */}

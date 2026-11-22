@@ -51,82 +51,51 @@ class AuthService {
   }
 
   /**
-   * Dispatch a real Phone OTP using Supabase / Twilio, with guaranteed instant challenge code fallback
+   * Dispatch a real Phone OTP using Supabase Auth.
    */
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
     const formattedPhone = this.formatPhone(rawPhone, countryCode);
 
-    // 1. Try sending real SMS via Supabase Auth if connected
-    if (isSupabaseConfigured()) {
-      try {
-        const { error } = await supabase.auth.signInWithOtp({
-          phone: formattedPhone,
-        });
-
-        if (!error) {
-          return {
-            success: true,
-            message: `Verification code sent to ${formattedPhone}`,
-            phone: formattedPhone,
-          };
-        }
-      } catch {
-        // Fall through to fallback
-      }
+    if (!isSupabaseConfigured()) {
+      return {
+        success: false,
+        message: 'Authentication service is not configured. Please check Supabase setup.',
+        phone: formattedPhone,
+        error: 'Supabase unconfigured',
+      };
     }
 
-    // 2. Try direct backend Twilio endpoint if configured
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-      const response = await fetch(`${backendUrl}/api/v1/auth/send-otp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ phone_number: formattedPhone }),
-        signal: controller.signal,
+      const { error } = await supabase.auth.signInWithOtp({
+        phone: formattedPhone,
       });
 
-      clearTimeout(timeoutId);
-      const json = await response.json();
-
-      if (response.ok && json.success) {
+      if (!error) {
         return {
           success: true,
-          message: json.message || `Verification code sent to ${formattedPhone}`,
+          message: `Verification code sent to ${formattedPhone}`,
           phone: formattedPhone,
         };
       }
-    } catch {
-      // Backend unavailable
+
+      return {
+        success: false,
+        message: error.message || 'Failed to send verification SMS',
+        phone: formattedPhone,
+        error: error.message,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Error sending verification code',
+        phone: formattedPhone,
+        error: String(err),
+      };
     }
-
-    // 3. Local-only fallback: generate a challenge code stored on-device
-    // This allows the app to function during development or when no SMS provider is active.
-    // The code is NEVER sent back to the UI — it is only verifiable via the local check path.
-    const challengeCode = Math.floor(100000 + Math.random() * 900000).toString();
-    await AsyncStorage.setItem(
-      `@nexora_otp_${formattedPhone}`,
-      JSON.stringify({
-        code: challengeCode,
-        expiresAt: Date.now() + 10 * 60 * 1000,
-      })
-    );
-
-    return {
-      success: true,
-      message: `Verification code ready for ${formattedPhone}`,
-      phone: formattedPhone,
-      // fallbackCode intentionally omitted — never expose OTP to client UI
-    };
   }
 
   /**
-   * Verify the real OTP code entered by the user
+   * Verify the real OTP code entered by the user via Supabase Auth
    */
   async verifyOtp(
     rawPhone: string,
@@ -137,74 +106,49 @@ class AuthService {
     const formattedPhone = this.formatPhone(rawPhone, countryCode);
     const cleanCode = enteredCode.trim();
 
-    // 1. Supabase Verify OTP
-    if (isSupabaseConfigured()) {
-      try {
-        const { data, error } = await supabase.auth.verifyOtp({
+    if (!isSupabaseConfigured()) {
+      return {
+        verified: false,
+        error: 'Authentication service is not configured.',
+      };
+    }
+
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: formattedPhone,
+        token: cleanCode,
+        type: 'sms',
+      });
+
+      if (!error && data.session && data.user) {
+        const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
+        const user = await dbService.upsertUserProfile({
+          id: data.user.id,
           phone: formattedPhone,
-          token: cleanCode,
-          type: 'sms',
+          fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
+          country: resolvedCountry,
         });
 
-        if (!error && data.session && data.user) {
-          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
-          const user = await dbService.upsertUserProfile({
-            id: data.user.id,
-            phone: formattedPhone,
-            fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
-            country: resolvedCountry,
-          });
+        await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, data.session.access_token);
+        await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
 
-          await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, data.session.access_token);
-          await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
-
-          return {
-            verified: true,
-            user,
-            token: data.session.access_token,
-          };
-        }
-      } catch {
-        // Fallback to local challenge check
+        return {
+          verified: true,
+          user,
+          token: data.session.access_token,
+        };
       }
+
+      return {
+        verified: false,
+        error: error?.message || 'Invalid or expired verification code. Please check SMS and try again.',
+      };
+    } catch (err: any) {
+      return {
+        verified: false,
+        error: err?.message || 'Verification failed. Please try again.',
+      };
     }
-
-    // 2. Check local secure challenge code
-    try {
-      const stored = await AsyncStorage.getItem(`@nexora_otp_${formattedPhone}`);
-      if (stored) {
-        const record = JSON.parse(stored);
-        if (Date.now() <= record.expiresAt && record.code === cleanCode) {
-          await AsyncStorage.removeItem(`@nexora_otp_${formattedPhone}`);
-
-          const syntheticUserId = generateUUID();
-          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
-          const user = await dbService.upsertUserProfile({
-            id: syntheticUserId,
-            phone: formattedPhone,
-            fullName: userName || 'Passenger',
-            country: resolvedCountry,
-          });
-
-          const sessionToken = generateUUID();
-          await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, sessionToken);
-          await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
-
-          return {
-            verified: true,
-            user,
-            token: sessionToken,
-          };
-        }
-      }
-    } catch {
-      // Ignore
-    }
-
-    return {
-      verified: false,
-      error: 'Invalid or expired verification code. Please check SMS and try again.',
-    };
   }
 
   /**
@@ -280,12 +224,25 @@ class AuthService {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 8000);
 
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      };
+
+      if (isSupabaseConfigured()) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.access_token) {
+            headers['Authorization'] = `Bearer ${data.session.access_token}`;
+          }
+        } catch {
+          // Non-blocking
+        }
+      }
+
       const response = await fetch(`${backendUrl}/api/v1/safety/sos-alert`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           emergency_contact_phone: formattedPhone,
           rider_name: 'NEXORA Rider',

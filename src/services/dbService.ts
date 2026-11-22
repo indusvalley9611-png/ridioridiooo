@@ -153,23 +153,24 @@ class DbService {
       // Ignore
     }
 
-    // Save to Supabase bookings table
+    // Save to Supabase carpool_bookings table
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase.from('bookings').insert([
+        const { data, error } = await supabase.from('carpool_bookings').insert([
           {
             ride_id: booking.rideId,
-            passenger_id: booking.userId,
-            booking_code: booking.bookingCode,
-            boarding_pin: booking.boardingPin,
+            passenger_name: booking.passengerName,
+            passenger_phone: booking.passengerPhone,
             seats_booked: booking.seatsBooked,
-            total_price: booking.totalAmount,
-            status: booking.status,
           },
         ]).select().maybeSingle();
 
         if (!error && data) {
           fullBooking.id = data.id;
+          fullBooking.bookingCode = data.booking_code || fullBooking.bookingCode;
+          fullBooking.boardingPin = data.boarding_pin || fullBooking.boardingPin;
+          fullBooking.totalAmount = data.total_amount ? Number(data.total_amount) : fullBooking.totalAmount;
+          fullBooking.status = data.status || fullBooking.status;
         }
       } catch {
         // Supabase non-blocking
@@ -186,24 +187,24 @@ class DbService {
     if (isSupabaseConfigured() && userId) {
       try {
         const { data, error } = await supabase
-          .from('bookings')
+          .from('carpool_bookings')
           .select('*')
-          .eq('passenger_id', userId)
-          .order('booked_at', { ascending: false });
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
 
         if (!error && Array.isArray(data)) {
           return data.map((b) => ({
             id: b.id,
             rideId: b.ride_id,
-            userId: b.passenger_id,
+            userId: b.user_id,
             bookingCode: b.booking_code,
             boardingPin: b.boarding_pin,
-            passengerName: '',
-            passengerPhone: '',
+            passengerName: b.passenger_name || '',
+            passengerPhone: b.passenger_phone || '',
             seatsBooked: b.seats_booked,
-            totalAmount: Number(b.total_price),
+            totalAmount: Number(b.total_amount || 0),
             status: b.status,
-            createdAt: b.booked_at,
+            createdAt: b.created_at,
           }));
         }
       } catch {
