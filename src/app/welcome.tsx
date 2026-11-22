@@ -274,6 +274,9 @@ export default function WelcomeScreen() {
 
   const handleQuickExplore = async () => {
     try {
+      // Completely wipe any previous/stale auth or profile so Guest Explorer starts clean
+      await authService.signOut();
+      await kycService.clearUserProfile();
       await i18n.setLanguage('en');
     } catch {
       // Non-blocking

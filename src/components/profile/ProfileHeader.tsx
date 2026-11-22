@@ -51,7 +51,8 @@ export function ProfileHeader({
 
   // Calculate profile completion percentage
   let completionScore = 20; // Base account
-  if (displayName && displayName !== 'User' && displayName !== 'NEXORA User') completionScore += 25;
+  const isGuest = !displayName || displayName === 'User' || displayName === 'NEXORA User' || displayName.toLowerCase().includes('guest');
+  if (!isGuest) completionScore += 25;
   if (displayPhone) completionScore += 25;
   if (avatarUrl) completionScore += 15;
   if (isVerified) completionScore += 15;

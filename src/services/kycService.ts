@@ -368,6 +368,22 @@ class KycService {
   }
 
   /**
+   * Completely clear local personal & driver profile storage (e.g. for guest / sign out)
+   */
+  async clearUserProfile(): Promise<void> {
+    try {
+      await AsyncStorage.multiRemove([
+        STORAGE_KEY_USER_PROFILE,
+        STORAGE_KEY_DRIVER_KYC,
+        STORAGE_KEY_DRIVER_DRAFT,
+      ]);
+      this.cachedProfile = null;
+    } catch {
+      // Ignore
+    }
+  }
+
+  /**
    * Save a draft onboarding profile to resume later
    */
   async saveDraft(draft: Partial<DriverKycProfile>): Promise<void> {

@@ -39,7 +39,7 @@ import type { PlaceSuggestion } from '@/models/types';
 export default function PublishRideScreen() {
   const router = useRouter();
   const { t } = useLanguage();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user: authUser } = useAuth();
 
   // Driver Profile & KYC
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
@@ -171,9 +171,9 @@ export default function PublishRideScreen() {
         ]);
         if (isMounted) {
           setSelectedCountry(activeCountry);
-          setKycProfile(kyc);
-          setDriverName(user.fullName || kyc.fullName || '');
-          setDriverPhone(user.phone || kyc.phone || '');
+          setKycProfile(isAuthenticated ? kyc : null);
+          setDriverName(authUser?.fullName || (isAuthenticated ? (user.fullName || kyc.fullName || '') : ''));
+          setDriverPhone(authUser?.phone || (isAuthenticated ? (user.phone || kyc.phone || '') : ''));
           setDlNumber(kyc.drivingLicenseNumber || '');
           if (kyc.vehicle?.registrationNumber) {
             setVehicleRegNumber(kyc.vehicle.registrationNumber);

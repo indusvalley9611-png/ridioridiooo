@@ -111,19 +111,33 @@ export default function ProfileScreen() {
 
   const loadData = useCallback(async () => {
     try {
+      if (!authUser) {
+        // True Guest mode — zero fake, random or stale phone numbers!
+        setKycProfile(null);
+        setUserProfile({
+          fullName: 'Guest Explorer',
+          phone: '',
+          email: '',
+          avatarUrl: undefined,
+        });
+        setEditName('');
+        setEditEmail('');
+        return;
+      }
+
       const [kyc, user] = await Promise.all([
         kycService.getDriverProfile(),
         kycService.getUserProfile(),
       ]);
       setKycProfile(kyc);
       setUserProfile({
-        fullName: authUser?.fullName || user.fullName || kyc.fullName || '',
-        phone: authUser?.phone || user.phone || kyc.phone || '',
-        email: authUser?.email || user.email || '',
-        avatarUrl: authUser?.avatarUrl || user.avatarUrl,
+        fullName: authUser.fullName || user.fullName || kyc.fullName || '',
+        phone: authUser.phone || '',
+        email: authUser.email || user.email || '',
+        avatarUrl: authUser.avatarUrl || user.avatarUrl,
       });
-      setEditName(authUser?.fullName || user.fullName || kyc.fullName || '');
-      setEditEmail(authUser?.email || user.email || '');
+      setEditName(authUser.fullName || user.fullName || kyc.fullName || '');
+      setEditEmail(authUser.email || user.email || '');
     } catch {
       // Keep fallbacks
     }
@@ -256,14 +270,14 @@ export default function ProfileScreen() {
   };
 
   // Derived states
-  const rawDisplayName = userProfile.fullName || kycProfile?.fullName || '';
-  const displayName = rawDisplayName === 'NEXORA Member' || rawDisplayName === 'NEXORA User'
-    ? 'User'
+  const rawDisplayName = authUser ? (userProfile.fullName || kycProfile?.fullName || '') : '';
+  const displayName = !authUser || !rawDisplayName || rawDisplayName === 'NEXORA Member' || rawDisplayName === 'NEXORA User'
+    ? 'Guest Explorer'
     : rawDisplayName;
-  const displayPhone = userProfile.phone || kycProfile?.phone || '';
-  const isKycVerified = kycProfile?.status === 'approved' || kycProfile?.status === 'verified';
-  const hasDl = isKycVerified || !!kycProfile?.drivingLicenseNumber;
-  const hasAadhaar = !!kycProfile?.nationalIdMasked || !!kycProfile?.aadhaarLast4;
+  const displayPhone = authUser?.phone || (authUser ? (userProfile.phone || '') : '');
+  const isKycVerified = authUser ? (kycProfile?.status === 'approved' || kycProfile?.status === 'verified') : false;
+  const hasDl = isKycVerified || Boolean(authUser && kycProfile?.drivingLicenseNumber);
+  const hasAadhaar = Boolean(authUser && (kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4));
 
   const currentCountryCode = userProfile.country || 'IN';
   const countryLangData = getLanguagesForCountry(currentCountryCode);
@@ -385,11 +399,17 @@ export default function ProfileScreen() {
           avatarUrl={userProfile.avatarUrl}
           isVerified={isKycVerified}
           memberSince="Nov 2026"
-          tripsCount={kycProfile?.vehicle ? 1 : 0}
+          tripsCount={authUser && kycProfile?.vehicle ? 1 : 0}
           rating={isKycVerified ? 5.0 : null}
           onAvatarPress={() => setIsPhotoSheetOpen(true)}
           onSaveName={handleSaveInlineName}
-          onAddPhonePress={() => setIsEditProfileOpen(true)}
+          onAddPhonePress={() => {
+            if (!authUser) {
+              router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } });
+            } else {
+              setIsEditProfileOpen(true);
+            }
+          }}
         />
 
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
@@ -398,6 +418,10 @@ export default function ProfileScreen() {
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
           onStartStep={(stepId) => {
+            if (!authUser) {
+              router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } });
+              return;
+            }
             if (stepId === 'phone') {
               setIsEditProfileOpen(true);
             } else {
@@ -839,17 +863,39 @@ export default function ProfileScreen() {
 
           <Text style={styles.inputLabel}>Mobile Phone Number (Verified Account)</Text>
           <View style={styles.readOnlyPhoneBox}>
-            <Ionicons name="shield-checkmark" size={16} color="#059669" />
-            <Text style={styles.readOnlyPhoneText}>
-              {displayPhone || 'No verified phone'}
+            <Ionicons
+              name={displayPhone ? "shield-checkmark" : "alert-circle-outline"}
+              size={16}
+              color={displayPhone ? "#059669" : "#94A3B8"}
+            />
+            <Text style={[styles.readOnlyPhoneText, !displayPhone && { color: '#94A3B8', fontStyle: 'italic' }]}>
+              {displayPhone || 'No phone number linked (Guest account)'}
             </Text>
-            <View style={styles.readOnlyBadge}>
-              <Text style={styles.readOnlyBadgeText}>Verified • Read-only</Text>
+            <View style={[styles.readOnlyBadge, !displayPhone && { backgroundColor: '#F1F5F9' }]}>
+              <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#64748B' }]}>
+                {displayPhone ? 'Verified • Read-only' : 'Unlinked'}
+              </Text>
             </View>
           </View>
           <Text style={styles.readOnlyPhoneHint}>
-            Your mobile number is tied to your verified auth session for passenger safety.
+            {displayPhone
+              ? 'Your mobile number is tied to your verified auth session for passenger safety.'
+              : 'Sign in with your phone number via OTP to verify your account and publish rides.'}
           </Text>
+
+          {!authUser && (
+            <TouchableOpacity
+              style={styles.guestSignInCtaBtn}
+              onPress={() => {
+                setIsEditProfileOpen(false);
+                router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } });
+              }}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="log-in-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Text style={styles.guestSignInCtaText}>Sign In with Phone Number</Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={styles.primarySheetBtn}
@@ -1571,5 +1617,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
+  },
+  guestSignInCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0D9488',
+    paddingVertical: 12,
+    borderRadius: 14,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  guestSignInCtaText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

@@ -258,6 +258,9 @@ class AuthService {
     await AsyncStorage.multiRemove([
       STORAGE_SESSION_TOKEN,
       STORAGE_CURRENT_USER,
+      '@nexora_user_personal_profile_real',
+      '@nexora_driver_kyc_profile_real',
+      '@nexora_driver_kyc_draft',
     ]);
     await dbService.clearSessionData();
   }

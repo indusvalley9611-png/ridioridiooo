@@ -175,7 +175,11 @@ export default function HomeScreen() {
 
   // Load user name on mount & whenever screen focuses
   const refreshUserName = useCallback(async () => {
-    if (authUser && authUser.fullName && authUser.fullName.trim()) {
+    if (!authUser) {
+      setUserName('');
+      return;
+    }
+    if (authUser.fullName && authUser.fullName.trim()) {
       const first = authUser.fullName.trim().split(' ')[0];
       setUserName(first);
       return;
