@@ -22,6 +22,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
+import { StripeService } from '@/services/stripeService';
 import type { CarpoolTicket } from '@/models/carpool';
 import { SafetyModal } from '@/components/safety/SafetyModal';
 
@@ -139,6 +140,37 @@ export default function CarpoolTicketScreen() {
                   ? `Place bloquée pendant 15 min. Veuillez finaliser le règlement de l'acompte (${currSymbol}${ticket.advanceAmountPaid || Math.round(ticket.totalAmount * 0.10 * 100) / 100}).`
                   : 'Holding seats pending payment confirmation.'}
               </Text>
+              {isFrance && (
+                <TouchableOpacity
+                  style={{
+                    marginTop: 10,
+                    backgroundColor: '#D97706',
+                    paddingVertical: 8,
+                    paddingHorizontal: 14,
+                    borderRadius: 8,
+                    alignSelf: 'flex-start',
+                  }}
+                  onPress={async () => {
+                    if (ticket.stripeCheckoutUrl) {
+                      await StripeService.openCheckout(ticket.stripeCheckoutUrl);
+                    } else {
+                      try {
+                        const res = await StripeService.confirmPaymentWithBackend(ticket.bookingId, ticket.stripePaymentIntentId);
+                        if (res.success) {
+                          setTicket({ ...ticket, status: 'confirmed', paymentStatus: 'paid' });
+                          Alert.alert('Succès', 'Paiement confirmé ! Votre billet est maintenant validé.');
+                        }
+                      } catch (e: any) {
+                        Alert.alert('Notice', e.message || 'Validation en cours...');
+                      }
+                    }
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                    Finaliser le paiement Stripe
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         ) : ticket.status === 'cancelled' ? (

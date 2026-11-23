@@ -548,3 +548,39 @@ def test_taxi_booking_prohibited_for_french_phone(client):
     )
     assert response.status_code == 403
     assert "L3132-1" in response.json()["detail"]
+
+
+@patch("backend.app.routers.france_carpool.stripe.PaymentIntent.retrieve")
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_confirm_france_payment_synchronous(mock_client_cls, mock_retrieve, client, auth_headers):
+    """Client synchronously confirms Stripe payment upon checkout completion."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [
+            {
+                "id": "book-sync-1",
+                "user_id": "cust_test_001",
+                "stripe_payment_intent_id": "pi_sync_123",
+                "advance_amount": 5.0,
+                "status": "pending_payment",
+                "payment_status": "unpaid",
+            }
+        ],
+    )
+    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-sync-1"}])
+    mock_inner.post.return_value = MagicMock(status_code=201, json=lambda: [{"id": "pay-sync-1"}])
+    mock_retrieve.return_value = MagicMock(id="pi_sync_123", status="succeeded")
+
+    payload = {
+        "booking_id": "book-sync-1",
+        "payment_intent_id": "pi_sync_123",
+    }
+    response = client.post("/api/v1/france/carpool/confirm-payment", json=payload, headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["payment_status"] == "paid"
+    assert data["advance_amount"] == 5.0
+

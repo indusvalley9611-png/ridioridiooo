@@ -459,6 +459,14 @@ export class CarpoolService {
     let driverPayout = totalAmount;
     let bookingStatus: CarpoolTicket['status'] = 'confirmed';
     let stripeClientSecret: string | undefined;
+    let stripePaymentIntentId: string | undefined;
+    let stripeCheckoutUrl: string | undefined;
+    let expiresAt: string | undefined;
+
+    let randomCode = Math.floor(10000 + Math.random() * 90000);
+    let bookingCode = `NX-${randomCode}`;
+    let boardingPin = String(Math.floor(1000 + Math.random() * 9000));
+    let bookingId = `bkg-${Date.now().toString().slice(-6)}`;
 
     if (isFrance) {
       // 10% advance platform fee, 90% balance to driver in person
@@ -489,16 +497,17 @@ export class CarpoolService {
         if (res.ok) {
           const json = await res.json();
           stripeClientSecret = json.stripe_client_secret;
+          stripePaymentIntentId = json.stripe_payment_intent_id;
+          stripeCheckoutUrl = json.stripe_checkout_url;
+          if (json.booking_id) bookingId = json.booking_id;
+          if (json.booking_code) bookingCode = json.booking_code;
+          if (json.boarding_pin) boardingPin = json.boarding_pin;
+          if (json.expires_at) expiresAt = json.expires_at;
         }
       } catch {
         // Fallback for local testing
       }
     }
-
-    const randomCode = Math.floor(10000 + Math.random() * 90000);
-    const bookingCode = `NX-${randomCode}`;
-    const boardingPin = String(Math.floor(1000 + Math.random() * 9000));
-    const bookingId = `bkg-${Date.now().toString().slice(-6)}`;
 
     const qrData = encodeURIComponent(`NEXORA-CARPOOL:${bookingCode}:${boardingPin}:${targetRide.id}`);
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrData}`;
@@ -521,6 +530,10 @@ export class CarpoolService {
       remainingAmountDue,
       platformCommission,
       driverPayout,
+      stripePaymentIntentId,
+      stripeClientSecret,
+      stripeCheckoutUrl,
+      expiresAt,
       bookedAt: new Date().toISOString(),
       qrCodeUrl,
       ride: targetRide,

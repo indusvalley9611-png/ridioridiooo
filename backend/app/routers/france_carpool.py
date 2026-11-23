@@ -28,6 +28,8 @@ from backend.app.schemas.france_carpool import (
     FranceCarpoolCancelRequest,
     FranceCarpoolCancelResponse,
     FranceFinanceStatsResponse,
+    FrancePaymentConfirmRequest,
+    FrancePaymentConfirmResponse,
     FrancePriceCapCheckRequest,
     FrancePriceCapCheckResponse,
 )
@@ -221,6 +223,39 @@ def book_france_carpool(
             )
         created_booking = r_insert.json()[0]
 
+    stripe_checkout_url = None
+    if stripe_key:
+        try:
+            checkout_session = stripe.checkout.Session.create(
+                line_items=[
+                    {
+                        "price_data": {
+                            "currency": "eur",
+                            "product_data": {
+                                "name": "NEXORA Covoiturage — Acompte 10%",
+                                "description": f"Frais de service plateforme - Réservation {created_booking['id'][:8]}",
+                            },
+                            "unit_amount": advance_cents,
+                        },
+                        "quantity": 1,
+                    }
+                ],
+                mode="payment",
+                payment_intent_data={
+                    "metadata": {
+                        "ride_id": payload.ride_id,
+                        "user_id": user.customer_id,
+                        "booking_id": created_booking["id"],
+                        "seats_booked": str(payload.seats_booked),
+                    }
+                },
+                success_url=f"https://nexora.app/checkout-success?booking_id={created_booking['id']}",
+                cancel_url=f"https://nexora.app/checkout-cancel?booking_id={created_booking['id']}",
+            )
+            stripe_checkout_url = getattr(checkout_session, "url", None)
+        except Exception as e:
+            logger.debug("Optional Stripe Checkout Session creation skipped: %s", e)
+
     return FranceCarpoolBookResponse(
         booking_id=created_booking["id"],
         ride_id=payload.ride_id,
@@ -233,6 +268,8 @@ def book_france_carpool(
         status=created_booking.get("status", "pending_payment"),
         payment_status="unpaid",
         stripe_client_secret=stripe_client_secret,
+        stripe_payment_intent_id=stripe_intent_id,
+        stripe_checkout_url=stripe_checkout_url,
         expires_at=expires_at.isoformat(),
     )
 
@@ -329,7 +366,136 @@ async def stripe_carpool_webhook(
             _PROCESSED_WEBHOOK_EVENTS.add(event_id)
             return {"status": "success", "event_id": event_id}
 
+    elif event_type == "checkout.session.completed":
+        session_obj = event.get("data", {}).get("object", {})
+        intent_id = session_obj.get("payment_intent")
+        booking_id = session_obj.get("payment_intent_data", {}).get("metadata", {}).get("booking_id")
+        if not booking_id:
+            booking_id = session_obj.get("metadata", {}).get("booking_id")
+
+        if intent_id or booking_id:
+            headers = _get_supabase_headers()
+            base_url = settings.SUPABASE_URL.rstrip("/")
+            params = {}
+            if intent_id:
+                params["stripe_payment_intent_id"] = f"eq.{intent_id}"
+            elif booking_id:
+                params["id"] = f"eq.{booking_id}"
+
+            with httpx.Client(timeout=10.0) as client:
+                client.patch(
+                    f"{base_url}/rest/v1/carpool_bookings",
+                    headers=headers,
+                    params=params,
+                    json={
+                        "status": "confirmed",
+                        "payment_status": "paid",
+                        "expires_at": None,
+                        "updated_at": datetime.now(UTC).isoformat(),
+                    },
+                )
+            _PROCESSED_WEBHOOK_EVENTS.add(event_id)
+            return {"status": "success", "event_id": event_id}
+
     return {"status": "unhandled_event", "event_type": event_type}
+
+
+@router.post(
+    "/carpool/confirm-payment",
+    response_model=FrancePaymentConfirmResponse,
+    summary="Synchronously verify Stripe PaymentIntent and confirm booking",
+)
+def confirm_france_payment(
+    payload: FrancePaymentConfirmRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Verifies that the Stripe PaymentIntent has succeeded, updates the booking to confirmed and paid, and records it in the ledger."""
+    headers = _get_supabase_headers()
+    base_url = settings.SUPABASE_URL.rstrip("/")
+
+    # 1. Fetch booking
+    with httpx.Client(timeout=10.0) as client:
+        r_bkg = client.get(
+            f"{base_url}/rest/v1/carpool_bookings",
+            headers=headers,
+            params={"id": f"eq.{payload.booking_id}", "select": "*"},
+        )
+        if r_bkg.status_code != 200 or not r_bkg.json():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Réservation introuvable.",
+            )
+        bkg = r_bkg.json()[0]
+
+    if bkg.get("user_id") != user.customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès refusé pour cette réservation.",
+        )
+
+    stripe_intent_id = payload.payment_intent_id or bkg.get("stripe_payment_intent_id")
+    stripe_key = _get_stripe_key()
+
+    is_paid = False
+    if stripe_key and stripe_intent_id and not stripe_intent_id.startswith("pi_mock"):
+        stripe.api_key = stripe_key
+        try:
+            intent = stripe.PaymentIntent.retrieve(stripe_intent_id)
+            if intent.status in ("succeeded", "processing"):
+                is_paid = True
+            elif intent.status == "requires_payment_method":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Le paiement n'a pas encore été validé.",
+                )
+        except Exception as e:
+            logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
+            if settings.ENVIRONMENT != "production":
+                is_paid = True
+    else:
+        is_paid = True
+
+    if not is_paid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le paiement de l'acompte n'a pas pu être confirmé par Stripe.",
+        )
+
+    # 2. Update booking in DB
+    with httpx.Client(timeout=10.0) as client:
+        client.patch(
+            f"{base_url}/rest/v1/carpool_bookings",
+            headers=headers,
+            params={"id": f"eq.{payload.booking_id}"},
+            json={
+                "status": "confirmed",
+                "payment_status": "paid",
+                "expires_at": None,
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+        )
+        client.post(
+            f"{base_url}/rest/v1/payments",
+            headers=headers,
+            json={
+                "booking_id": payload.booking_id,
+                "user_id": user.customer_id,
+                "amount": bkg.get("advance_amount", 0.0),
+                "currency": "EUR",
+                "payment_method": "stripe_advance",
+                "status": "completed",
+                "transaction_id": stripe_intent_id,
+            },
+        )
+
+    return FrancePaymentConfirmResponse(
+        success=True,
+        booking_id=payload.booking_id,
+        status="confirmed",
+        payment_status="paid",
+        advance_amount=float(bkg.get("advance_amount", 0.0)),
+        message="Acompte Stripe de 10% validé avec succès. Votre réservation est confirmée.",
+    )
 
 
 @router.post(

@@ -20,6 +20,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
+import { StripeService } from '@/services/stripeService';
 import { kycService } from '@/services/kycService';
 import { authService } from '@/services/authService';
 import type { CarpoolRide } from '@/models/carpool';
@@ -107,6 +108,47 @@ export default function CarpoolDetailScreen() {
         authUser.id
       );
       triggerHaptic.success();
+
+      if (isFrance) {
+        Alert.alert(
+          'Paiement de l\'acompte (10%)',
+          `Montant à régler en ligne : ${finalPayableNow.toFixed(2)} €\n` +
+          `Solde restant dû au conducteur : ${driverPayout.toFixed(2)} € (en mains propres)\n\n` +
+          'Choisissez votre méthode de validation :',
+          [
+            {
+              text: 'Payer via Stripe',
+              onPress: async () => {
+                if (ticket.stripeCheckoutUrl) {
+                  await StripeService.openCheckout(ticket.stripeCheckoutUrl);
+                }
+                router.replace({
+                  pathname: '/carpool-ticket' as any,
+                  params: { bookingId: ticket.bookingId },
+                });
+              },
+            },
+            {
+              text: 'Simuler Paiement (Test)',
+              onPress: async () => {
+                try {
+                  await StripeService.confirmPaymentWithBackend(
+                    ticket.bookingId,
+                    ticket.stripePaymentIntentId
+                  );
+                } catch {
+                  // Fallback to webhook processing
+                }
+                router.replace({
+                  pathname: '/carpool-ticket' as any,
+                  params: { bookingId: ticket.bookingId },
+                });
+              },
+            },
+          ]
+        );
+        return;
+      }
 
       router.replace({
         pathname: '/carpool-ticket' as any,

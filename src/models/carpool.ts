@@ -154,6 +154,8 @@ export interface CarpoolTicket {
   platformCommission?: number; // 10%
   driverPayout?: number; // 90%
   stripePaymentIntentId?: string;
+  stripeClientSecret?: string;
+  stripeCheckoutUrl?: string;
   expiresAt?: string;
   creditExpiryDate?: string;
   bookedAt: string;

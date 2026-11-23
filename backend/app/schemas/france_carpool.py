@@ -22,7 +22,23 @@ class FranceCarpoolBookResponse(BaseModel):
     status: str
     payment_status: str
     stripe_client_secret: str | None = None
+    stripe_payment_intent_id: str | None = None
+    stripe_checkout_url: str | None = None
     expires_at: str | None = None
+
+
+class FrancePaymentConfirmRequest(BaseModel):
+    booking_id: str
+    payment_intent_id: str | None = None
+
+
+class FrancePaymentConfirmResponse(BaseModel):
+    success: bool
+    booking_id: str
+    status: str
+    payment_status: str
+    advance_amount: float
+    message: str
 
 
 class FranceCarpoolCancelRequest(BaseModel):
