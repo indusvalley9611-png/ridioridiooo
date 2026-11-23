@@ -188,8 +188,9 @@ def test_webhook_missing_signature(client):
         assert response.status_code == 400
 
 
+@patch("backend.app.routers.france_carpool.stripe.Webhook.construct_event")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_webhook_payment_intent_succeeded(mock_client_cls, client):
+def test_webhook_payment_intent_succeeded(mock_client_cls, mock_construct_event, client):
     """Verified webhook marks booking confirmed and is idempotent."""
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
@@ -210,14 +211,16 @@ def test_webhook_payment_intent_succeeded(mock_client_cls, client):
             }
         },
     }
+    mock_construct_event.return_value = event_payload
     body = json.dumps(event_payload).encode("utf-8")
+    webhook_headers = {"stripe-signature": "t=123,v1=sig_mock"}
 
-    response = client.post("/api/v1/france/carpool/webhook", content=body)
+    response = client.post("/api/v1/france/carpool/webhook", content=body, headers=webhook_headers)
     assert response.status_code == 200
     assert response.json()["status"] == "success"
 
     # Idempotent second delivery with same event id
-    response2 = client.post("/api/v1/france/carpool/webhook", content=body)
+    response2 = client.post("/api/v1/france/carpool/webhook", content=body, headers=webhook_headers)
     assert response2.status_code == 200
     assert response2.json()["status"] == "duplicate_ignored"
 
