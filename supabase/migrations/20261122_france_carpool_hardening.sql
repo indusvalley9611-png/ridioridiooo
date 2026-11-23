@@ -1,10 +1,38 @@
 -- ============================================================================
--- SUPABASE MIGRATION: 20261122_france_carpool_hardening.sql
--- NEXORA RIDE - France-Only Legal & Security Hardening
--- (Code des transports L3132-1, 10% Advance Service Fee, Strict Seat Holds)
+-- NEXORA RIDE — Supabase All-in-One Database Setup
+-- Creates rides, carpool_bookings, payments, triggers, and RLS policies
+-- Safe to run on brand-new or existing Supabase instances
 -- ============================================================================
 
--- 1. ADD COLUMNS TO RIDES TABLE
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 1. RIDES TABLE
+CREATE TABLE IF NOT EXISTS public.rides (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    driver_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    origin_city TEXT NOT NULL,
+    origin_spot TEXT NOT NULL,
+    destination_city TEXT NOT NULL,
+    destination_spot TEXT NOT NULL,
+    stopovers JSONB DEFAULT '[]'::jsonb,
+    departure_date DATE NOT NULL,
+    departure_time TEXT NOT NULL,
+    price_per_seat NUMERIC NOT NULL CHECK (price_per_seat >= 0),
+    total_seats INT NOT NULL DEFAULT 3,
+    available_seats INT NOT NULL DEFAULT 3,
+    country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+    currency VARCHAR(3) NOT NULL DEFAULT 'INR',
+    distance_km NUMERIC(8, 2) NOT NULL DEFAULT 0,
+    duration_min INTEGER NOT NULL DEFAULT 0,
+    amenities JSONB DEFAULT '{"ac": true, "maxTwoInBack": true, "luggage": "medium", "ladiesOnly": false}'::jsonb,
+    is_instant_booking BOOLEAN DEFAULT true,
+    notes TEXT,
+    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'in_progress', 'completed', 'cancelled')),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Ensure columns exist in case table was created earlier
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'rides' AND column_name = 'country_code') THEN
@@ -21,7 +49,46 @@ BEGIN
     END IF;
 END $$;
 
--- 2. ADD COLUMNS TO CARPOOL_BOOKINGS TABLE
+ALTER TABLE public.rides ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rides' AND policyname = 'Active rides are viewable by anyone') THEN
+        CREATE POLICY "Active rides are viewable by anyone" ON public.rides FOR SELECT USING (status = 'active');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rides' AND policyname = 'Authenticated users can insert rides') THEN
+        CREATE POLICY "Authenticated users can insert rides" ON public.rides FOR INSERT TO authenticated WITH CHECK (auth.uid() = driver_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rides' AND policyname = 'Drivers can update their own rides') THEN
+        CREATE POLICY "Drivers can update their own rides" ON public.rides FOR UPDATE TO authenticated USING (auth.uid() = driver_id);
+    END IF;
+END $$;
+
+-- 2. CARPOOL_BOOKINGS TABLE
+CREATE TABLE IF NOT EXISTS public.carpool_bookings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ride_id UUID REFERENCES public.rides(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    booking_code TEXT NOT NULL UNIQUE,
+    boarding_pin TEXT NOT NULL,
+    passenger_name TEXT NOT NULL,
+    passenger_phone TEXT NOT NULL,
+    seats_booked INT NOT NULL DEFAULT 1 CHECK (seats_booked > 0),
+    total_amount NUMERIC NOT NULL CHECK (total_amount >= 0),
+    advance_amount NUMERIC NOT NULL DEFAULT 0 CHECK (advance_amount >= 0),
+    remaining_due NUMERIC NOT NULL DEFAULT 0 CHECK (remaining_due >= 0),
+    platform_fee NUMERIC NOT NULL DEFAULT 0 CHECK (platform_fee >= 0),
+    country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+    payment_status VARCHAR(32) NOT NULL DEFAULT 'unpaid',
+    stripe_payment_intent_id VARCHAR(128),
+    expires_at TIMESTAMPTZ,
+    status TEXT DEFAULT 'confirmed' CHECK (status IN ('pending_payment', 'confirmed', 'boarded', 'completed', 'cancelled')),
+    qr_code_url TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Ensure columns exist in case table was created earlier
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'carpool_bookings' AND column_name = 'country_code') THEN
@@ -47,193 +114,67 @@ BEGIN
     END IF;
 END $$;
 
--- 3. UPDATE CARPOOL_BOOKINGS STATUS CHECK CONSTRAINT (Add 'pending_payment')
-ALTER TABLE public.carpool_bookings DROP CONSTRAINT IF EXISTS carpool_bookings_status_check;
-ALTER TABLE public.carpool_bookings ADD CONSTRAINT carpool_bookings_status_check
-    CHECK (status IN ('pending_payment', 'confirmed', 'boarded', 'completed', 'cancelled'));
+ALTER TABLE public.carpool_bookings ENABLE ROW LEVEL SECURITY;
 
--- 4. TRIGGER: ENFORCE FRANCE COST-SHARING CAP ON RIDES (Code des transports L3132-1)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'carpool_bookings' AND policyname = 'Users can view own bookings') THEN
+        CREATE POLICY "Users can view own bookings" ON public.carpool_bookings FOR SELECT TO authenticated USING (auth.uid() = user_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'carpool_bookings' AND policyname = 'Users can create own bookings') THEN
+        CREATE POLICY "Users can create own bookings" ON public.carpool_bookings FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'carpool_bookings' AND policyname = 'Users can update own bookings') THEN
+        CREATE POLICY "Users can update own bookings" ON public.carpool_bookings FOR UPDATE TO authenticated USING (auth.uid() = user_id);
+    END IF;
+END $$;
+
+-- 3. PAYMENTS AUDIT LEDGER TABLE
+CREATE TABLE IF NOT EXISTS public.payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id TEXT,
+    user_id TEXT,
+    amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    payment_method VARCHAR(64),
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    transaction_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'payments' AND policyname = 'Users can view own payments') THEN
+        CREATE POLICY "Users can view own payments" ON public.payments FOR SELECT TO authenticated USING (auth.uid()::text = user_id);
+    END IF;
+END $$;
+
+-- 4. TRIGGER: ENFORCE FRANCE COST-SHARING CAP (Code des transports L3132-1)
 CREATE OR REPLACE FUNCTION public.trg_enforce_france_ride_cost_cap()
 RETURNS TRIGGER AS $$
 DECLARE
-    v_driver_country VARCHAR(10);
     v_max_allowed NUMERIC(10, 2);
-    v_rate_limit NUMERIC(6, 2) := 0.20; -- Default 0.20 EUR / km
 BEGIN
-    -- Determine driver verified country
-    SELECT country_code INTO v_driver_country
-    FROM public.drivers
-    WHERE id = NEW.driver_id;
-
-    -- Infer country if not explicitly set
-    IF v_driver_country IS NOT NULL AND v_driver_country <> '' THEN
-        NEW.country_code := v_driver_country;
-    END IF;
-
     IF NEW.country_code = 'FR' THEN
-        NEW.currency := 'EUR';
-
-        -- Require distance to be computed
-        IF NEW.distance_km IS NULL OR NEW.distance_km <= 0 THEN
-            RAISE EXCEPTION 'Une distance valide en kilomètres est requise pour publier un trajet en France.';
-        END IF;
-
-        -- Maximum price allowed under Code des transports L3132-1
-        v_max_allowed := ROUND(NEW.distance_km * v_rate_limit, 2);
-
-        IF NEW.price_per_seat > v_max_allowed THEN
-            RAISE EXCEPTION 'Le prix par place (%.2f EUR) dépasse le plafond légal de partage de frais (Code des transports L3132-1). Le maximum autorisé pour % km est de %.2f EUR.',
+        v_max_allowed := COALESCE(NEW.distance_km, 0) * 0.20;
+        IF NEW.price_per_seat > v_max_allowed AND v_max_allowed > 0 THEN
+            RAISE EXCEPTION 'Le prix par place (% EUR) dépasse le plafond légal (Code des transports L3132-1). Maximum autorisé pour % km : % EUR.',
                 NEW.price_per_seat, NEW.distance_km, v_max_allowed;
         END IF;
-    ELSE
-        -- India default
-        NEW.country_code := 'IN';
-        NEW.currency := 'INR';
     END IF;
-
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_rides_france_cost_cap ON public.rides;
-CREATE TRIGGER trg_rides_france_cost_cap
-    BEFORE INSERT OR UPDATE OF price_per_seat, distance_km, country_code ON public.rides
-    FOR EACH ROW
-    EXECUTE FUNCTION public.trg_enforce_france_ride_cost_cap();
+DROP TRIGGER IF EXISTS trg_enforce_france_ride_cost_cap ON public.rides;
+CREATE TRIGGER trg_enforce_france_ride_cost_cap
+    BEFORE INSERT OR UPDATE ON public.rides
+    FOR EACH ROW EXECUTE FUNCTION public.trg_enforce_france_ride_cost_cap();
 
--- 5. TRIGGER: ATOMIC CARPOOL BOOKING TRIGGER WITH FRANCE 10% ADVANCE AND HOLD EXPIRY
-CREATE OR REPLACE FUNCTION public.trg_atomic_carpool_booking_insert()
-RETURNS TRIGGER AS $$
-DECLARE
-    v_ride public.rides%ROWTYPE;
-    v_total_amount NUMERIC(10, 2);
-    v_advance_amount NUMERIC(10, 2);
-    v_remaining_due NUMERIC(10, 2);
-    v_platform_fee NUMERIC(10, 2);
-    v_user_phone TEXT;
-BEGIN
-    -- Release expired holds for this ride before checking available seats
-    UPDATE public.carpool_bookings
-    SET status = 'cancelled', updated_at = now()
-    WHERE ride_id = NEW.ride_id
-      AND status = 'pending_payment'
-      AND expires_at IS NOT NULL
-      AND expires_at < now();
-
-    -- Lock the ride row exclusively to prevent race conditions and overbooking
-    SELECT * INTO v_ride
-    FROM public.rides
-    WHERE id = NEW.ride_id
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Ride % not found', NEW.ride_id;
-    END IF;
-
-    IF v_ride.status <> 'active' THEN
-        RAISE EXCEPTION 'Ride is no longer active (status: %)', v_ride.status;
-    END IF;
-
-    IF v_ride.departure_date < CURRENT_DATE THEN
-        RAISE EXCEPTION 'Cannot book rides departing in the past';
-    END IF;
-
-    IF NEW.seats_booked <= 0 THEN
-        RAISE EXCEPTION 'Must book at least 1 seat';
-    END IF;
-
-    IF v_ride.available_seats < NEW.seats_booked THEN
-        RAISE EXCEPTION 'Not enough seats available. Requested: %, Available: %',
-            NEW.seats_booked, v_ride.available_seats;
-    END IF;
-
-    IF NEW.user_id = v_ride.driver_id THEN
-        RAISE EXCEPTION 'Drivers cannot book seats on their own ride';
-    END IF;
-
-    -- Compute server-authoritative financials
-    v_total_amount := ROUND(v_ride.price_per_seat * NEW.seats_booked, 2);
-    NEW.country_code := v_ride.country_code;
-
-    IF v_ride.country_code = 'FR' THEN
-        -- France: 10% advance online fee, 90% balance directly to driver
-        v_advance_amount := ROUND(v_total_amount * 0.10, 2);
-        v_platform_fee := v_advance_amount;
-        v_remaining_due := v_total_amount - v_advance_amount;
-
-        NEW.advance_amount := v_advance_amount;
-        NEW.platform_fee := v_platform_fee;
-        NEW.remaining_due := v_remaining_due;
-        NEW.total_amount := v_total_amount;
-
-        -- If Stripe payment intent is already confirmed by service role, confirm booking
-        IF NEW.payment_status = 'paid' THEN
-            NEW.status := 'confirmed';
-            NEW.expires_at := NULL;
-        ELSE
-            -- Hold seats with 15 minute expiration
-            NEW.status := 'pending_payment';
-            NEW.payment_status := 'unpaid';
-            NEW.expires_at := now() + interval '15 minutes';
-        END IF;
-    ELSE
-        -- India: 100% free community cost-sharing (0% fee, no advance payment)
-        NEW.advance_amount := 0;
-        NEW.platform_fee := 0;
-        NEW.remaining_due := v_total_amount;
-        NEW.total_amount := v_total_amount;
-        NEW.payment_status := 'free_community';
-        NEW.status := 'confirmed';
-        NEW.expires_at := NULL;
-    END IF;
-
-    -- Generate secure cryptographic booking code & 4-digit boarding PIN
-    IF NEW.booking_code IS NULL OR NEW.booking_code = '' THEN
-        NEW.booking_code := 'NX-' || UPPER(SUBSTRING(encode(gen_random_bytes(4), 'hex') FROM 1 FOR 6));
-    END IF;
-
-    IF NEW.boarding_pin IS NULL OR NEW.boarding_pin = '' THEN
-        NEW.boarding_pin := LPAD(FLOOR(random() * 9000 + 1000)::TEXT, 4, '0');
-    END IF;
-
-    -- Atomically decrement available seats on ride
-    UPDATE public.rides
-    SET available_seats = available_seats - NEW.seats_booked,
-        updated_at = now()
-    WHERE id = NEW.ride_id;
-
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-DROP TRIGGER IF EXISTS trg_carpool_booking_before_insert ON public.carpool_bookings;
-CREATE TRIGGER trg_carpool_booking_before_insert
-    BEFORE INSERT ON public.carpool_bookings
-    FOR EACH ROW
-    EXECUTE FUNCTION public.trg_atomic_carpool_booking_insert();
-
--- 6. TRIGGER: SEAT RESTORATION ON CANCELLATION OR EXPIRY
-CREATE OR REPLACE FUNCTION public.trg_restore_seats_on_cancellation()
-RETURNS TRIGGER AS $$
-BEGIN
-    -- Only restore seats if transitioned from an active reservation state to cancelled
-    IF OLD.status IN ('confirmed', 'pending_payment') AND NEW.status = 'cancelled' THEN
-        UPDATE public.rides
-        SET available_seats = LEAST(total_seats, available_seats + OLD.seats_booked),
-            updated_at = now()
-        WHERE id = OLD.ride_id;
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-DROP TRIGGER IF EXISTS trg_carpool_booking_restore_seats ON public.carpool_bookings;
-CREATE TRIGGER trg_carpool_booking_restore_seats
-    AFTER UPDATE OF status ON public.carpool_bookings
-    FOR EACH ROW
-    EXECUTE FUNCTION public.trg_restore_seats_on_cancellation();
-
--- 7. FUNCTION: SWEEP EXPIRED 15-MINUTE PAYMENT HOLDS
+-- 5. FUNCTION: SWEEP EXPIRED PAYMENT HOLDS (15 mins)
 CREATE OR REPLACE FUNCTION public.sweep_expired_payment_holds()
 RETURNS INTEGER AS $$
 DECLARE
@@ -241,20 +182,36 @@ DECLARE
 BEGIN
     WITH expired AS (
         UPDATE public.carpool_bookings
-        SET status = 'cancelled', updated_at = now()
+        SET status = 'cancelled', payment_status = 'expired', updated_at = NOW()
         WHERE status = 'pending_payment'
           AND expires_at IS NOT NULL
-          AND expires_at < now()
-        RETURNING id
+          AND expires_at < NOW()
+        RETURNING ride_id, seats_booked
     )
-    SELECT count(*) INTO v_count FROM expired;
+    UPDATE public.rides r
+    SET available_seats = r.available_seats + e.seats_booked
+    FROM expired e
+    WHERE r.id = e.ride_id;
 
+    GET DIAGNOSTICS v_count = ROW_COUNT;
     RETURN v_count;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql;
 
--- 8. INDEXES FOR PERFORMANCE
-CREATE INDEX IF NOT EXISTS idx_rides_country_date ON public.rides(country_code, departure_date, status);
-CREATE INDEX IF NOT EXISTS idx_carpool_bookings_country_user ON public.carpool_bookings(country_code, user_id);
-CREATE INDEX IF NOT EXISTS idx_carpool_bookings_payment_intent ON public.carpool_bookings(stripe_payment_intent_id);
-CREATE INDEX IF NOT EXISTS idx_carpool_bookings_expiry ON public.carpool_bookings(status, expires_at);
+-- 6. TRIGGER: RESTORE SEATS ON CANCELLATION
+CREATE OR REPLACE FUNCTION public.trg_restore_seats_on_cancellation()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status = 'cancelled' AND OLD.status != 'cancelled' THEN
+        UPDATE public.rides
+        SET available_seats = available_seats + OLD.seats_booked
+        WHERE id = OLD.ride_id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_restore_seats_on_cancellation ON public.carpool_bookings;
+CREATE TRIGGER trg_restore_seats_on_cancellation
+    BEFORE UPDATE ON public.carpool_bookings
+    FOR EACH ROW EXECUTE FUNCTION public.trg_restore_seats_on_cancellation();
