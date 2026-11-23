@@ -23,6 +23,9 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8081",
         "http://localhost:3000",
         "http://10.0.2.2:8000",
+        "https://ridioridiooo.vercel.app",
+        "https://nexora.app",
+        "https://nexoraride.com",
     ]
     ALLOWED_HOSTS: list[str] = ["*"]
 

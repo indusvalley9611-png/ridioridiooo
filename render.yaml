@@ -10,7 +10,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     region: frankfurt  # EU region for GDPR compliance (France)
-    plan: starter
+    plan: free
     autoDeploy: true
     branch: main
     healthCheckPath: /health
@@ -24,7 +24,7 @@ services:
       - key: DEBUG
         value: "false"
       - key: CORS_ORIGINS
-        value: '["https://nexora.app","https://nexoraride.com","https://www.nexoraride.com"]'
+        value: '["https://ridioridiooo.vercel.app","https://nexora.app","https://nexoraride.com","https://www.nexoraride.com"]'
       - key: SUPABASE_URL
         value: "https://lfwxqepehebkzsnrdfkw.supabase.co"
       - key: SUPABASE_SERVICE_ROLE_KEY
