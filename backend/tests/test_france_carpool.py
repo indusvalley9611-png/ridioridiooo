@@ -246,9 +246,11 @@ def test_sweep_expired_holds(mock_client_cls, client, admin_headers):
 # ==============================================================================
 
 
+@patch("backend.app.routers.france_carpool.stripe.Refund.create")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_cancellation_passenger_early_gets_refund(mock_client_cls, client, auth_headers):
+def test_cancellation_passenger_early_gets_refund(mock_client_cls, mock_refund_create, client, auth_headers):
     """Passenger cancelling >= 24h before departure receives full 10% advance refund."""
+    mock_refund_create.return_value = MagicMock(id="re_early_123", status="succeeded")
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
 
@@ -318,9 +320,11 @@ def test_cancellation_passenger_late_non_refundable(mock_client_cls, client, aut
     assert data["refund_amount"] == 0.0
 
 
+@patch("backend.app.routers.france_carpool.stripe.Refund.create")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_cancellation_driver_always_refunds(mock_client_cls, client, auth_headers):
+def test_cancellation_driver_always_refunds(mock_client_cls, mock_refund_create, client, auth_headers):
     """Driver cancellation always triggers a full refund of the passenger's 10% advance."""
+    mock_refund_create.return_value = MagicMock(id="re_drv_123", status="succeeded")
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
 
