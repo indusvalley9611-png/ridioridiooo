@@ -525,11 +525,16 @@ export default function WelcomeScreen() {
                     <View style={styles.fallbackOtpHeader}>
                       <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
                       <Text style={styles.fallbackOtpTitle}>
-                        Code de vérification : <Text style={{ color: '#0D9488', fontWeight: '800' }}>{activeFallbackCode}</Text>
+                        {selectedCountryCode === 'FR'
+                          ? 'Code de vérification : '
+                          : 'Verification Code : '}
+                        <Text style={{ color: '#0D9488', fontWeight: '800' }}>{activeFallbackCode}</Text>
                       </Text>
                     </View>
                     <Text style={styles.fallbackOtpSubtext}>
-                      Appuyez ici pour remplir automatiquement le code ou vérifiez vos SMS.
+                      {selectedCountryCode === 'FR'
+                        ? 'Appuyez ici pour remplir automatiquement le code ou vérifiez vos SMS.'
+                        : 'Tap here to auto-fill the code or check your SMS.'}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -936,6 +941,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: '#0F172A',
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    lineHeight: 52,
   },
   otpBoxFilled: {
     borderColor: '#10B981',
