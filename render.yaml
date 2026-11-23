@@ -1,0 +1,45 @@
+# ==============================================================================
+# NEXORA RIDE — Render Cloud Deployment Blueprint
+# Backend FastAPI + Stripe + Supabase
+# ==============================================================================
+
+services:
+  - type: web
+    name: nexora-ride-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: frankfurt  # EU region for GDPR compliance (France)
+    plan: starter
+    autoDeploy: true
+    branch: main
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: APP_NAME
+        value: "NEXORA RIDE Backend"
+      - key: APP_VERSION
+        value: "1.0.0"
+      - key: DEBUG
+        value: "false"
+      - key: CORS_ORIGINS
+        value: '["https://nexora.app","https://nexoraride.com","https://www.nexoraride.com"]'
+      - key: SUPABASE_URL
+        value: "https://lfwxqepehebkzsnrdfkw.supabase.co"
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false  # Set manually in Render dashboard
+      - key: SUPABASE_JWT_SECRET
+        sync: false  # Set manually in Render dashboard
+      - key: STRIPE_SECRET_KEY
+        sync: false  # Set manually in Render dashboard
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false  # Set manually in Render dashboard
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false  # Set manually in Render dashboard
+      - key: FR_MAX_EUR_PER_KM
+        value: "0.20"
+      - key: FR_TAXI_ENABLED
+        value: "False"
+      - key: DATABASE_URL
+        value: "sqlite:///./nexora_ride.db"
