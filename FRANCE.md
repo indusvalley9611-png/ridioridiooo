@@ -127,3 +127,36 @@ Fonctionnalités disponibles :
   - Nombre total de réservations confirmées.
   - Totaux perçus par conducteur en direct (pour justification fiscale du non-bénéfice).
 - **Export CSV Fiscal** : Téléchargeable depuis `GET /api/v1/france/admin/finance/csv` pour présentation aux autorités de contrôle des transports (DGITM) ou à l'administration fiscale.
+
+---
+
+## 8. Cycle de Vie Complet du Paiement Stripe
+
+```
+Passager sélectionne un trajet
+          │
+          ▼
+POST /api/v1/france/carpool/book
+  ├─ Vérifie le plafond kilométrique (<= 0,20 €/km)
+  ├─ Verrouille la place en base avec status='pending_payment' (hold 15 min)
+  ├─ Crée un Stripe PaymentIntent (acompte de 10% en centimes d'euro)
+  └─ Crée une Stripe Checkout Session (Apple Pay, Google Pay, CB)
+          │
+          ▼
+Interface Client (App Mobile & Web)
+  ├─ Présente le récapitulatif légal (10% en ligne / 90% en mains propres)
+  ├─ Ouvre Stripe Checkout via WebBrowser ou composant de paiement
+  └─ Validation synchrone via POST /api/v1/france/carpool/confirm-payment
+          │
+          ▼
+Webhook Stripe Sécurisé (POST /api/v1/france/carpool/webhook)
+  ├─ Vérification cryptographique de la signature (stripe-signature & whsec_...)
+  ├─ Traitement idempotent par event_id
+  ├─ Met à jour la réservation : status='confirmed', payment_status='paid'
+  └─ Enregistre l'écriture comptable dans la table `payments`
+          │
+          ▼
+Embarquement (PIN à 4 chiffres)
+  └─ Le passager transmet son PIN au conducteur -> status='boarded'
+  └─ Le passager remet les 90% restants en espèces au conducteur.
+```
