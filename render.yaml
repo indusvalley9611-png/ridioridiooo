@@ -42,4 +42,4 @@ services:
       - key: FR_TAXI_ENABLED
         value: "False"
       - key: DATABASE_URL
-        value: "sqlite:///./nexora_ride.db"
+        value: "sqlite:////tmp/nexora_ride.db"

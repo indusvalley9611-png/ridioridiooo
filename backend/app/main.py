@@ -33,8 +33,11 @@ async def lifespan(app: FastAPI):
     In production/staging, tables are managed strictly via Alembic migrations.
     In development/test, creates tables automatically if not present.
     """
-    if settings.ENVIRONMENT not in {"production", "staging"}:
-        Base.metadata.create_all(bind=engine)
+    try:
+        if settings.ENVIRONMENT not in {"production", "staging"}:
+            Base.metadata.create_all(bind=engine)
+    except Exception as e:
+        logger.warning("Local SQLite table creation bypassed: %s", e)
     yield
 
 

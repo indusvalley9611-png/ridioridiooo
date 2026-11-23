@@ -40,6 +40,8 @@ COPY --chown=appuser:appgroup backend/app ./backend/app
 COPY --chown=appuser:appgroup backend/alembic.ini ./backend/alembic.ini
 COPY --chown=appuser:appgroup backend/alembic ./backend/alembic
 
+RUN chown -R appuser:appgroup /app
+
 ENV PATH=/home/appuser/.local/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
