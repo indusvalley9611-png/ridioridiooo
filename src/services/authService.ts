@@ -257,7 +257,7 @@ class AuthService {
     if (!emergencyPhone) return false;
     try {
       const formattedPhone = this.formatPhone(emergencyPhone);
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 8000);
 

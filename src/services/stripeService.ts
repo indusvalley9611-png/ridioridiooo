@@ -77,7 +77,7 @@ export class StripeService {
     bookingId: string,
     paymentIntentId?: string
   ): Promise<PaymentConfirmResult> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
     const session = (await supabase.auth.getSession()).data.session;
 
     const res = await fetch(`${backendUrl}/api/v1/france/carpool/confirm-payment`, {

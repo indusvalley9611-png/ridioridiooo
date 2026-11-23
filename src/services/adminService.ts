@@ -314,7 +314,7 @@ class AdminService {
     total_confirmed_bookings: number;
     driver_totals: Array<{ driver_id: string; direct_amount_eur: number }>;
   }> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
     let token = '';
     if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();
@@ -336,7 +336,7 @@ class AdminService {
    * Export France finance data as CSV string
    */
   async exportFranceFinanceCsv(): Promise<string> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
     let token = '';
     if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();

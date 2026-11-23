@@ -479,7 +479,7 @@ export class CarpoolService {
       // Call backend to create locked hold & Stripe PaymentIntent for advance
       try {
         const session = (await supabase.auth.getSession()).data.session;
-        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/book`, {
           method: 'POST',
           headers: {
@@ -613,7 +613,7 @@ export class CarpoolService {
     if (isFrance) {
       try {
         const session = (await supabase.auth.getSession()).data.session;
-        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/cancel`, {
           method: 'POST',
           headers: {
@@ -640,7 +640,7 @@ export class CarpoolService {
   static async confirmBoarding(bookingId: string, boardingPin: string): Promise<{ success: boolean; remainingDue: number; message: string }> {
     try {
       const session = (await supabase.auth.getSession()).data.session;
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
       const res = await fetch(`${backendUrl}/api/v1/france/carpool/board`, {
         method: 'POST',
         headers: {
