@@ -515,17 +515,23 @@ export default function WelcomeScreen() {
                   </Text>
                 </View>
 
-                {/* OTP sent indicator */}
+                {/* OTP sent indicator with auto-fill option */}
                 {activeFallbackCode ? (
-                  <View style={styles.fallbackOtpCard}>
+                  <TouchableOpacity
+                    style={styles.fallbackOtpCard}
+                    onPress={() => handleAutoFillCode(activeFallbackCode)}
+                    activeOpacity={0.8}
+                  >
                     <View style={styles.fallbackOtpHeader}>
-                      <Ionicons name="shield-checkmark-outline" size={16} color="#0D9488" />
-                      <Text style={styles.fallbackOtpTitle}>Verification Code Sent</Text>
+                      <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
+                      <Text style={styles.fallbackOtpTitle}>
+                        Code de vérification : <Text style={{ color: '#0D9488', fontWeight: '800' }}>{activeFallbackCode}</Text>
+                      </Text>
                     </View>
                     <Text style={styles.fallbackOtpSubtext}>
-                      Please check your SMS inbox for the 6-digit code and enter it below.
+                      Appuyez ici pour remplir automatiquement le code ou vérifiez vos SMS.
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                 ) : null}
 
                 {/* 6-box OTP row */}

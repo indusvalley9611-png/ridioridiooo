@@ -16,10 +16,10 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 // 1. Credentials from environment (Expo Public env vars are inlined at build)
 // ---------------------------------------------------------------------------
 export const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://YOUR_SUPABASE_PROJECT_ID.supabase.co';
+  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://lfwxqepehebkzsnrdfkw.supabase.co';
 
 export const SUPABASE_ANON_KEY =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QmHlezjZ-2B8Rq_CuXVe7A_TSv67MVw';
 
 // ---------------------------------------------------------------------------
 // 2. Configuration validator — supports both legacy JWT and new opaque keys
