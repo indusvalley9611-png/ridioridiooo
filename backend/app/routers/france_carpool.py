@@ -314,10 +314,10 @@ async def stripe_carpool_webhook(
                 detail="Signature de webhook Stripe invalide.",
             ) from e
     else:
-        if not stripe_signature and settings.ENVIRONMENT == "production":
+        if settings.ENVIRONMENT in {"production", "staging"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Missing stripe-signature in production.",
+                detail="Stripe webhook verification is unavailable.",
             )
         # Development fallback parsing
         try:
@@ -442,7 +442,9 @@ def confirm_france_payment(
             detail="Accès refusé pour cette réservation.",
         )
 
-    stripe_intent_id = payload.payment_intent_id or bkg.get("stripe_payment_intent_id")
+    stripe_intent_id = bkg.get("stripe_payment_intent_id")
+    if payload.payment_intent_id and payload.payment_intent_id != stripe_intent_id:
+        raise HTTPException(status_code=400, detail="Paiement incompatible avec la réservation.")
     stripe_key = _get_stripe_key()
 
     is_paid = False
@@ -450,7 +452,7 @@ def confirm_france_payment(
         stripe.api_key = stripe_key
         try:
             intent = stripe.PaymentIntent.retrieve(stripe_intent_id)
-            if intent.status in ("succeeded", "processing"):
+            if intent.status == "succeeded":
                 is_paid = True
             elif intent.status == "requires_payment_method":
                 raise HTTPException(
@@ -459,10 +461,8 @@ def confirm_france_payment(
                 )
         except Exception as e:
             logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
-            if settings.ENVIRONMENT != "production":
-                is_paid = True
-    else:
-        is_paid = True
+    elif settings.ENVIRONMENT in {"development", "test"} and not stripe_key:
+        is_paid = bool(stripe_intent_id and stripe_intent_id.startswith("pi_mock_"))
 
     if not is_paid:
         raise HTTPException(
