@@ -208,14 +208,20 @@ export default function LocationSearchScreen() {
 
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
+    // Invalidate any in-flight request before handling the new text. This
+    // prevents a slower response for the previous query from repopulating the
+    // list after the user has cleared or replaced it.
+    const seq = ++searchSeqRef.current;
+
     if (!text.trim()) {
       setResults([]);
       setIsSearching(false);
       return;
     }
 
+    // Never display stale locations while the new query is resolving.
+    setResults([]);
     setIsSearching(true);
-    const seq = ++searchSeqRef.current;
 
     debounceTimer.current = setTimeout(async () => {
       try {
@@ -224,7 +230,11 @@ export default function LocationSearchScreen() {
           setResults(suggestions);
         }
       } catch {
-        // Fallback silently
+        // A provider outage must not leave results for a different query on
+        // screen. Show the same empty state as a valid no-match search.
+        if (seq === searchSeqRef.current) {
+          setResults([]);
+        }
       } finally {
         if (seq === searchSeqRef.current) {
           setIsSearching(false);
