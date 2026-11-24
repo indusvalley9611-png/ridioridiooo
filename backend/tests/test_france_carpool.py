@@ -16,6 +16,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from backend.app.config import settings
 from backend.app.routers.france_carpool import calculate_france_amounts
 from backend.tests.conftest import create_test_token
@@ -550,9 +552,13 @@ def test_taxi_booking_prohibited_for_french_phone(client):
     assert "L3132-1" in response.json()["detail"]
 
 
+@pytest.mark.parametrize("stripe_status, expected_status", [("succeeded", 200), ("processing", 400)])
+@patch("backend.app.routers.france_carpool._get_stripe_key", return_value="test-only")
 @patch("backend.app.routers.france_carpool.stripe.PaymentIntent.retrieve")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_confirm_france_payment_synchronous(mock_client_cls, mock_retrieve, client, auth_headers):
+def test_confirm_france_payment_synchronous(
+    mock_client_cls, mock_retrieve, _mock_key, client, auth_headers, stripe_status, expected_status
+):
     """Client synchronously confirms Stripe payment upon checkout completion."""
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
@@ -571,14 +577,18 @@ def test_confirm_france_payment_synchronous(mock_client_cls, mock_retrieve, clie
     )
     mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-sync-1"}])
     mock_inner.post.return_value = MagicMock(status_code=201, json=lambda: [{"id": "pay-sync-1"}])
-    mock_retrieve.return_value = MagicMock(id="pi_sync_123", status="succeeded")
+    mock_retrieve.return_value = MagicMock(id="pi_sync_123", status=stripe_status)
 
     payload = {
         "booking_id": "book-sync-1",
         "payment_intent_id": "pi_sync_123",
     }
     response = client.post("/api/v1/france/carpool/confirm-payment", json=payload, headers=auth_headers)
-    assert response.status_code == 200
+    assert response.status_code == expected_status
+    if expected_status != 200:
+        mock_inner.patch.assert_not_called()
+        mock_inner.post.assert_not_called()
+        return
     data = response.json()
     assert data["success"] is True
     assert data["payment_status"] == "paid"
