@@ -47,7 +47,7 @@ function getInitials(name: string): string {
 
 // ─── Skeleton Loader ─────────────────────────────────────────────────────────
 function RideCardSkeleton() {
-  const opacity = useRef(new Animated.Value(0.3)).current;
+  const [opacity] = useState(() => new Animated.Value(0.3));
 
   useEffect(() => {
     const anim = Animated.loop(

@@ -163,7 +163,7 @@ export default function DriverVerificationScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    loadInitialData();
+    void Promise.resolve().then(loadInitialData);
   }, [loadInitialData]);
 
   // Update country support status whenever country changes

@@ -122,10 +122,10 @@ def test_france_payment_operations_fail_closed_when_disabled(client, auth_header
     assert response.status_code == 503
 
 
-@patch("backend.app.routers.france_carpool.stripe.PaymentIntent.create")
+@patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_france_book_creates_payment_intent(
-    mock_client_cls, mock_stripe_create, client, auth_headers
+    mock_client_cls, mock_get_stripe_client, client, auth_headers
 ):
     """Booking creates Stripe PaymentIntent for 10% advance and locks seats for 15 min."""
     mock_inner = MagicMock()
@@ -166,7 +166,8 @@ def test_france_book_creates_payment_intent(
         ],
     )
 
-    mock_stripe_create.return_value = MagicMock(
+    stripe_client = mock_get_stripe_client.return_value
+    stripe_client.v1.payment_intents.create.return_value = MagicMock(
         id="pi_test_12345",
         client_secret="pi_test_12345_secret_abc",
         amount=600,  # 6.00 EUR in cents
@@ -193,6 +194,77 @@ def test_france_book_creates_payment_intent(
     assert data["remaining_due"] == 54.0
     assert data["currency"] == "EUR"
     assert data["boarding_pin"] == "4821"
+    assert stripe_client.v1.payment_intents.create.call_args.kwargs["options"] == {
+        "idempotency_key": "france-hold:cust_test_001:test-booking-idempotency-001"
+    }
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_france_booking_rechecks_legal_price_cap(mock_client_cls, client, auth_headers):
+    """The booking endpoint must not trust a ride row that bypassed the UI cap."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "id": "ride-over-cap",
+            "driver_id": "driver-other-999",
+            "status": "active",
+            "country_code": "FR",
+            "currency": "EUR",
+            "price_per_seat": 25.0,
+            "available_seats": 2,
+            "distance_km": 100.0,
+        }],
+    )
+
+    response = client.post(
+        "/api/v1/france/carpool/book",
+        json={
+            "ride_id": "ride-over-cap",
+            "seats_booked": 1,
+            "passenger_name": "Jean Dupont",
+            "passenger_phone": "+33612345678",
+        },
+        headers={**auth_headers, "Idempotency-Key": "cap-check-001"},
+    )
+    assert response.status_code == 400
+    assert "plafond légal" in response.json()["detail"]
+    mock_inner.post.assert_not_called()
+
+
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_france_booking_rejects_stripe_subminimum_advance(mock_client_cls, client, auth_headers):
+    """A stored 10% advance must meet Stripe's EUR minimum charge."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "id": "ride-too-cheap",
+            "driver_id": "driver-other-999",
+            "status": "active",
+            "country_code": "FR",
+            "currency": "EUR",
+            "price_per_seat": 2.0,
+            "available_seats": 2,
+            "distance_km": 100.0,
+        }],
+    )
+
+    response = client.post(
+        "/api/v1/france/carpool/book",
+        json={
+            "ride_id": "ride-too-cheap",
+            "seats_booked": 1,
+            "passenger_name": "Jean Dupont",
+            "passenger_phone": "+33612345678",
+        },
+        headers={**auth_headers, "Idempotency-Key": "minimum-advance-001"},
+    )
+    assert response.status_code == 400
+    assert "5,00" in response.json()["detail"]
+    mock_inner.post.assert_not_called()
 
 
 # ==============================================================================
@@ -210,14 +282,12 @@ def test_webhook_missing_signature(client):
 @patch("backend.app.routers.france_carpool.stripe.Webhook.construct_event")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_webhook_payment_intent_succeeded(mock_client_cls, mock_construct_event, client):
-    """Verified webhook marks booking confirmed and is idempotent."""
+    """Verified webhook delegates one atomic transition and is idempotent."""
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
-    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-999"}])
     mock_inner.post.side_effect = [
-        MagicMock(status_code=201, json=lambda: [{"id": "receipt-1"}]),
-        MagicMock(status_code=201, json=lambda: [{"id": "pay-1"}]),
-        MagicMock(status_code=409, text="duplicate event"),
+        MagicMock(status_code=200, json=lambda: "processed"),
+        MagicMock(status_code=200, json=lambda: "duplicate"),
     ]
 
     event_payload = {
@@ -246,6 +316,30 @@ def test_webhook_payment_intent_succeeded(mock_client_cls, mock_construct_event,
     response2 = client.post("/api/v1/france/carpool/webhook", content=body, headers=webhook_headers)
     assert response2.status_code == 200
     assert response2.json()["status"] == "duplicate_ignored"
+    mock_inner.patch.assert_not_called()
+
+
+@patch("backend.app.routers.france_carpool.stripe.Webhook.construct_event")
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_webhook_does_not_acknowledge_failed_atomic_transition(
+    mock_client_cls, mock_construct_event, client
+):
+    """A failed transaction must remain retryable rather than consuming the event."""
+    mock_inner = MagicMock()
+    mock_client_cls.return_value.__enter__.return_value = mock_inner
+    mock_inner.post.return_value = MagicMock(status_code=500, text="database unavailable")
+    mock_construct_event.return_value = {
+        "id": "evt_retry_001",
+        "type": "payment_intent.succeeded",
+        "data": {"object": {"id": "pi_retry_001", "amount": 600}},
+    }
+
+    response = client.post(
+        "/api/v1/france/carpool/webhook",
+        content=json.dumps(mock_construct_event.return_value).encode("utf-8"),
+        headers={"stripe-signature": "t=123,v1=sig_mock"},
+    )
+    assert response.status_code == 503
 
 
 # ==============================================================================
@@ -270,11 +364,9 @@ def test_sweep_expired_holds(mock_client_cls, client, admin_headers):
 # ==============================================================================
 
 
-@patch("backend.app.routers.france_carpool.stripe.Refund.create")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_cancellation_passenger_early_needs_real_refund(mock_client_cls, mock_refund_create, client, auth_headers):
+def test_cancellation_passenger_early_needs_real_refund(mock_client_cls, client, auth_headers):
     """A missing Stripe credential never fabricates a refund confirmation."""
-    mock_refund_create.return_value = MagicMock(id="re_early_123", status="succeeded")
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
 
@@ -344,11 +436,13 @@ def test_cancellation_passenger_late_non_refundable(mock_client_cls, client, aut
     assert data["refund_amount"] == 0.0
 
 
-@patch("backend.app.routers.france_carpool.stripe.Refund.create")
+@patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_cancellation_driver_always_refunds(mock_client_cls, mock_refund_create, client, auth_headers):
+def test_cancellation_driver_always_refunds(mock_client_cls, mock_get_stripe_client, client, auth_headers):
     """Driver cancellation always triggers a full refund of the passenger's 10% advance."""
-    mock_refund_create.return_value = MagicMock(id="re_drv_123", status="succeeded")
+    mock_get_stripe_client.return_value.v1.refunds.create.return_value = MagicMock(
+        id="re_drv_123", status="succeeded"
+    )
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
 
@@ -572,13 +666,12 @@ def test_taxi_booking_prohibited_for_french_phone(client):
 
 
 @pytest.mark.parametrize("stripe_status, expected_status", [("succeeded", 200), ("processing", 400)])
-@patch("backend.app.routers.france_carpool._get_stripe_key", return_value="test-only")
-@patch("backend.app.routers.france_carpool.stripe.PaymentIntent.retrieve")
+@patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_confirm_france_payment_synchronous(
-    mock_client_cls, mock_retrieve, _mock_key, client, auth_headers, stripe_status, expected_status
+    mock_client_cls, mock_get_stripe_client, client, auth_headers, stripe_status, expected_status
 ):
-    """Client synchronously confirms Stripe payment upon checkout completion."""
+    """Client may read Stripe but a verified webhook remains the only writer."""
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
     mock_inner.get.return_value = MagicMock(
@@ -594,9 +687,9 @@ def test_confirm_france_payment_synchronous(
             }
         ],
     )
-    mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-sync-1"}])
-    mock_inner.post.return_value = MagicMock(status_code=201, json=lambda: [{"id": "pay-sync-1"}])
-    mock_retrieve.return_value = MagicMock(id="pi_sync_123", status=stripe_status)
+    mock_get_stripe_client.return_value.v1.payment_intents.retrieve.return_value = MagicMock(
+        id="pi_sync_123", status=stripe_status
+    )
 
     payload = {
         "booking_id": "book-sync-1",
@@ -609,8 +702,10 @@ def test_confirm_france_payment_synchronous(
         mock_inner.post.assert_not_called()
         return
     data = response.json()
-    assert data["success"] is True
-    assert data["payment_status"] == "paid"
+    assert data["success"] is False
+    assert data["payment_status"] == "unpaid"
     assert data["advance_amount"] == 5.0
+    mock_inner.patch.assert_not_called()
+    mock_inner.post.assert_not_called()
 
 

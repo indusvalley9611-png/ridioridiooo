@@ -81,11 +81,16 @@ export default function AdminDriversScreen() {
   }, [filter, countryFilter]);
 
   useEffect(() => {
-    if (activeTab === 'kyc') {
-      loadData();
-    } else {
-      loadFinance();
-    }
+    // Defer the fetch to the next turn so changing tabs does not synchronously
+    // cascade state updates from inside the effect.
+    const timer = setTimeout(() => {
+      if (activeTab === 'kyc') {
+        void loadData();
+      } else {
+        void loadFinance();
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [activeTab, loadData, loadFinance]);
 
   const handleApprove = async (driverId: string) => {
@@ -158,7 +163,7 @@ export default function AdminDriversScreen() {
         <Ionicons name="lock-closed" size={64} color="#DC2626" />
         <Text style={[styles.emptyTitle, { marginTop: 16 }]}>Access Restricted</Text>
         <Text style={[styles.emptySub, { textAlign: 'center', marginTop: 8 }]}>
-          Administrative authorization required (JWT app_metadata.role='admin'). Your account does not possess the requisite clearance.
+          Administrative authorization required (JWT app_metadata.role=&apos;admin&apos;). Your account does not possess the requisite clearance.
         </Text>
         <TouchableOpacity
           style={[styles.modalRejectBtn, { marginTop: 24, paddingHorizontal: 24, backgroundColor: '#0F172A' }]}
@@ -233,7 +238,7 @@ export default function AdminDriversScreen() {
                   CADRE LÉGAL : CODE DES TRANSPORTS L3132-1
                 </Text>
                 <Text style={{ fontSize: 12, color: '#115E59', marginTop: 4, lineHeight: 17 }}>
-                  En France, NEXORA perçoit uniquement l'acompte de 10 % (frais de service). Le solde de 90 % est réglé directement de la main à la main. NEXORA ne détient ni ne verse d'argent aux conducteurs.
+                  En France, NEXORA perçoit uniquement l&apos;acompte de 10 % (frais de service). Le solde de 90 % est réglé directement de la main à la main. NEXORA ne détient ni ne verse d&apos;argent aux conducteurs.
                 </Text>
               </View>
 
@@ -348,7 +353,7 @@ export default function AdminDriversScreen() {
         <View style={styles.emptyContainer}>
           <Ionicons name="documents-outline" size={48} color="#94A3B8" />
           <Text style={styles.emptyTitle}>No applications found</Text>
-          <Text style={styles.emptySub}>No driver submissions match the filter '{filter}'.</Text>
+          <Text style={styles.emptySub}>No driver submissions match the filter &apos;{filter}&apos;.</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>

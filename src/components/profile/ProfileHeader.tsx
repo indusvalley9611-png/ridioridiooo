@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -44,10 +44,10 @@ export function ProfileHeader({
   const [isSaving, setIsSaving] = useState(false);
 
   // Animations
-  const animatedProgress = useRef(new Animated.Value(0)).current;
+  const [animatedProgress] = useState(() => new Animated.Value(0));
   const [strokeOffset, setStrokeOffset] = useState(276); // 2 * PI * 44 = 276.46
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const statsScale = useRef(new Animated.Value(0.95)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [statsScale] = useState(() => new Animated.Value(0.95));
 
   // Calculate profile completion percentage
   let completionScore = 20; // Base account
@@ -62,8 +62,11 @@ export function ProfileHeader({
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
   useEffect(() => {
-    setNameInput(displayName);
-  }, [displayName]);
+    if (!isEditingName) {
+      const timer = setTimeout(() => setNameInput(displayName), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [displayName, isEditingName]);
 
   useEffect(() => {
     Animated.parallel([
@@ -94,7 +97,7 @@ export function ProfileHeader({
     return () => {
       animatedProgress.removeListener(id);
     };
-  }, [completionScore]);
+  }, [completionScore, CIRCUMFERENCE, animatedProgress, fadeAnim, statsScale]);
 
   const handleSaveInlineName = async () => {
     if (!nameInput.trim()) return;

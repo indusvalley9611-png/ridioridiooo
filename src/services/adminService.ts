@@ -32,58 +32,42 @@ const STORAGE_KEY_ADMIN_DRIVERS = '@nexora_admin_driver_applications';
 const STORAGE_KEY_NOTIFICATIONS = '@nexora_user_notifications';
 
 class AdminService {
+  private async backendRequest(path: string, init: RequestInit = {}): Promise<Response | null> {
+    if (!isSupabaseConfigured()) return null;
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return null;
+    return fetch(`${backendUrl}${path}`, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
+
   /**
    * List all driver applications for review with optional country filter
    */
   async listApplications(statusFilter?: string, countryFilter?: string): Promise<AdminDriverRecord[]> {
     if (isSupabaseConfigured()) {
       try {
-        let query = supabase
-          .from('driver_profiles')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (statusFilter && statusFilter !== 'all') {
-          query = query.eq('verification_status', statusFilter);
-        }
-        if (countryFilter && countryFilter !== 'all') {
-          query = query.eq('country_code', countryFilter);
-        }
-
-        const { data, error } = await query;
-        if (!error && Array.isArray(data) && data.length > 0) {
-           return data.map((d) => ({
-            id: d.id,
-            userId: d.user_id || d.id,
-            fullName: d.full_name || '',
-            phone: d.phone || '',
-            countryCode: (d.country_code || 'IN') as any,
-            status: d.verification_status,
-            drivingLicenseNumber: d.license_number,
-            drivingLicenseExpiry: '',
-            licenseDocPath: d.license_doc_url,
-            nationalIdType: 'aadhaar',
-            nationalIdMasked: '',
-            vehicle: {
-              registrationNumber: '',
-              make: '',
-              model: '',
-              year: 2022,
-              color: 'White',
-              fuelType: 'petrol' as const,
-              insuranceValidUntil: '',
-              seatingCapacity: 3,
-              isCommercial: false,
-            },
-            submittedAt: d.created_at,
-            trustScore: 40,
-            isOnline: false,
-            declarationsConfirmed: false,
-            validationNotes: [],
-          }));
-        }
+        const normalized = statusFilter && statusFilter !== 'all' ? statusFilter : 'all';
+        const response = await this.backendRequest(
+          `/api/v1/admin/kyc-drivers?status=${encodeURIComponent(normalized)}`
+        );
+        if (!response) return [];
+        if (!response.ok) return [];
+        const payload = await response.json();
+        const records = Array.isArray(payload?.drivers) ? payload.drivers : [];
+        return records
+          .map(mapAdminDriverRecord)
+          .filter((record: AdminDriverRecord) => !countryFilter || countryFilter === 'all' || record.countryCode === countryFilter);
       } catch {
-        // Fallback
+        return [];
       }
     }
 
@@ -110,23 +94,12 @@ class AdminService {
   async approveApplication(driverId: string, trustScore = 100): Promise<{ success: boolean; error?: string }> {
     if (isSupabaseConfigured()) {
       try {
-        const { error } = await supabase
-          .from('driver_profiles')
-          .update({
-            verification_status: 'approved',
-          })
-          .eq('id', driverId);
-
-        if (error) return { success: false, error: error.message };
-
-        // Send in-app notification
-        await this.createNotification({
-          userId: driverId,
-          title: '🎉 Driver Verification Approved!',
-          message: 'Congratulations! Your Driving License and Vehicle RC have been verified. You can now publish carpool rides and accept passengers.',
-          type: 'kyc_approved',
+        void trustScore;
+        const response = await this.backendRequest(`/api/v1/admin/kyc-approve/${encodeURIComponent(driverId)}`, {
+          method: 'POST',
         });
-
+        if (!response) return { success: false, error: 'Administrator session is unavailable.' };
+        if (!response.ok) return { success: false, error: (await response.json().catch(() => ({}))).detail || 'Approval failed.' };
         return { success: true };
       } catch (err: any) {
         return { success: false, error: err.message };
@@ -155,23 +128,12 @@ class AdminService {
 
     if (isSupabaseConfigured()) {
       try {
-        const { error } = await supabase
-          .from('driver_profiles')
-          .update({
-            verification_status: 'rejected',
-          })
-          .eq('id', driverId);
-
-        if (error) return { success: false, error: error.message };
-
-        // Send in-app notification
-        await this.createNotification({
-          userId: driverId,
-          title: '⚠️ Driver Verification Action Required',
-          message: `Your driver verification was not approved: "${reason.trim()}". Please review your details and resubmit.`,
-          type: 'kyc_rejected',
+        const response = await this.backendRequest(`/api/v1/admin/kyc-reject/${encodeURIComponent(driverId)}`, {
+          method: 'POST',
+          body: JSON.stringify({ reason: reason.trim() }),
         });
-
+        if (!response) return { success: false, error: 'Administrator session is unavailable.' };
+        if (!response.ok) return { success: false, error: (await response.json().catch(() => ({}))).detail || 'Rejection failed.' };
         return { success: true };
       } catch (err: any) {
         return { success: false, error: err.message };
@@ -312,7 +274,7 @@ class AdminService {
     total_refunds_processed: number;
     net_platform_fees: number;
     total_confirmed_bookings: number;
-    driver_totals: Array<{ driver_id: string; direct_amount_eur: number }>;
+    driver_totals: { driver_id: string; direct_amount_eur: number }[];
   }> {
     const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
     let token = '';
@@ -373,6 +335,47 @@ class AdminService {
       // Ignore
     }
   }
+}
+
+function mapAdminDriverRecord(d: any): AdminDriverRecord {
+  const profile = d.profiles || {};
+  const phone = profile.phone || '';
+  const status = d.verification_status === 'verified'
+    ? 'approved'
+    : d.verification_status === 'pending'
+      ? 'under_review'
+      : d.verification_status;
+  return {
+    id: d.id,
+    userId: d.user_id || d.id,
+    fullName: profile.full_name || '',
+    email: profile.email || '',
+    phone,
+    countryCode: phone.startsWith('+33') ? 'FR' : 'IN',
+    status,
+    drivingLicenseNumber: d.license_number || '',
+    drivingLicenseExpiry: '',
+    licenseDocPath: d.license_doc_url,
+    nationalIdType: phone.startsWith('+33') ? 'cni' : 'aadhaar',
+    nationalIdMasked: d.aadhaar_masked || '',
+    vehicle: {
+      registrationNumber: '',
+      make: '',
+      model: '',
+      year: 2022,
+      color: 'White',
+      fuelType: 'petrol',
+      insuranceValidUntil: '',
+      seatingCapacity: 3,
+      isCommercial: false,
+    },
+    submittedAt: d.created_at,
+    verifiedAt: d.verified_at,
+    trustScore: d.rating ? Math.round(Number(d.rating) * 20) : 40,
+    isOnline: false,
+    declarationsConfirmed: false,
+    validationNotes: [],
+  };
 }
 
 export const adminService = new AdminService();

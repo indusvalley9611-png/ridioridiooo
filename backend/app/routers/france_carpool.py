@@ -55,6 +55,14 @@ def _get_stripe_key() -> str | None:
     return None
 
 
+def _get_stripe_client() -> stripe.StripeClient | None:
+    """Return a request-scoped Stripe client instead of mutating module globals."""
+    stripe_key = _get_stripe_key()
+    if not stripe_key:
+        return None
+    return stripe.StripeClient(stripe_key, max_network_retries=2)
+
+
 def _require_france_payments_enabled() -> None:
     """Block every monetary state change until the France launch gate is approved."""
     if not settings.FRANCE_PAYMENTS_ENABLED:
@@ -181,33 +189,60 @@ def book_france_carpool(
         )
 
     price_per_seat = float(ride.get("price_per_seat", 0))
+    distance_km = float(ride.get("distance_km", 0) or 0)
+    if distance_km <= 0 or price_per_seat < 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le trajet France ne contient pas une distance et un prix valides.",
+        )
+    max_allowed_price = round(distance_km * settings.FR_MAX_EUR_PER_KM, 2)
+    if price_per_seat > max_allowed_price:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond légal "
+                f"de partage de frais ({max_allowed_price:.2f} € maximum)."
+            ),
+        )
     total_amount = round(price_per_seat * payload.seats_booked, 2)
     advance_amount = round(total_amount * 0.10, 2)  # 10% NEXORA fee
     remaining_due = round(total_amount - advance_amount, 2)  # 90% direct to driver
 
+    # Stripe's minimum EUR charge is €0.50. Rejecting smaller advances keeps
+    # the stored 10% ledger amount identical to the amount Stripe settles.
+    if advance_amount < 0.50:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le montant total doit être d'au moins 5,00 € pour l'acompte Stripe de 10 %.",
+        )
+
     # 2. Create Stripe PaymentIntent for 10% advance (in cents)
-    stripe_key = _get_stripe_key()
+    stripe_client = _get_stripe_client()
     stripe_client_secret = None
     stripe_intent_id = None
 
     advance_cents = max(50, int(round(advance_amount * 100)))  # Stripe min 50 cents EUR
 
-    if stripe_key:
-        stripe.api_key = stripe_key
+    if stripe_client:
         try:
-            intent = stripe.PaymentIntent.create(
-                amount=advance_cents,
-                currency="eur",
-                description=f"NEXORA RIDE 10% Advance Fee — Ride {payload.ride_id[:8]}",
-                metadata={
-                    "ride_id": payload.ride_id,
-                    "user_id": user.customer_id,
-                    "seats_booked": str(payload.seats_booked),
-                    "passenger_name": payload.passenger_name,
-                    "total_amount": str(total_amount),
-                    "advance_amount": str(advance_amount),
-                    "remaining_due": str(remaining_due),
+            # Stripe persists this key for 24 hours. A retry therefore returns the
+            # same PaymentIntent rather than creating a second customer charge.
+            intent = stripe_client.v1.payment_intents.create(
+                {
+                    "amount": advance_cents,
+                    "currency": "eur",
+                    "description": f"NEXORA RIDE 10% Advance Fee — Ride {payload.ride_id[:8]}",
+                    "metadata": {
+                        "ride_id": payload.ride_id,
+                        "user_id": user.customer_id,
+                        "seats_booked": str(payload.seats_booked),
+                        "passenger_name": payload.passenger_name,
+                        "total_amount": str(total_amount),
+                        "advance_amount": str(advance_amount),
+                        "remaining_due": str(remaining_due),
+                    },
                 },
+                options={"idempotency_key": f"france-hold:{user.customer_id}:{idempotency_key}"},
             )
             stripe_client_secret = intent.client_secret
             stripe_intent_id = intent.id
@@ -241,9 +276,9 @@ def book_france_carpool(
             },
         )
         if r_insert.status_code not in (200, 201):
-            if stripe_key and stripe_intent_id and not stripe_intent_id.startswith("pi_mock_"):
+            if stripe_client and stripe_intent_id and not stripe_intent_id.startswith("pi_mock_"):
                 try:
-                    stripe.PaymentIntent.cancel(stripe_intent_id, api_key=stripe_key)
+                    stripe_client.v1.payment_intents.cancel(stripe_intent_id)
                 except Exception:
                     logger.warning("Failed to cancel orphaned Stripe PaymentIntent %s", stripe_intent_id)
             logger.error("Failed to insert held booking: %s", r_insert.text)
@@ -321,89 +356,50 @@ async def stripe_carpool_webhook(
 
     event_type = event.get("type")
 
-    # Persist the receipt before making any booking change. This replaces the
-    # process-memory set, which lost idempotency on every deploy/restart.
+    if not settings.FRANCE_PAYMENTS_ENABLED:
+        # Return a retryable response so Stripe does not consider a payment
+        # fulfilled while the launch gate is closed.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Les paiements France ne sont pas encore activés.",
+        )
+
+    if event_type != "payment_intent.succeeded":
+        return {"status": "unhandled_event", "event_type": event_type}
+
+    intent = event.get("data", {}).get("object", {})
+    intent_id = intent.get("id")
+    if not intent_id:
+        return {"status": "ignored", "reason": "no payment intent", "event_id": event_id}
+
+    # The database RPC records the receipt, confirms the matching booking and
+    # creates its ledger entry in one transaction. Inserting a receipt first in
+    # the API would otherwise turn a transient write failure into a permanent
+    # replay skip.
     headers = _get_supabase_headers()
     base_url = settings.SUPABASE_URL.rstrip("/")
     with httpx.Client(timeout=10.0) as client:
-        receipt = client.post(
-            f"{base_url}/rest/v1/payment_webhook_events",
+        result = client.post(
+            f"{base_url}/rest/v1/rpc/process_france_stripe_payment_webhook",
             headers=headers,
-            json={"provider": "stripe", "event_id": event_id, "event_type": event_type},
+            json={
+                "p_event_id": event_id,
+                "p_event_type": event_type,
+                "p_payment_intent_id": intent_id,
+                "p_amount_cents": int(intent.get("amount", 0)),
+            },
         )
-    if receipt.status_code == 409:
-        return {"status": "duplicate_ignored", "event_id": event_id}
-    if receipt.status_code not in (200, 201):
-        logger.error("Unable to persist Stripe webhook receipt: %s", receipt.text)
+    if result.status_code not in (200, 201):
+        logger.error("France payment webhook transaction failed: %s", result.text)
         raise HTTPException(status_code=503, detail="Webhook ledger unavailable.")
 
-    if not settings.FRANCE_PAYMENTS_ENABLED:
-        return {"status": "ignored", "reason": "france_payments_disabled", "event_id": event_id}
-
-    if event_type == "payment_intent.succeeded":
-        intent = event.get("data", {}).get("object", {})
-        intent_id = intent.get("id")
-
-        if intent_id:
-            with httpx.Client(timeout=10.0) as client:
-                # Update booking to confirmed & paid
-                client.patch(
-                    f"{base_url}/rest/v1/carpool_bookings",
-                    headers=headers,
-                    params={"stripe_payment_intent_id": f"eq.{intent_id}"},
-                    json={
-                        "status": "confirmed",
-                        "payment_status": "paid",
-                        "expires_at": None,
-                        "updated_at": datetime.now(UTC).isoformat(),
-                    },
-                )
-                # Record ledger entry in payments table
-                amount_cents = intent.get("amount", 0)
-                client.post(
-                    f"{base_url}/rest/v1/payments",
-                    headers=headers,
-                    json={
-                        "booking_id": intent.get("metadata", {}).get("ride_id"),
-                        "user_id": intent.get("metadata", {}).get("user_id"),
-                        "amount": round(amount_cents / 100.0, 2),
-                        "currency": "EUR",
-                        "payment_method": "stripe_advance",
-                        "status": "completed",
-                        "transaction_id": intent_id,
-                    },
-                )
-            return {"status": "success", "event_id": event_id}
-
-    elif event_type == "checkout.session.completed":
-        session_obj = event.get("data", {}).get("object", {})
-        intent_id = session_obj.get("payment_intent")
-        booking_id = session_obj.get("payment_intent_data", {}).get("metadata", {}).get("booking_id")
-        if not booking_id:
-            booking_id = session_obj.get("metadata", {}).get("booking_id")
-
-        if intent_id or booking_id:
-            params = {}
-            if intent_id:
-                params["stripe_payment_intent_id"] = f"eq.{intent_id}"
-            elif booking_id:
-                params["id"] = f"eq.{booking_id}"
-
-            with httpx.Client(timeout=10.0) as client:
-                client.patch(
-                    f"{base_url}/rest/v1/carpool_bookings",
-                    headers=headers,
-                    params=params,
-                    json={
-                        "status": "confirmed",
-                        "payment_status": "paid",
-                        "expires_at": None,
-                        "updated_at": datetime.now(UTC).isoformat(),
-                    },
-                )
-            return {"status": "success", "event_id": event_id}
-
-    return {"status": "unhandled_event", "event_type": event_type}
+    result_status = result.json()
+    if result_status == "duplicate":
+        return {"status": "duplicate_ignored", "event_id": event_id}
+    if result_status != "processed":
+        logger.error("Unexpected France payment webhook transaction result: %r", result_status)
+        raise HTTPException(status_code=503, detail="Webhook ledger unavailable.")
+    return {"status": "success", "event_id": event_id}
 
 
 @router.post(
@@ -443,13 +439,12 @@ def confirm_france_payment(
     stripe_intent_id = bkg.get("stripe_payment_intent_id")
     if payload.payment_intent_id and payload.payment_intent_id != stripe_intent_id:
         raise HTTPException(status_code=400, detail="Paiement incompatible avec la réservation.")
-    stripe_key = _get_stripe_key()
+    stripe_client = _get_stripe_client()
 
     is_paid = False
-    if stripe_key and stripe_intent_id and not stripe_intent_id.startswith("pi_mock"):
-        stripe.api_key = stripe_key
+    if stripe_client and stripe_intent_id and not stripe_intent_id.startswith("pi_mock"):
         try:
-            intent = stripe.PaymentIntent.retrieve(stripe_intent_id)
+            intent = stripe_client.v1.payment_intents.retrieve(stripe_intent_id)
             if intent.status == "succeeded":
                 is_paid = True
             elif intent.status == "requires_payment_method":
@@ -459,7 +454,7 @@ def confirm_france_payment(
                 )
         except Exception as e:
             logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
-    elif settings.ENVIRONMENT in {"development", "test"} and not stripe_key:
+    elif settings.ENVIRONMENT in {"development", "test"} and not stripe_client:
         is_paid = bool(stripe_intent_id and stripe_intent_id.startswith("pi_mock_"))
 
     if not is_paid:
@@ -558,13 +553,23 @@ def cancel_france_booking(
 
     # 3. Process Stripe refund if applicable
     if eligible_for_refund and bkg.get("payment_status") == "paid" and stripe_intent_id:
-        stripe_key = _get_stripe_key()
-        if stripe_key:
-            stripe.api_key = stripe_key
+        stripe_client = _get_stripe_client()
+        if not settings.FRANCE_PAYMENTS_ENABLED:
+            # A disabled market may cancel a booking, but it must never reach a
+            # live Stripe account. An operator can process the refund after the
+            # payment programme is reviewed and enabled.
+            refund_status = "refund_pending_admin"
+        elif stripe_client:
             try:
-                stripe.Refund.create(payment_intent=stripe_intent_id)
-                refund_status = "refunded"
-                refund_amount = advance_amount
+                refund = stripe_client.v1.refunds.create(
+                    {"payment_intent": stripe_intent_id},
+                    options={"idempotency_key": f"france-refund:{payload.booking_id}"},
+                )
+                if refund.status == "succeeded":
+                    refund_status = "refunded"
+                    refund_amount = advance_amount
+                else:
+                    refund_status = "refund_pending_admin"
             except Exception as e:
                 logger.error("Stripe refund failed: %s", e)
                 refund_status = "refund_pending_admin"
@@ -576,7 +581,7 @@ def cancel_france_booking(
 
     # 4. Update booking & restore seats
     with httpx.Client(timeout=10.0) as client:
-        client.patch(
+        update = client.patch(
             f"{base_url}/rest/v1/carpool_bookings",
             headers=headers,
             params={"id": f"eq.{payload.booking_id}"},
@@ -586,7 +591,13 @@ def cancel_france_booking(
                 "updated_at": datetime.now(UTC).isoformat(),
             },
         )
-        # The database cancellation trigger is the single seat-restoration writer.
+    if update.status_code not in (200, 204):
+        logger.error("Failed to cancel France booking %s: %s", payload.booking_id, update.text)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Impossible d'annuler la réservation pour le moment.",
+        )
+    # The database cancellation trigger is the single seat-restoration writer.
 
     msg = (
         f"Réservation annulée. Acompte de {refund_amount:.2f} € remboursé intégralement."

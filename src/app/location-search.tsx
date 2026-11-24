@@ -233,8 +233,10 @@ export default function LocationSearchScreen() {
     }, DEBOUNCE_MS);
   }, []);
 
-  // Keep ref in sync so voice search can call it
-  handleQuerySearchRef.current = handleQuerySearch;
+  // Keep ref in sync so voice search can call the latest callback.
+  useEffect(() => {
+    handleQuerySearchRef.current = handleQuerySearch;
+  }, [handleQuerySearch]);
 
   // Handle typing in Pickup field
   const handlePickupChange = (text: string) => {

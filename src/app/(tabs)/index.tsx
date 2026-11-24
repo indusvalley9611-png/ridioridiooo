@@ -208,7 +208,7 @@ export default function HomeScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    refreshUserName();
+    void Promise.resolve().then(refreshUserName);
     countryService.getActiveCountry().then((c) => {
       setActiveCountry(c);
       getRecentSearches().then((allRecents) => {
@@ -243,8 +243,10 @@ export default function HomeScreen() {
 
   // Sync with TripContext if populated
   useEffect(() => {
-    if (trip.pickup) setFromLocation(trip.pickup);
-    if (trip.destination) setToLocation(trip.destination);
+    void Promise.resolve().then(() => {
+      if (trip.pickup) setFromLocation(trip.pickup);
+      if (trip.destination) setToLocation(trip.destination);
+    });
   }, [trip.pickup, trip.destination]);
 
   // Open Search Modal for From / To

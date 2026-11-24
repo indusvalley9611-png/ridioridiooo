@@ -278,6 +278,10 @@ export default function WelcomeScreen() {
       await authService.signOut();
       await kycService.clearUserProfile();
       await i18n.setLanguage('en');
+      // Preserve the country selected on the welcome screen for guest browsing.
+      // Without this, selecting France and then exploring anonymously silently
+      // falls back to the previously persisted country (usually India).
+      await countryService.setActiveCountry(selectedCountryCode);
     } catch {
       // Non-blocking
     }

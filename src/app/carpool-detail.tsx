@@ -128,23 +128,27 @@ export default function CarpoolDetailScreen() {
                 });
               },
             },
-            {
-              text: 'Simuler Paiement (Test)',
-              onPress: async () => {
-                try {
-                  await StripeService.confirmPaymentWithBackend(
-                    ticket.bookingId,
-                    ticket.stripePaymentIntentId
-                  );
-                } catch {
-                  // Fallback to webhook processing
-                }
-                router.replace({
-                  pathname: '/carpool-ticket' as any,
-                  params: { bookingId: ticket.bookingId },
-                });
-              },
-            },
+            ...(typeof __DEV__ !== 'undefined' && __DEV__
+              ? [
+                  {
+                    text: 'Simuler Paiement (Test)',
+                    onPress: async () => {
+                      try {
+                        await StripeService.confirmPaymentWithBackend(
+                          ticket.bookingId,
+                          ticket.stripePaymentIntentId
+                        );
+                      } catch {
+                        // Test-only helper; production never exposes this path.
+                      }
+                      router.replace({
+                        pathname: '/carpool-ticket' as any,
+                        params: { bookingId: ticket.bookingId },
+                      });
+                    },
+                  },
+                ]
+              : []),
           ]
         );
         return;
@@ -539,7 +543,7 @@ export default function CarpoolDetailScreen() {
               <View style={styles.protectionPill}>
                 <Ionicons name="information-circle" size={14} color="#059669" />
                 <Text style={styles.protectionText}>
-                  Annulation gratuite jusqu'à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
+                  Annulation gratuite jusqu&apos;à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
                 </Text>
               </View>
             </View>

@@ -104,7 +104,7 @@ export default function ProfileScreen() {
   };
 
   // Sticky top bar scroll animation
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const [scrollY] = useState(() => new Animated.Value(0));
   const stickyHeaderOpacity = scrollY.interpolate({
     inputRange: [90, 160],
     outputRange: [0, 1],
@@ -148,7 +148,7 @@ export default function ProfileScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    loadData();
+    void Promise.resolve().then(loadData);
   }, [loadData]);
 
   const onRefresh = async () => {

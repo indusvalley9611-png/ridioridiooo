@@ -174,6 +174,72 @@ class DbService {
   }
 
   /**
+   * Cancel an India community booking on the server. The RPC is the
+   * authoritative state transition and restores the held seats through the
+   * database trigger. The direct-update fallback is only for older databases
+   * that predate the hardening migration; it remains scoped to the owner.
+   */
+  async cancelIndiaCommunityBooking(bookingId: string, userId: string): Promise<DbBooking> {
+    if (!isSupabaseConfigured() || !bookingId || !userId) {
+      throw new Error('Booking service is not configured.');
+    }
+
+    const { data, error } = await supabase.rpc('cancel_india_community_booking', {
+      p_booking_id: bookingId,
+    });
+
+    if (!error && data) {
+      const cancelled = Array.isArray(data) ? data[0] : data;
+      if (cancelled?.user_id !== userId) {
+        throw new Error('Booking ownership could not be verified.');
+      }
+      return {
+        id: cancelled.id,
+        rideId: cancelled.ride_id,
+        userId: cancelled.user_id,
+        bookingCode: cancelled.booking_code,
+        boardingPin: cancelled.boarding_pin,
+        passengerName: cancelled.passenger_name || '',
+        passengerPhone: cancelled.passenger_phone || '',
+        seatsBooked: cancelled.seats_booked,
+        totalAmount: Number(cancelled.total_amount || 0),
+        status: cancelled.status,
+        createdAt: cancelled.created_at,
+      };
+    }
+
+    // Backward-compatible path for a database that has not applied the new
+    // RPC yet. Never treat a failed write as a successful cancellation.
+    const fallback = await supabase
+      .from('carpool_bookings')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .eq('id', bookingId)
+      .eq('user_id', userId)
+      .neq('status', 'cancelled')
+      .neq('status', 'completed')
+      .select('*')
+      .maybeSingle();
+
+    if (fallback.error || !fallback.data) {
+      throw new Error(fallback.error?.message || error?.message || 'Booking cancellation was not confirmed by the server.');
+    }
+
+    return {
+      id: fallback.data.id,
+      rideId: fallback.data.ride_id,
+      userId: fallback.data.user_id,
+      bookingCode: fallback.data.booking_code,
+      boardingPin: fallback.data.boarding_pin,
+      passengerName: fallback.data.passenger_name || '',
+      passengerPhone: fallback.data.passenger_phone || '',
+      seatsBooked: fallback.data.seats_booked,
+      totalAmount: Number(fallback.data.total_amount || 0),
+      status: fallback.data.status,
+      createdAt: fallback.data.created_at,
+    };
+  }
+
+  /**
    * Fetch all bookings for a user
    */
   async getUserBookings(userId: string): Promise<DbBooking[]> {

@@ -35,6 +35,36 @@ create policy "Service role manages payment webhook events"
   on public.payment_webhook_events for all to service_role
   using (true) with check (true);
 
+-- The admin and driver notification flows use this table. Keep it private to
+-- the recipient; service_role writes moderation notifications server-side.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  message text not null,
+  type text not null,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.notifications enable row level security;
+revoke all on table public.notifications from public, anon;
+grant select, insert, update on table public.notifications to authenticated;
+create index if not exists notifications_user_created_idx
+  on public.notifications (user_id, created_at desc);
+drop policy if exists "Users can view own notifications" on public.notifications;
+create policy "Users can view own notifications"
+  on public.notifications for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists "Users can create own notifications" on public.notifications;
+create policy "Users can create own notifications"
+  on public.notifications for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+drop policy if exists "Users can mark own notifications read" on public.notifications;
+create policy "Users can mark own notifications read"
+  on public.notifications for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
 -- Make the view obey the permissions of the requesting user.
 alter view public.driver_public_profiles set (security_invoker = true);
 
@@ -149,6 +179,76 @@ revoke all on function public.create_france_payment_hold(uuid, uuid, integer, te
 grant execute on function public.create_france_payment_hold(uuid, uuid, integer, text, text, numeric, numeric, text, text)
   to service_role;
 
+-- The webhook receipt, booking transition and financial ledger entry must be
+-- one transaction. Otherwise an API crash after storing the receipt causes all
+-- Stripe retries to be ignored while the customer has still been charged.
+create or replace function public.process_france_stripe_payment_webhook(
+  p_event_id text,
+  p_event_type text,
+  p_payment_intent_id text,
+  p_amount_cents integer
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_booking public.carpool_bookings%rowtype;
+  v_receipt_inserted boolean := false;
+begin
+  if coalesce(length(p_event_id), 0) = 0
+     or coalesce(length(p_payment_intent_id), 0) = 0
+     or p_amount_cents < 0 then
+    raise exception 'Invalid Stripe webhook payload.';
+  end if;
+
+  insert into public.payment_webhook_events (provider, event_id, event_type)
+  values ('stripe', p_event_id, p_event_type)
+  on conflict (provider, event_id) do nothing
+  returning true into v_receipt_inserted;
+  if not coalesce(v_receipt_inserted, false) then
+    return 'duplicate';
+  end if;
+
+  select * into v_booking
+  from public.carpool_bookings
+  where stripe_payment_intent_id = p_payment_intent_id
+  for update;
+  if not found or v_booking.country_code <> 'FR' then
+    raise exception 'No France booking matches this payment intent.';
+  end if;
+  if p_amount_cents <> round(v_booking.advance_amount * 100)::integer then
+    raise exception 'Stripe amount does not match the booking advance.';
+  end if;
+
+  if v_booking.status = 'cancelled' then
+    -- A payment can settle just as an unpaid hold is cancelled. Do not revive
+    -- the ride; record the charge and force an operator-visible refund queue.
+    update public.carpool_bookings
+    set payment_status = 'refund_pending_admin', updated_at = now()
+    where id = v_booking.id;
+  else
+    update public.carpool_bookings
+    set status = 'confirmed', payment_status = 'paid', expires_at = null, updated_at = now()
+    where id = v_booking.id;
+  end if;
+
+  insert into public.payments (
+    booking_id, user_id, amount, currency, payment_method, status, transaction_id
+  ) values (
+    v_booking.id::text, v_booking.user_id::text, v_booking.advance_amount,
+    'EUR', 'stripe_advance', 'completed', p_payment_intent_id
+  ) on conflict (transaction_id) where transaction_id is not null do nothing;
+
+  return 'processed';
+end;
+$$;
+revoke all on function public.process_france_stripe_payment_webhook(text, text, text, integer)
+  from public, anon, authenticated;
+grant execute on function public.process_france_stripe_payment_webhook(text, text, text, integer)
+  to service_role;
+
 -- India is a free community-cost-sharing market. Authenticated users call this
 -- limited RPC; it derives the passenger from auth.uid(), locks the ride and
 -- never accepts a client-supplied payment state or country.
@@ -196,6 +296,57 @@ $$;
 revoke all on function public.book_india_community_seats(uuid, integer, text, text)
   from public, anon;
 grant execute on function public.book_india_community_seats(uuid, integer, text, text)
+  to authenticated;
+
+-- India cancellation is also server-authoritative. The caller can cancel only
+-- their own active India booking; the existing cancellation trigger restores
+-- seats exactly once when the status changes to cancelled.
+create or replace function public.cancel_india_community_booking(
+  p_booking_id uuid
+)
+returns public.carpool_bookings
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_booking public.carpool_bookings%rowtype;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication is required.';
+  end if;
+
+  select * into v_booking
+  from public.carpool_bookings
+  where id = p_booking_id
+    and user_id = v_user_id
+  for update;
+
+  if not found then
+    raise exception 'Booking not found.';
+  end if;
+  if v_booking.country_code <> 'IN' then
+    raise exception 'Only India community bookings can use this operation.';
+  end if;
+  if v_booking.status = 'completed' then
+    raise exception 'Completed bookings cannot be cancelled.';
+  end if;
+  if v_booking.status = 'cancelled' then
+    return v_booking;
+  end if;
+
+  update public.carpool_bookings
+  set status = 'cancelled', updated_at = now()
+  where id = v_booking.id;
+
+  select * into v_booking from public.carpool_bookings where id = p_booking_id;
+  return v_booking;
+end;
+$$;
+revoke all on function public.cancel_india_community_booking(uuid)
+  from public, anon;
+grant execute on function public.cancel_india_community_booking(uuid)
   to authenticated;
 
 -- Remove accidental broad access to PII and to inactive rides, then recreate

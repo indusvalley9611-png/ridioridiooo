@@ -53,6 +53,7 @@ export class CarpoolService {
    */
   static async getAllRides(): Promise<CarpoolRide[]> {
     const ridesMap = new Map<string, CarpoolRide>();
+    const activeCountry = await countryService.getActiveCountry();
 
     // 1. Fetch live published rides from Supabase
     if (isSupabaseConfigured()) {
@@ -61,6 +62,7 @@ export class CarpoolService {
           .from('rides')
           .select('*, drivers:driver_id(full_name, country_code, verification_status, vehicle_make, vehicle_model, vehicle_color, vehicle_year)')
           .eq('status', 'active')
+          .eq('country_code', activeCountry)
           .order('created_at', { ascending: false });
 
         if (!error && Array.isArray(supaRides)) {
@@ -190,7 +192,9 @@ export class CarpoolService {
           const localRides = JSON.parse(stored) as CarpoolRide[];
           if (Array.isArray(localRides)) {
             for (const lr of localRides) {
-              ridesMap.set(lr.id, lr);
+              if (lr.country === activeCountry) {
+                ridesMap.set(lr.id, lr);
+              }
             }
           }
         }
@@ -470,6 +474,9 @@ export class CarpoolService {
     if (!effectiveUserId || !authenticatedUser) {
       throw new Error('Connectez-vous avant de réserver une place.');
     }
+    if (userId && userId !== authenticatedUser.id) {
+      throw new Error('Le compte de réservation ne correspond pas à la session active.');
+    }
     const totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
 
     let advanceAmountPaid = 0;
@@ -567,7 +574,8 @@ export class CarpoolService {
       currency: targetRide.currency,
       country: targetRide.country,
       status: bookingStatus,
-      paymentType: 'advance_10_percent',
+      paymentType: isFrance ? 'advance_10_percent' : undefined,
+      paymentStatus: isFrance ? 'unpaid' : 'free_community',
       advanceAmountPaid,
       remainingAmountDue,
       platformCommission,
@@ -621,42 +629,51 @@ export class CarpoolService {
     if (ticketIndex === -1) return { success: false, message: 'Ticket not found' };
 
     const ticket = tickets[ticketIndex];
-    ticket.status = 'cancelled';
-    tickets[ticketIndex] = ticket;
-    await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
-
-    // Restore available seats on ride
-    const allRides = await this.getAllRides();
-    const ride = allRides.find((r) => r.id === ticket.rideId);
-    if (ride) {
-      ride.availableSeats += ticket.seatsBooked;
-      await AsyncStorage.setItem(STORAGE_CARPOOL_RIDES, JSON.stringify(allRides));
-    }
-
-    // Call backend France cancellation endpoint if France ticket
     const isFrance = ticket.country === 'FR' || ticket.currency === 'EUR';
+
+    // The server/database must acknowledge the state transition before the
+    // local cache changes. Otherwise a transient network failure falsely tells
+    // the passenger the seat was released while the server still holds it.
     if (isFrance) {
       try {
         const authToken = await CarpoolService.getAuthToken();
-        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+        if (!backendUrl || !authToken) {
+          return { success: false, message: 'Le service de réservation France n’est pas disponible.' };
+        }
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/cancel`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+            Authorization: `Bearer ${authToken}`,
           },
           body: JSON.stringify({ booking_id: bookingId, reason: 'Passenger cancelled from app' }),
         });
         if (res.ok) {
           const json = await res.json();
+          ticket.status = 'cancelled';
+          tickets[ticketIndex] = ticket;
+          await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
           return { success: true, refundStatus: json.refund_status, message: json.message };
         }
-      } catch {
-        // Fallback
+        const json = await res.json().catch(() => ({}));
+        return { success: false, message: json.detail || 'La réservation France n’a pas été annulée.' };
+      } catch (error: any) {
+        return { success: false, message: error?.message || 'Impossible de joindre le service d’annulation.' };
       }
     }
 
-    return { success: true, message: 'Réservation annulée avec succès.' };
+    try {
+      const user = await authService.getCurrentUser();
+      if (!user) return { success: false, message: 'Connectez-vous avant d’annuler la réservation.' };
+      const cancelled = await dbService.cancelIndiaCommunityBooking(bookingId, user.id);
+      ticket.status = cancelled.status as CarpoolTicket['status'];
+      tickets[ticketIndex] = ticket;
+      await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
+      return { success: true, message: 'Réservation annulée avec succès.' };
+    } catch (error: any) {
+      return { success: false, message: error?.message || 'La réservation n’a pas été annulée.' };
+    }
   }
 
   /**

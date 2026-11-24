@@ -91,8 +91,12 @@ export default function CarpoolTicketScreen() {
           text: 'Cancel Ride',
           style: 'destructive',
           onPress: async () => {
-            await CarpoolService.cancelBooking(ticket.bookingId);
-            Alert.alert('Booking Cancelled', 'Your booking has been cancelled.', [
+            const result = await CarpoolService.cancelBooking(ticket.bookingId);
+            if (!result.success) {
+              Alert.alert('Cancellation failed', result.message || 'Your booking is still active.');
+              return;
+            }
+            Alert.alert('Booking Cancelled', result.message || 'Your booking has been cancelled.', [
               { text: 'OK', onPress: () => router.replace('/(tabs)/rides') },
             ]);
           },

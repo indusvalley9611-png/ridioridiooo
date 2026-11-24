@@ -141,16 +141,22 @@ def get_business_analytics(
 @router.get("/kyc-pending")
 @router.get("/kyc-drivers")
 def list_drivers_for_kyc(
-    status_filter: str | None = Query("submitted", alias="status"),
+    status_filter: str | None = Query("pending", alias="status"),
     db: Session = Depends(get_db),
     admin: AuthenticatedUser = Depends(require_admin),
 ):
     """Lists driver KYC profiles from Supabase filtered by verification_status."""
     base_url, headers = _get_supabase_client()
-    url = f"{base_url}/drivers"
-    params = {}
+    # KYC records live in driver_profiles in the deployed schema.
+    url = f"{base_url}/driver_profiles"
+    params = {"select": "*,profiles(full_name,phone,email,avatar_url)"}
     if status_filter and status_filter.lower() != "all":
-        params["verification_status"] = f"eq.{status_filter.lower()}"
+        normalized_status = {
+            "submitted": "pending",
+            "under_review": "pending",
+            "approved": "verified",
+        }.get(status_filter.lower(), status_filter.lower())
+        params["verification_status"] = f"eq.{normalized_status}"
     params["order"] = "created_at.desc"
 
     try:
@@ -188,8 +194,8 @@ def get_driver_kyc_detail(
 ):
     """Retrieves full KYC and document details for a specific driver from Supabase."""
     base_url, headers = _get_supabase_client()
-    url = f"{base_url}/drivers"
-    params = {"id": f"eq.{driver_id}"}
+    url = f"{base_url}/driver_profiles"
+    params = {"id": f"eq.{driver_id}", "select": "*,profiles(full_name,phone,email,avatar_url)"}
 
     try:
         with httpx.Client(timeout=10.0) as client:
@@ -227,14 +233,12 @@ def approve_driver_kyc(
     now_iso = datetime.now(UTC).isoformat()
 
     update_payload = {
-        "verification_status": "approved",
-        "reviewed_by": admin.user_id,
-        "reviewed_at": now_iso,
-        "rejection_reason": None,
-        "trust_score": 90,
+        # `verified` is the value allowed by the production check constraint.
+        "verification_status": "verified",
+        "verified_at": now_iso,
     }
 
-    url = f"{base_url}/drivers?id=eq.{driver_id}"
+    url = f"{base_url}/driver_profiles?id=eq.{driver_id}"
 
     try:
         # Retries OFF for mutating operations
@@ -255,7 +259,7 @@ def approve_driver_kyc(
 
             # Insert approval notification for the driver
             notif_payload = {
-                "user_id": driver_id,
+                "user_id": driver.get("user_id", driver_id),
                 "title": "KYC Approved! 🎉",
                 "message": "Your driver identity and vehicle documents have been verified. You can now publish carpool rides.",
                 "type": "kyc_approved",
@@ -297,12 +301,11 @@ def reject_driver_kyc(
 
     update_payload = {
         "verification_status": "rejected",
-        "rejection_reason": payload.reason.strip(),
-        "reviewed_by": admin.user_id,
-        "reviewed_at": now_iso,
+        # The reason is retained in the audit log below; the live KYC table has
+        # no rejection_reason/reviewed_by columns.
     }
 
-    url = f"{base_url}/drivers?id=eq.{driver_id}"
+    url = f"{base_url}/driver_profiles?id=eq.{driver_id}"
 
     try:
         with httpx.Client(timeout=10.0) as client:
@@ -322,7 +325,7 @@ def reject_driver_kyc(
 
             # Insert rejection notification
             notif_payload = {
-                "user_id": driver_id,
+                "user_id": driver.get("user_id", driver_id),
                 "title": "KYC Verification Rejected",
                 "message": f"Your verification could not be approved: {payload.reason.strip()}. Please re-upload required documents.",
                 "type": "kyc_rejected",
