@@ -136,45 +136,38 @@ class DbService {
    * Save a confirmed ride booking to Supabase & local storage
    */
   async createBooking(booking: Omit<DbBooking, 'id' | 'createdAt'>): Promise<DbBooking> {
-    const newId = `bkg_${Date.now().toString(36)}`;
+    if (!isSupabaseConfigured()) {
+      throw new Error('Booking service is not configured. No local booking was created.');
+    }
+
+    const { data, error } = await supabase.rpc('book_india_community_seats', {
+      p_ride_id: booking.rideId,
+      p_seats: booking.seatsBooked,
+      p_passenger_name: booking.passengerName,
+      p_passenger_phone: booking.passengerPhone,
+    });
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Booking was not confirmed by the server.');
+    }
+
     const fullBooking: DbBooking = {
       ...booking,
-      id: newId,
-      createdAt: new Date().toISOString(),
+      id: data.id,
+      bookingCode: data.booking_code,
+      boardingPin: data.boarding_pin,
+      totalAmount: Number(data.total_amount),
+      status: data.status,
+      createdAt: data.created_at || new Date().toISOString(),
     };
 
-    // Save locally
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_BOOKINGS);
       const list: DbBooking[] = stored ? JSON.parse(stored) : [];
       list.unshift(fullBooking);
       await AsyncStorage.setItem(STORAGE_KEY_USER_BOOKINGS, JSON.stringify(list));
     } catch {
-      // Ignore
-    }
-
-    // Save to Supabase carpool_bookings table
-    if (isSupabaseConfigured()) {
-      try {
-        const { data, error } = await supabase.from('carpool_bookings').insert([
-          {
-            ride_id: booking.rideId,
-            passenger_name: booking.passengerName,
-            passenger_phone: booking.passengerPhone,
-            seats_booked: booking.seatsBooked,
-          },
-        ]).select().maybeSingle();
-
-        if (!error && data) {
-          fullBooking.id = data.id;
-          fullBooking.bookingCode = data.booking_code || fullBooking.bookingCode;
-          fullBooking.boardingPin = data.boarding_pin || fullBooking.boardingPin;
-          fullBooking.totalAmount = data.total_amount ? Number(data.total_amount) : fullBooking.totalAmount;
-          fullBooking.status = data.status || fullBooking.status;
-        }
-      } catch {
-        // Supabase non-blocking
-      }
+      // The server booking remains authoritative if the device cache is unavailable.
     }
 
     return fullBooking;
@@ -238,3 +231,4 @@ class DbService {
 }
 
 export const dbService = new DbService();
+

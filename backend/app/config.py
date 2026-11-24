@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # France Market Carpool & Payment Config
     FR_MAX_EUR_PER_KM: float = 0.20
     FR_TAXI_ENABLED: bool = False
+    # France payment and payout rules require legal, financial and Stripe-account review.
+    # They remain disabled unless explicitly enabled in a non-production test environment.
+    FRANCE_PAYMENTS_ENABLED: bool = False
+    FRANCE_CONNECT_PAYOUTS_ENABLED: bool = False
     STRIPE_SECRET_KEY: SecretStr | None = None
     STRIPE_WEBHOOK_SECRET: SecretStr | None = None
     STRIPE_PUBLISHABLE_KEY: str | None = None
@@ -151,6 +155,15 @@ class Settings(BaseSettings):
                     "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production."
                 )
 
+            if self.FRANCE_PAYMENTS_ENABLED:
+                errors.append(
+                    "FRANCE_PAYMENTS_ENABLED cannot be enabled until the France payment model has been approved."
+                )
+            if self.FRANCE_CONNECT_PAYOUTS_ENABLED:
+                errors.append(
+                    "FRANCE_CONNECT_PAYOUTS_ENABLED cannot be enabled until Stripe Connect and legal review are complete."
+                )
+
             if errors:
                 raise ValueError(
                     "Production configuration validation failed:\n - " + "\n - ".join(errors)
@@ -175,3 +188,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

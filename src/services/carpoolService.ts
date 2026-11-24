@@ -22,7 +22,6 @@ import type {
   CarpoolTicket,
   PublishRideInput,
   ChatMessage,
-  PassengerBooking,
 } from '@/models/carpool';
 
 const STORAGE_CARPOOL_RIDES = '@nexora_carpool_published_rides_real';
@@ -98,7 +97,7 @@ export class CarpoolService {
             }
 
             const driverData = raw.drivers || {};
-            const driverName = driverData.full_name || raw.driver_name || (isFrance ? 'Conducteur vérifié' : 'Verified Host');
+            const driverName = driverData.full_name || raw.driver_name || (isFrance ? 'Conducteur' : 'Carpool host');
             const isVerified = driverData.verification_status === 'approved' || Boolean(raw.is_id_verified);
 
             const ride: CarpoolRide = {
@@ -109,11 +108,11 @@ export class CarpoolService {
                 rating: raw.driver_rating ?? null, // Real rating only; null if no reviews yet
                 reviewCount: raw.driver_review_count ?? 0,
                 isIdVerified: isVerified,
-                isPhoneVerified: true,
-                isEmailVerified: true,
-                isBackgroundChecked: isVerified,
+                isPhoneVerified: Boolean(driverData.phone_verified_at),
+                isEmailVerified: Boolean(driverData.email_verified_at),
+                isBackgroundChecked: false,
                 memberSince: raw.created_at ? new Date(raw.created_at).getFullYear().toString() : '2026',
-                miniBio: isFrance ? 'Conducteur certifié sur NEXORA RIDE France.' : 'Verified carpool host on NEXORA RIDE.',
+                miniBio: isFrance ? 'Membre NEXORA RIDE France.' : 'NEXORA RIDE carpool host.',
                 tripsCompleted: raw.driver_trips_completed ?? 0,
               },
               origin: {
@@ -315,11 +314,14 @@ export class CarpoolService {
     const mins = durationMin % 60;
     const durationStr = hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
 
-    let createdRideId = `cpr-${Date.now().toString().slice(-6)}`;
+    if (!isSupabaseConfigured() || !user) {
+      throw new Error('Connectez-vous et réessayez lorsque le service est disponible.');
+    }
+
+    let createdRideId: string | undefined;
 
     // 1. Insert into Supabase `rides` table as primary source of truth
-    if (isSupabaseConfigured() && user) {
-      try {
+    try {
         const { data, error } = await supabase.from('rides').insert([
           {
             driver_id: user.id,
@@ -349,17 +351,16 @@ export class CarpoolService {
           },
         ]).select().maybeSingle();
 
-        if (!error && data) {
-          createdRideId = data.id;
-        } else if (error) {
-          throw new Error(error.message || 'Erreur lors de la publication du trajet sur le serveur.');
-        }
-      } catch (err: any) {
-        if (err.message && err.message.includes('plafond légal')) {
-          throw err;
-        }
+      if (!error && data) {
+        createdRideId = data.id;
+      } else {
+        throw new Error(error?.message || 'Erreur lors de la publication du trajet sur le serveur.');
       }
+    } catch (err: any) {
+      throw new Error(err?.message || 'Impossible de publier ce trajet. Aucun trajet local n’a été créé.');
     }
+
+    if (!createdRideId) throw new Error('Le serveur n’a pas confirmé la publication du trajet.');
 
     const newRide: CarpoolRide = {
       id: createdRideId,
@@ -368,10 +369,10 @@ export class CarpoolService {
         name: user?.fullName || (isFrance ? 'Conducteur' : 'Host'),
         rating: null,
         reviewCount: 0,
-        isIdVerified: true,
-        isPhoneVerified: true,
-        isEmailVerified: true,
-        isBackgroundChecked: true,
+        isIdVerified: false,
+        isPhoneVerified: false,
+        isEmailVerified: false,
+        isBackgroundChecked: false,
         memberSince: '2026',
         miniBio: isFrance ? 'Conducteur certifié sur NEXORA RIDE France.' : 'Verified carpool host on NEXORA RIDE.',
         tripsCompleted: 0,
@@ -464,7 +465,11 @@ export class CarpoolService {
     }
 
     const isFrance = targetRide.country === 'FR' || targetRide.currency === 'EUR';
-    const effectiveUserId = userId || (await authService.getCurrentUser())?.id || generateUUID();
+    const authenticatedUser = await authService.getCurrentUser();
+    const effectiveUserId = userId || authenticatedUser?.id;
+    if (!effectiveUserId || !authenticatedUser) {
+      throw new Error('Connectez-vous avant de réserver une place.');
+    }
     const totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
 
     let advanceAmountPaid = 0;
@@ -477,10 +482,9 @@ export class CarpoolService {
     let stripeCheckoutUrl: string | undefined;
     let expiresAt: string | undefined;
 
-    let randomCode = Math.floor(10000 + Math.random() * 90000);
-    let bookingCode = `NX-${randomCode}`;
-    let boardingPin = String(Math.floor(1000 + Math.random() * 9000));
-    let bookingId = `bkg-${Date.now().toString().slice(-6)}`;
+    let bookingCode: string | undefined;
+    let boardingPin: string | undefined;
+    let bookingId: string | undefined;
 
     if (isFrance) {
       // 10% advance platform fee, 90% balance to driver in person
@@ -490,15 +494,19 @@ export class CarpoolService {
       driverPayout = remainingAmountDue;
       bookingStatus = 'pending_payment'; // Held pending Stripe payment confirmation
 
-      // Call backend to create locked hold & Stripe PaymentIntent for advance
+      // The server is the sole source of France payment-hold state.
+      const authToken = await CarpoolService.getAuthToken();
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+      if (!backendUrl || !authToken) {
+        throw new Error('Le service de paiement France n’est pas configuré.');
+      }
       try {
-        const authToken = await CarpoolService.getAuthToken();
-        const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/book`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+            Authorization: `Bearer ${authToken}`,
+            'Idempotency-Key': generateUUID(),
           },
           body: JSON.stringify({
             ride_id: rideId,
@@ -508,23 +516,43 @@ export class CarpoolService {
           }),
         });
 
-        if (res.ok) {
-          const json = await res.json();
-          stripeClientSecret = json.stripe_client_secret;
-          stripePaymentIntentId = json.stripe_payment_intent_id;
-          stripeCheckoutUrl = json.stripe_checkout_url;
-          if (json.booking_id) bookingId = json.booking_id;
-          if (json.booking_code) bookingCode = json.booking_code;
-          if (json.boarding_pin) boardingPin = json.boarding_pin;
-          if (json.expires_at) expiresAt = json.expires_at;
+        const json = await res.json();
+        if (!res.ok || !json.booking_id || !json.booking_code || !json.boarding_pin) {
+          throw new Error(json.detail || 'La réservation France n’a pas été confirmée par le serveur.');
         }
-      } catch {
-        // Fallback for local testing
+        stripeClientSecret = json.stripe_client_secret;
+        stripePaymentIntentId = json.stripe_payment_intent_id;
+        stripeCheckoutUrl = json.stripe_checkout_url;
+        bookingId = json.booking_id;
+        bookingCode = json.booking_code;
+        boardingPin = json.boarding_pin;
+        expiresAt = json.expires_at;
+      } catch (error: any) {
+        throw new Error(error?.message || 'Impossible de créer une réservation France sécurisée.');
       }
+    } else {
+      if (!isSupabaseConfigured()) {
+        throw new Error('Le service de réservation Inde n’est pas configuré.');
+      }
+      const persisted = await dbService.createBooking({
+        rideId,
+        userId: effectiveUserId,
+        bookingCode: '',
+        boardingPin: '',
+        passengerName,
+        passengerPhone,
+        seatsBooked: seatsCount,
+        totalAmount,
+        status: 'confirmed',
+      });
+      bookingId = persisted.id;
+      bookingCode = persisted.bookingCode;
+      boardingPin = persisted.boardingPin;
     }
 
-    const qrData = encodeURIComponent(`NEXORA-CARPOOL:${bookingCode}:${boardingPin}:${targetRide.id}`);
-    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrData}`;
+    if (!bookingId || !bookingCode || !boardingPin) {
+      throw new Error('Le serveur n’a pas confirmé la réservation.');
+    }
 
     const ticket: CarpoolTicket = {
       bookingId,
@@ -549,33 +577,14 @@ export class CarpoolService {
       stripeCheckoutUrl,
       expiresAt,
       bookedAt: new Date().toISOString(),
-      qrCodeUrl,
+      // Do not leak boarding credentials to an unaffiliated QR-code generator.
+      qrCodeUrl: '',
       ride: targetRide,
     };
 
     // Store in my tickets cache
     const myTickets = await this.getMyBookings();
     await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets]));
-
-    // Sync Indian community bookings to Supabase carpool_bookings table (France is inserted by backend)
-    if (!isFrance) {
-      try {
-        await dbService.createBooking({
-          rideId,
-          userId: effectiveUserId,
-          bookingCode,
-          boardingPin,
-          passengerName,
-          passengerPhone,
-          seatsBooked: seatsCount,
-          totalAmount,
-          status: 'confirmed',
-          qrCodeUrl,
-        });
-      } catch {
-        // Non-blocking
-      }
-    }
 
     return ticket;
   }
@@ -738,3 +747,4 @@ export class CarpoolService {
 function roundToCents(amount: number): number {
   return Math.round(amount * 100) / 100;
 }
+

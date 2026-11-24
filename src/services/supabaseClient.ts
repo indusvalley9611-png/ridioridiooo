@@ -16,10 +16,10 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 // 1. Credentials from environment (Expo Public env vars are inlined at build)
 // ---------------------------------------------------------------------------
 export const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://lfwxqepehebkzsnrdfkw.supabase.co';
+  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://not-configured.invalid';
 
 export const SUPABASE_ANON_KEY =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QmHlezjZ-2B8Rq_CuXVe7A_TSv67MVw';
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_not_configured';
 
 // ---------------------------------------------------------------------------
 // 2. Configuration validator — supports both legacy JWT and new opaque keys
@@ -28,7 +28,9 @@ export const isSupabaseConfigured = (): boolean => {
   // Reject obvious placeholders
   if (
     SUPABASE_URL === 'https://YOUR_SUPABASE_PROJECT_ID.supabase.co' ||
-    SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY'
+    SUPABASE_URL === 'https://not-configured.invalid' ||
+    SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY' ||
+    SUPABASE_ANON_KEY === 'sb_publishable_not_configured'
   ) {
     return false;
   }
@@ -107,3 +109,4 @@ export async function checkSupabaseHealth(): Promise<{
     };
   }
 }
+

@@ -12,7 +12,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { dbService, DbUser } from './dbService';
-import { generateUUID } from '../utils/validation';
 
 export interface SendOtpResult {
   success: boolean;
@@ -31,6 +30,8 @@ export interface VerifyOtpResult {
 
 const STORAGE_SESSION_TOKEN = '@nexora_auth_session_token';
 const STORAGE_CURRENT_USER = '@nexora_auth_current_user';
+const canUseLocalOtpFallback =
+  process.env.EXPO_PUBLIC_APP_ENV === 'development' || process.env.EXPO_PUBLIC_APP_ENV === 'test';
 
 class AuthService {
   /**
@@ -75,7 +76,17 @@ class AuthService {
       }
     }
 
-    // 2. Resilient challenge code fallback (for development, testing, or when phone provider is unconfigured)
+    // A device-local OTP must never authenticate a customer outside local development/testing.
+    if (!canUseLocalOtpFallback) {
+      return {
+        success: false,
+        message: 'Unable to send a verification code. Please try again later.',
+        phone: formattedPhone,
+        error: 'Phone authentication is unavailable.',
+      };
+    }
+
+    // Development/test-only local challenge; it is intentionally not shown or used in release builds.
     const challengeCode = Math.floor(100000 + Math.random() * 900000).toString();
     await AsyncStorage.setItem(
       `@nexora_otp_${formattedPhone}`,
@@ -137,7 +148,14 @@ class AuthService {
       }
     }
 
-    // 2. Check local challenge code stored in device storage
+    if (!canUseLocalOtpFallback) {
+      return {
+        verified: false,
+        error: 'Invalid or expired verification code. Please request a new SMS code.',
+      };
+    }
+
+    // 2. Check local development/test challenge code stored in device storage
     try {
       const stored = await AsyncStorage.getItem(`@nexora_otp_${formattedPhone}`);
       if (stored) {
@@ -145,7 +163,7 @@ class AuthService {
         if (Date.now() <= record.expiresAt && record.code === cleanCode) {
           await AsyncStorage.removeItem(`@nexora_otp_${formattedPhone}`);
 
-          const syntheticUserId = generateUUID();
+          const syntheticUserId = `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
           const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
           const user = await dbService.upsertUserProfile({
             id: syntheticUserId,
@@ -154,7 +172,7 @@ class AuthService {
             country: resolvedCountry,
           });
 
-          const sessionToken = generateUUID();
+          const sessionToken = `local-session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
           await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, sessionToken);
           await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
 
@@ -300,3 +318,4 @@ class AuthService {
 }
 
 export const authService = new AuthService();
+

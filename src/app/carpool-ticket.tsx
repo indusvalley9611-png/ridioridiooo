@@ -1,7 +1,7 @@
 /**
  * NEXORA RIDE — 10/10 Digital Boarding Pass & Travel Ticket
  *
- * Scannable Dynamic QR Code, Secure 4-Digit Boarding PIN,
+ * Secure in-app 4-Digit Boarding PIN,
  * Highway Stopovers Timeline, In-App Driver Chat, and Safety Hub.
  */
 
@@ -15,7 +15,6 @@ import {
   Alert,
   Linking,
   ActivityIndicator,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -101,10 +100,6 @@ export default function CarpoolTicketScreen() {
       ]
     );
   };
-
-  const qrImageUrl =
-    ticket.qrCodeUrl ||
-    `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=NEXORA:${ticket.bookingCode}`;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -291,14 +286,9 @@ export default function CarpoolTicketScreen() {
             )}
           </View>
 
-          {/* Scannable Dynamic QR Code Box */}
+          {/* Boarding PIN stays in-app: booking credentials are never sent to a third-party QR service. */}
           <View style={styles.qrCodeContainer}>
-            <Image
-              source={{ uri: qrImageUrl }}
-              style={styles.qrCodeImage}
-              resizeMode="contain"
-            />
-            <Text style={styles.qrScanCaption}>Scan at boarding to check-in</Text>
+            <Text style={styles.qrScanCaption}>Present your boarding PIN to the driver at check-in.</Text>
           </View>
 
           {/* Driver & Car Details */}
@@ -370,7 +360,7 @@ export default function CarpoolTicketScreen() {
                 )}
                 <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
                   <Text style={{ fontSize: 11, color: '#64748B', lineHeight: 16 }}>
-                    ℹ️ NEXORA ne détient ni ne verse d'argent au conducteur. Le solde de 90 % est réglé directement par le passager au conducteur à bord du véhicule.
+                    ℹ️ Les conditions de paiement France sont en cours de validation. Aucun versement conducteur n’est activé dans l’application.
                   </Text>
                 </View>
               </>
@@ -862,3 +852,4 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
 });
+

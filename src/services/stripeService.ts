@@ -3,8 +3,7 @@
  *
  * Implements client-side Stripe integrations:
  * - Payment confirmation with backend service role
- * - Hosted Stripe Checkout & Apple Pay / Google Pay via WebBrowser
- * - Fallback direct PaymentIntent confirmation for test environments
+ * - Payment state is confirmed only by a verified server-side Stripe webhook
  */
 
 import { Platform } from 'react-native';
@@ -12,9 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabaseClient';
 
-const DEFAULT_STRIPE_PUBLISHABLE_KEY =
-  process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
-  'pk_test_51UelHf2Rs7lyO9GE31KXpdoqtFSHxmksU1XqChvyYbYEeWy8jRQx5Gfc4OEbhIOCCQ3BoqDQR2cMFwBHeWAZvCYS003m5nYIkx';
+const DEFAULT_STRIPE_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
 
 export interface StripePaymentSession {
   bookingId: string;
@@ -78,7 +75,8 @@ export class StripeService {
     bookingId: string,
     paymentIntentId?: string
   ): Promise<PaymentConfirmResult> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+    if (!backendUrl) throw new Error('Le service de paiement France n’est pas configuré.');
     const session = (await supabase.auth.getSession()).data.session;
     let authToken = session?.access_token;
     if (!authToken) {
@@ -106,32 +104,12 @@ export class StripeService {
   }
 
   /**
-   * Directly confirms a test PaymentIntent via Stripe API using the standard test card.
-   * Useful for immediate sandbox testing without redirection.
+   * Client-side test confirmation is intentionally unavailable. Test payments must
+   * use Stripe test mode through the approved payment UI and verified webhook.
    */
   static async confirmTestPayment(clientSecret: string): Promise<boolean> {
-    try {
-      const intentId = clientSecret.split('_secret_')[0];
-      if (!intentId) return false;
-
-      // In Stripe test mode, we can confirm the PaymentIntent with the standard test payment method pm_card_visa
-      const response = await fetch(`https://api.stripe.com/v1/payment_intents/${intentId}/confirm`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.getPublishableKey()}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          payment_method: 'pm_card_visa',
-          client_secret: clientSecret,
-        }).toString(),
-      });
-
-      const json = await response.json();
-      return json.status === 'succeeded' || json.status === 'processing';
-    } catch (e) {
-      console.warn('[StripeService] Test card confirmation skipped:', e);
-      return false;
-    }
+    void clientSecret;
+    return false;
   }
 }
+

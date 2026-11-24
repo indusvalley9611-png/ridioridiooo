@@ -1,0 +1,85 @@
+# Launch-readiness audit
+
+Status: **not launch-ready**. This file is the persistent execution record for the India/France carpool launch hardening work.
+
+## Scope and safeguards
+
+- Repository audited: Expo 58 mobile/web client, FastAPI service, Supabase migrations, Vercel static-export configuration, and connected GitHub/Supabase/Stripe accounts.
+- No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
+- France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
+- A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
+
+## Day 1 findings (2026-11-24)
+
+| Area | Evidence | Severity | Action in source |
+| --- | --- | --- | --- |
+| Booking concurrency | France booking inserted a hold and then decremented seats in a separate request; expired-hold sweeping and a cancellation trigger each restored seats. | Critical | Added a locked France hold RPC and corrected sweep implementation in `20261124183000_critical_security_booking_integrity.sql`. Backend uses the RPC. |
+| Payments | One customer action could create both a PaymentIntent and a Checkout Session; webhook idempotency was only an in-memory set; client confirmation also wrote ledger data. | Critical | Removed Checkout duplication, added durable webhook receipt table/unique indexes, and made the client confirmation endpoint read-only. France payments are feature-gated off. |
+| Privilege/RLS | Live advisor reported publicly executable SECURITY DEFINER functions, mutable function search paths, a security-definer view, broad profile/vehicle reads, and duplicate permissive ride policies. | Critical | Migration fixes function search paths/revokes, makes the view `security_invoker`, narrows policies, and adds ownership/verified-driver policies. Not deployed yet. |
+| Client authenticity | The app embedded a live Supabase project fallback, permitted device-local OTP authentication in release paths, fabricated rides/tickets after failed writes, and sent boarding credentials to a third-party QR service. | Critical | Client now requires configured services, limits local OTP to development/test, fails closed for writes, and keeps boarding credentials in-app. |
+| France commercial model | Existing code/docs said a 10% fee with the balance paid in person, while the launch request describes full platform collection, 90% payout, provisional holds and reusable credit. | Critical decision | No commercial/payment configuration was activated. Requires legal, payment-provider, consumer-protection and product approval. |
+| Country isolation | Frontend uses a device-local country preference. Ride results can still be public across both markets; profiles lack a server-enforced operating-country attribute. | High | France hold RPC rejects non-FR rides and India RPC rejects non-IN rides. Server-side result isolation remains open. |
+| Dependencies | `npm audit --omit=dev --json` reported 41 production dependency findings (37 moderate, 4 high); the full install reported 52 total (45 moderate, 7 high). | High | No unsafe bulk `npm audit fix` was performed; Expo-compatible upgrade plan remains open. |
+| Deployment | Vercel team listing returned an authorization requirement. | High | A one-time team-access request was issued; no preview or production deployment occurred. |
+
+## Implemented source changes
+
+1. Added `supabase/migrations/20261124183000_critical_security_booking_integrity.sql`.
+   - Durable Stripe event receipt ledger and idempotency keys/indexes.
+   - Atomic, locked France payment-hold RPC; atomic India community-booking RPC.
+   - Seat-expiry correction: one state change, one trigger restoration.
+   - Security-definer permission/search-path remediation, view invoker security, privacy/RLS policy remediation and foreign-key indexes.
+2. Added fail-closed France configuration flags in the FastAPI service; live/staging values are rejected at startup.
+3. Removed legacy connected-account onboarding implementation and blocked all payout onboarding.
+4. Removed duplicate France checkout creation and client-side payment state writes.
+5. Removed in-memory webhook idempotency in favor of the durable ledger (once migration is applied).
+6. Removed application fallbacks that could create synthetic users, rides, bookings or payment confirmation after failed server writes.
+7. Removed hard-coded client fallback credentials and the external QR credential leak.
+8. Changed rate-limit bucketing to avoid trusting unverified JWT claims; CORS no longer enables credentials when only bearer authentication is used.
+
+## Verification record
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Passed after repairing an existing Expo Router tuple indexing error. |
+| Targeted ESLint over changed client files | Passed. |
+| `py -3.12 -m compileall -q backend/app` | Passed (syntax compilation only). |
+| `npm test` | Passed: 21/21 existing JavaScript validation checks. These are source-level validation checks, not integration or end-to-end tests. |
+| `npm run build` | Passed: Expo web static export completed. |
+| `npm run lint` | Failed: 50 errors and 56 warnings across existing UI/components, primarily React hook/ref rules. This is a release blocker. |
+| `git diff --check` | Passed at the recorded checkpoint. |
+| Supabase schema/function/policy inspection | Completed read-only against project `lfwxqepehebkzsnrdfkw`; no duplicate payment transaction IDs or duplicate booking PaymentIntent IDs were found. |
+| Python backend tests | Not run: the isolated dependency installation did not materialize in the workspace and the generated partial virtual environment was removed. This must be resolved before merge. |
+| Full Expo lint/build | Build passed; lint remains failing as described above. |
+| Database migration on branch | Not yet run. Branch creation incurs cost and requires explicit confirmation. |
+| Stripe sandbox payment flow | Not run; payment feature intentionally disabled. |
+| Vercel preview | Blocked on Vercel team authorization. |
+
+## Quality scores (evidence-based, 0–10)
+
+These are current deployed scores unless stated otherwise. “Source target” means the score only after the un-applied migration and tested deployment are complete.
+
+| Category | Before | Current deployed | Source target | Basis |
+| --- | ---: | ---: | ---: | --- |
+| Security | 2.0 | 3.0 | 6.0 | Multiple live RLS/definer findings remain until migration deployment. |
+| Functionality | 3.0 | 3.0 | 4.0 | Booking has been made safer but no end-to-end environment test has run. |
+| UI/UX | 4.0 | 4.0 | 4.5 | Removed misleading verified/payment claims; full UI review remains. |
+| Performance/scalability | 3.0 | 3.0 | 4.5 | Indexes are authored but not deployed; no load test. |
+| Database reliability | 2.0 | 2.0 | 6.0 | Atomic RPCs and idempotency are pending branch validation/deploy. |
+| Payment security | 1.0 | 2.0 | 5.0 | Live payment disabled; provider/business design unresolved. |
+| Booking reliability | 2.0 | 2.0 | 6.0 | Atomic code authored, not migrated or integration-tested. |
+| Location accuracy | 3.0 | 3.0 | 3.0 | Provider coverage/accuracy testing has not yet occurred. |
+| Passenger/driver safety | 3.0 | 3.0 | 3.5 | Verification claims corrected; moderation/SOS verification incomplete. |
+| Privacy/accessibility/testing/deployment | 2.5 | 2.5 | 4.0 | Core RLS remediation exists in source; tests and deployment remain blocked. |
+| Commercial launch readiness | 12% | 15% | n/a | Major critical paths are staged safely, but migrations, legal/payment decisions, end-to-end tests and deployment verification remain. |
+
+## Required next gates
+
+1. Approve the pending Vercel team access request, then inspect project/env configuration and deploy a preview only.
+2. Authorize a billable Supabase development branch (or provide an existing staging project), apply this migration there, and run policy/booking-concurrency tests.
+3. Resolve France commercial rules in writing: full-fare collection versus 10% advance, legal basis for provisional/bumped seats/credit expiry, cancellation/refund terms, and whether/when Stripe Connect is approved.
+4. Configure Stripe test-mode webhook, safe return URLs and a reviewed Connect architecture; test idempotency, refunds and payout reconciliation. Keep live mode disabled.
+5. Add server-enforced operating-country claims/profile data before releasing cross-market search.
+6. Fix Expo-compatible dependency advisories; run full frontend/backend test, accessibility, mobile, load and deployment checks.
+7. Obtain qualified legal/privacy/financial review. This repository audit does not establish compliance with GDPR, Indian privacy law, transport rules, payment rules or consumer-protection requirements.
+

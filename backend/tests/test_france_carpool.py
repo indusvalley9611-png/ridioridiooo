@@ -109,6 +109,19 @@ def test_france_book_unauthenticated(client):
     assert response.status_code == 401
 
 
+def test_france_payment_operations_fail_closed_when_disabled(client, auth_headers):
+    """No booking or Stripe call starts unless the launch gate is explicitly open."""
+    payload = {
+        "ride_id": "test-ride-uuid",
+        "seats_booked": 1,
+        "passenger_name": "Jean Dupont",
+        "passenger_phone": "+33612345678",
+    }
+    with patch.object(settings, "FRANCE_PAYMENTS_ENABLED", False):
+        response = client.post("/api/v1/france/carpool/book", json=payload, headers=auth_headers)
+    assert response.status_code == 503
+
+
 @patch("backend.app.routers.france_carpool.stripe.PaymentIntent.create")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_france_book_creates_payment_intent(
@@ -166,7 +179,11 @@ def test_france_book_creates_payment_intent(
         "passenger_name": "Pierre Martin",
         "passenger_phone": "+33698765432",
     }
-    response = client.post("/api/v1/france/carpool/book", json=payload, headers=auth_headers)
+    response = client.post(
+        "/api/v1/france/carpool/book",
+        json=payload,
+        headers={**auth_headers, "Idempotency-Key": "test-booking-idempotency-001"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -197,7 +214,11 @@ def test_webhook_payment_intent_succeeded(mock_client_cls, mock_construct_event,
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
     mock_inner.patch.return_value = MagicMock(status_code=200, json=lambda: [{"id": "book-999"}])
-    mock_inner.post.return_value = MagicMock(status_code=201, json=lambda: [{"id": "pay-1"}])
+    mock_inner.post.side_effect = [
+        MagicMock(status_code=201, json=lambda: [{"id": "receipt-1"}]),
+        MagicMock(status_code=201, json=lambda: [{"id": "pay-1"}]),
+        MagicMock(status_code=409, text="duplicate event"),
+    ]
 
     event_payload = {
         "id": "evt_test_unique_001",
@@ -237,9 +258,7 @@ def test_sweep_expired_holds(mock_client_cls, client, admin_headers):
     """15-minute unpaid holds are swept and seats released."""
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
-    mock_inner.patch.return_value = MagicMock(
-        status_code=200, json=lambda: [{"id": "book-expired-1"}]
-    )
+    mock_inner.post.return_value = MagicMock(status_code=200, json=lambda: 1)
 
     response = client.post("/api/v1/france/carpool/sweep-expired-holds", headers=admin_headers)
     assert response.status_code == 200
@@ -253,8 +272,8 @@ def test_sweep_expired_holds(mock_client_cls, client, admin_headers):
 
 @patch("backend.app.routers.france_carpool.stripe.Refund.create")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_cancellation_passenger_early_gets_refund(mock_client_cls, mock_refund_create, client, auth_headers):
-    """Passenger cancelling >= 24h before departure receives full 10% advance refund."""
+def test_cancellation_passenger_early_needs_real_refund(mock_client_cls, mock_refund_create, client, auth_headers):
+    """A missing Stripe credential never fabricates a refund confirmation."""
     mock_refund_create.return_value = MagicMock(id="re_early_123", status="succeeded")
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
@@ -285,8 +304,8 @@ def test_cancellation_passenger_early_gets_refund(mock_client_cls, mock_refund_c
     response = client.post("/api/v1/france/carpool/cancel", json=payload, headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
-    assert data["refund_status"] == "refunded"
-    assert data["refund_amount"] == 5.0
+    assert data["refund_status"] == "refund_pending_admin"
+    assert data["refund_amount"] == 0.0
 
 
 @patch("backend.app.routers.france_carpool.httpx.Client")
@@ -593,4 +612,5 @@ def test_confirm_france_payment_synchronous(
     assert data["success"] is True
     assert data["payment_status"] == "paid"
     assert data["advance_amount"] == 5.0
+
 

@@ -48,7 +48,7 @@ is_production = settings.ENVIRONMENT == "production"
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="Production Backend API for NEXORA RIDE Indian urban mobility platform.",
+    description="NEXORA RIDE backend API for India and France carpool operations.",
     lifespan=lifespan,
     docs_url=None if is_production else "/docs",
     redoc_url=None if is_production else "/redoc",
@@ -138,7 +138,8 @@ app.add_middleware(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
+    # Authentication uses Authorization headers, not cross-origin cookies.
+    allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
     expose_headers=["X-Request-ID", "Retry-After"],
@@ -181,3 +182,4 @@ async def global_exception_handler(request: Request, exc: Exception):
         },
         headers={"X-Request-ID": request_id},
     )
+
