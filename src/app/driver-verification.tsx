@@ -22,6 +22,7 @@ import {
   Alert,
   Platform,
   Switch,
+  Linking,
   Modal,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +31,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { colors, spacing, borderRadius, shadows, typography } from '@/theme/tokens';
+import { supabase } from '@/services/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import {
   kycService,
@@ -420,6 +422,30 @@ export default function DriverVerificationScreen() {
   };
 
   // ─── Privacy: Export & Delete ──────────────────────────────────────────────
+  const [openingStripe, setOpeningStripe] = useState(false);
+  const openDriverOnboarding = async () => {
+    setOpeningStripe(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error('Veuillez vous reconnecter.');
+      const base = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const response = await fetch(base + '/api/v1/france/driver/payout-onboarding', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + data.session.access_token },
+      });
+      if (!response.ok) throw new Error('Impossible de démarrer la configuration Stripe.');
+      const { url } = await response.json();
+      if (typeof url !== 'string' || !url.startsWith('https://connect.stripe.com/')) {
+        throw new Error('Lien Stripe indisponible.');
+      }
+      await Linking.openURL(url);
+    } catch (error) {
+      Alert.alert('Stripe', error instanceof Error ? error.message : 'Veuillez réessayer.');
+    } finally {
+      setOpeningStripe(false);
+    }
+  };
+
   const handleExportData = async () => {
     if (!authUser?.id) return;
     const data = await privacyService.exportUserData(authUser.id);
@@ -612,6 +638,11 @@ export default function DriverVerificationScreen() {
 
           {/* Privacy & Data Rights Links */}
           <View style={styles.privacyLinkRow}>
+            {profile.status === 'approved' && profile.countryCode === 'FR' && (
+              <TouchableOpacity disabled={openingStripe} onPress={openDriverOnboarding} style={styles.privacyLinkBtn}>
+                <Text>{openingStripe ? 'Ouverture de Stripe…' : 'Configurer mes versements Stripe'}</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity onPress={handleExportData} style={styles.privacyLinkBtn}>
               <Ionicons name="download-outline" size={15} color="#0D9488" />
               <Text style={styles.privacyLinkText}>Export My Data (JSON)</Text>
