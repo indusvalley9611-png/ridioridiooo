@@ -63,6 +63,58 @@ def _get_stripe_key() -> str | None:
     return None
 
 
+
+@router.post("/driver/payout-onboarding")
+def start_driver_payout_onboarding(user: AuthenticatedUser = Depends(get_current_user)):
+    """Create a Stripe-hosted onboarding link for the signed-in driver's own account."""
+    key = _get_stripe_key()
+    if not key:
+        raise HTTPException(status_code=503, detail="Stripe est indisponible.")
+    live = key.startswith(("sk_live_", "rk_live_"))
+    if settings.is_production and not live:
+        raise HTTPException(status_code=503, detail="Stripe est indisponible.")
+    base = settings.SUPABASE_URL.rstrip("/") + "/rest/v1"
+    with httpx.Client(headers=_get_supabase_headers(), timeout=10.0) as client:
+        profiles = client.get(
+            f"{base}/driver_profiles",
+            params={"user_id": f"eq.{user.customer_id}", "select": "id,verification_status"},
+        )
+        profiles.raise_for_status()
+        rows = profiles.json()
+        if len(rows) != 1 or rows[0]["verification_status"] not in {"approved", "verified"}:
+            raise HTTPException(status_code=403, detail="Profil conducteur vérifié requis.")
+        profile_id = rows[0]["id"]
+        mappings = f"{base}/france_driver_stripe_accounts"
+        response = client.get(
+            mappings,
+            params={"driver_profile_id": f"eq.{profile_id}", "livemode": f"eq.{str(live).lower()}",
+                    "select": "stripe_account_id"},
+        )
+        response.raise_for_status()
+        accounts = response.json()
+        if accounts:
+            account_id = accounts[0]["stripe_account_id"]
+        else:
+            account = stripe.Account.create(
+                type="express", country="FR", capabilities={"transfers": {"requested": True}},
+                api_key=key, idempotency_key=f"fr-driver-{profile_id}-{live}",
+            )
+            account_id = account.id
+            saved = client.post(
+                mappings, params={"on_conflict": "driver_profile_id,livemode"},
+                headers={"Prefer": "resolution=ignore-duplicates"},
+                json={"driver_profile_id": profile_id, "livemode": live,
+                      "stripe_account_id": account_id},
+            )
+            saved.raise_for_status()
+        callback = "https://ridioridiooo.vercel.app/driver-verification"
+        link = stripe.AccountLink.create(
+            account=account_id, refresh_url=callback, return_url=callback,
+            type="account_onboarding", api_key=key,
+        )
+        return {"url": link.url}
+
+
 def calculate_france_amounts(
     price_per_seat: float, seats_booked: int
 ) -> tuple[float, float, float, float]:
