@@ -7,7 +7,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from backend.app.config import settings
 from backend.app.database import Base, engine
+from backend.app.rate_limiter import rate_limit_dependency
 from backend.app.routers import admin, auth, france_carpool, health, rides, safety
 
 # Configure structured JSON logging
@@ -143,13 +144,13 @@ app.add_middleware(
     expose_headers=["X-Request-ID", "Retry-After"],
 )
 
-# Mount versioned routers
-app.include_router(health.router)
-app.include_router(rides.router)
-app.include_router(auth.router, prefix="/api/v1")
-app.include_router(safety.router, prefix="/api/v1")
-app.include_router(admin.router, prefix="/api/v1")
-app.include_router(france_carpool.router)
+# Mount versioned routers with rate limiting protection
+app.include_router(health.router)  # Un-rate-limited for uptime/cloud monitoring
+app.include_router(rides.router, dependencies=[Depends(rate_limit_dependency)])
+app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(rate_limit_dependency)])
+app.include_router(safety.router, prefix="/api/v1", dependencies=[Depends(rate_limit_dependency)])
+app.include_router(admin.router, prefix="/api/v1", dependencies=[Depends(rate_limit_dependency)])
+app.include_router(france_carpool.router, dependencies=[Depends(rate_limit_dependency)])
 
 
 @app.exception_handler(Exception)

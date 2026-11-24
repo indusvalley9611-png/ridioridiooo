@@ -46,6 +46,11 @@ global_rate_limiter = SlidingWindowRateLimiter(max_requests=120, window_seconds=
 
 def rate_limit_dependency(request: Request) -> None:
     """Dependency that applies rate limiting per client IP or authenticated subject."""
+    # Exclude webhooks (e.g. Stripe webhook) and health checks from rate limiting
+    path = request.url.path
+    if path.endswith("/webhook") or path.endswith("/health"):
+        return
+
     # If authenticated, rate limit per user sub; otherwise by client IP
     auth_header = request.headers.get("Authorization", "")
     key = None

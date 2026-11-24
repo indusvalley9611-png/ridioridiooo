@@ -223,6 +223,15 @@ def book_france_carpool(
             )
         created_booking = r_insert.json()[0]
 
+        # Atomically deduct booked seats from ride
+        new_avail = max(0, available_seats - payload.seats_booked)
+        client.patch(
+            f"{base_url}/rest/v1/rides",
+            headers=headers,
+            params={"id": f"eq.{payload.ride_id}"},
+            json={"available_seats": new_avail},
+        )
+
     stripe_checkout_url = None
     if stripe_key:
         try:
@@ -607,6 +616,22 @@ def cancel_france_booking(
                 "updated_at": datetime.now(UTC).isoformat(),
             },
         )
+        # Restore available seats to the ride
+        ride_id = bkg.get("ride_id")
+        seats_to_restore = int(bkg.get("seats_booked", 1))
+        r_current_ride = client.get(
+            f"{base_url}/rest/v1/rides",
+            headers=headers,
+            params={"id": f"eq.{ride_id}", "select": "available_seats"},
+        )
+        if r_current_ride.status_code == 200 and r_current_ride.json():
+            curr_seats = int(r_current_ride.json()[0].get("available_seats", 0))
+            client.patch(
+                f"{base_url}/rest/v1/rides",
+                headers=headers,
+                params={"id": f"eq.{ride_id}"},
+                json={"available_seats": curr_seats + seats_to_restore},
+            )
 
     msg = (
         f"Réservation annulée. Acompte de {refund_amount:.2f} € remboursé intégralement."
@@ -690,7 +715,7 @@ def confirm_france_boarding(
     "/carpool/sweep-expired-holds",
     summary="Sweep expired 15-minute pending payment holds",
 )
-def sweep_expired_holds():
+def sweep_expired_holds(admin: AuthenticatedUser = Depends(require_admin)):
     """Cancels bookings stuck in 'pending_payment' past 15 minutes and restores seats."""
     headers = _get_supabase_headers()
     base_url = settings.SUPABASE_URL.rstrip("/")

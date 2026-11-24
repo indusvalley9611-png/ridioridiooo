@@ -323,32 +323,6 @@ export default function PublishRideScreen() {
         notes: notes.trim(),
       });
 
-      // C) Sync with Supabase Database (if live)
-      if (isSupabaseConfigured()) {
-        try {
-          await supabase.from('rides').insert([
-            {
-              origin_city: originCity.trim(),
-              origin_spot: originSpot.trim(),
-              destination_city: destinationCity.trim(),
-              destination_spot: destinationSpot.trim(),
-              stopovers: stopoversList,
-              departure_date: date,
-              departure_time: departureTime,
-              price_per_seat: seatPriceNum,
-              total_seats: seatsAvailable,
-              available_seats: seatsAvailable,
-              amenities: { ac, maxTwoInBack, luggage: luggageSize, ladiesOnly },
-              is_instant_booking: instantBooking,
-              notes: notes.trim() || `${carMake.trim()} ${carModel.trim()} (${vehicleRegNumber.trim()})`,
-              status: 'active',
-            },
-          ]);
-        } catch {
-          // Supabase sync failure non-blocking for local continuity
-        }
-      }
-
       Alert.alert(
         '🎉 Ride Published Live!',
         `Your ride from ${createdRide.origin.city} to ${createdRide.destination.city} is live.\n\n${isFrance ? `💰 Montant à régler directement au conducteur : ${currSymbol}${totalNetEarnings}` : `💰 Expected Earnings: ${currSymbol}${totalNetEarnings}`}\n🚗 Vehicle: ${vehicleRegNumber.toUpperCase()}`,

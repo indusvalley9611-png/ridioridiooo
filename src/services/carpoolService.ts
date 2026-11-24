@@ -30,6 +30,20 @@ const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
 const STORAGE_CARPOOL_CHATS = '@nexora_carpool_chats_real';
 
 export class CarpoolService {
+  /** Resolves verified auth session token from Supabase Auth or persistent local session */
+  static async getAuthToken(): Promise<string | undefined> {
+    try {
+      if (isSupabaseConfigured()) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) return data.session.access_token;
+      }
+      const localToken = await AsyncStorage.getItem('@nexora_auth_session_token');
+      return localToken || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Initialize rides */
   static async init(): Promise<void> {
     // No-op in production.
@@ -478,13 +492,13 @@ export class CarpoolService {
 
       // Call backend to create locked hold & Stripe PaymentIntent for advance
       try {
-        const session = (await supabase.auth.getSession()).data.session;
+        const authToken = await CarpoolService.getAuthToken();
         const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/book`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           },
           body: JSON.stringify({
             ride_id: rideId,
@@ -543,22 +557,24 @@ export class CarpoolService {
     const myTickets = await this.getMyBookings();
     await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets]));
 
-    // Also sync to Supabase carpool_bookings table
-    try {
-      await dbService.createBooking({
-        rideId,
-        userId: effectiveUserId,
-        bookingCode,
-        boardingPin,
-        passengerName,
-        passengerPhone,
-        seatsBooked: seatsCount,
-        totalAmount,
-        status: isFrance ? 'confirmed' : 'confirmed',
-        qrCodeUrl,
-      });
-    } catch {
-      // Non-blocking
+    // Sync Indian community bookings to Supabase carpool_bookings table (France is inserted by backend)
+    if (!isFrance) {
+      try {
+        await dbService.createBooking({
+          rideId,
+          userId: effectiveUserId,
+          bookingCode,
+          boardingPin,
+          passengerName,
+          passengerPhone,
+          seatsBooked: seatsCount,
+          totalAmount,
+          status: 'confirmed',
+          qrCodeUrl,
+        });
+      } catch {
+        // Non-blocking
+      }
     }
 
     return ticket;
@@ -612,13 +628,13 @@ export class CarpoolService {
     const isFrance = ticket.country === 'FR' || ticket.currency === 'EUR';
     if (isFrance) {
       try {
-        const session = (await supabase.auth.getSession()).data.session;
+        const authToken = await CarpoolService.getAuthToken();
         const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
         const res = await fetch(`${backendUrl}/api/v1/france/carpool/cancel`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           },
           body: JSON.stringify({ booking_id: bookingId, reason: 'Passenger cancelled from app' }),
         });
@@ -639,13 +655,13 @@ export class CarpoolService {
    */
   static async confirmBoarding(bookingId: string, boardingPin: string): Promise<{ success: boolean; remainingDue: number; message: string }> {
     try {
-      const session = (await supabase.auth.getSession()).data.session;
+      const authToken = await CarpoolService.getAuthToken();
       const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
       const res = await fetch(`${backendUrl}/api/v1/france/carpool/board`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({ booking_id: bookingId, boarding_pin: boardingPin }),
       });

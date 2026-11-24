@@ -9,6 +9,7 @@
 
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabaseClient';
 
 const DEFAULT_STRIPE_PUBLISHABLE_KEY =
@@ -79,12 +80,16 @@ export class StripeService {
   ): Promise<PaymentConfirmResult> {
     const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
     const session = (await supabase.auth.getSession()).data.session;
+    let authToken = session?.access_token;
+    if (!authToken) {
+      authToken = (await AsyncStorage.getItem('@nexora_auth_session_token')) || undefined;
+    }
 
     const res = await fetch(`${backendUrl}/api/v1/france/carpool/confirm-payment`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
       body: JSON.stringify({
         booking_id: bookingId,
