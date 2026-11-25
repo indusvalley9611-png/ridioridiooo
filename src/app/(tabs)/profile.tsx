@@ -49,7 +49,6 @@ import { countryService } from '@/services/countryService';
 // Redesigned profile subcomponents
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
 import { VerificationCard } from '@/components/profile/VerificationCard';
-import { CarbonCard } from '@/components/profile/CarbonCard';
 import { SettingsRow } from '@/components/profile/SettingsRow';
 import { ChattinessSelector } from '@/components/profile/ChattinessSelector';
 import { ReviewsSection } from '@/components/profile/ReviewsSection';
@@ -76,7 +75,6 @@ export default function ProfileScreen() {
   // Bottom Sheets
   const [isPhotoSheetOpen, setIsPhotoSheetOpen] = useState(false);
   const [isTrustSheetOpen, setIsTrustSheetOpen] = useState(false);
-  const [isBadgesSheetOpen, setIsBadgesSheetOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isLangSheetOpen, setIsLangSheetOpen] = useState(false);
   const [isCountrySheetOpen, setIsCountrySheetOpen] = useState(false);
@@ -104,7 +102,7 @@ export default function ProfileScreen() {
   };
 
   // Sticky top bar scroll animation
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const [scrollY] = useState(() => new Animated.Value(0));
   const stickyHeaderOpacity = scrollY.interpolate({
     inputRange: [90, 160],
     outputRange: [0, 1],
@@ -148,7 +146,7 @@ export default function ProfileScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    loadData();
+    void Promise.resolve().then(loadData);
   }, [loadData]);
 
   const onRefresh = async () => {
@@ -161,7 +159,9 @@ export default function ProfileScreen() {
   // ── Handlers ──
   const handleSaveInlineName = async (newName: string): Promise<boolean> => {
     try {
-      const updated = await kycService.saveUserProfile({ fullName: newName });
+      const saved = await authUpdateProfile({ fullName: newName });
+      if (!saved) throw new Error('Profile not saved');
+      const updated = await kycService.saveUserProfile({ fullName: saved.fullName });
       setUserProfile(updated);
       showToast('Name saved successfully');
       return true;
@@ -178,12 +178,8 @@ export default function ProfileScreen() {
     }
     setSavingProfile(true);
     try {
-      if (authUpdateProfile) {
-        await authUpdateProfile({
-          fullName: editName.trim(),
-          email: editEmail.trim(),
-        });
-      }
+      const saved = await authUpdateProfile({ fullName: editName.trim(), email: editEmail.trim() });
+      if (!saved) throw new Error('Profile not saved');
       const updated = await kycService.saveUserProfile({
         fullName: editName.trim(),
         email: editEmail.trim(),
@@ -280,8 +276,8 @@ export default function ProfileScreen() {
     : rawDisplayName;
   const displayPhone = authUser?.phone || (authUser ? (userProfile.phone || '') : '');
   const isKycVerified = authUser ? (kycProfile?.status === 'approved' || kycProfile?.status === 'verified') : false;
-  const hasDl = isKycVerified || Boolean(authUser && kycProfile?.drivingLicenseNumber);
-  const hasAadhaar = Boolean(authUser && (kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4));
+  const hasDl = isKycVerified;
+  const hasAadhaar = isKycVerified && Boolean(kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4);
 
   const currentCountryCode = userProfile.country || 'IN';
   const countryLangData = getLanguagesForCountry(currentCountryCode);
@@ -391,20 +387,20 @@ export default function ProfileScreen() {
               onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
               activeOpacity={0.85}
             >
-              <Text style={styles.guestBannerBtnText}>Sign In</Text>
+              <Text style={styles.guestBannerBtnText}>Sign in / Register</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
         {/* ── 1. HERO PROFILE HEADER ── */}
-        <ProfileHeader
+        {authUser && <ProfileHeader
           displayName={displayName}
           displayPhone={displayPhone}
           avatarUrl={userProfile.avatarUrl}
           isVerified={isKycVerified}
-          memberSince="Nov 2026"
-          tripsCount={authUser && kycProfile?.vehicle ? 1 : 0}
-          rating={isKycVerified ? 5.0 : null}
+          memberSince={authUser?.createdAt && Number.isFinite(Date.parse(authUser.createdAt)) ? new Date(authUser.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '—'}
+          tripsCount={null}
+          rating={null}
           onAvatarPress={() => setIsPhotoSheetOpen(true)}
           onSaveName={handleSaveInlineName}
           onAddPhonePress={() => {
@@ -414,10 +410,10 @@ export default function ProfileScreen() {
               setIsEditProfileOpen(true);
             }
           }}
-        />
+        />}
 
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
-        <VerificationCard
+        {authUser && <VerificationCard
           hasPhone={!!displayPhone}
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
@@ -433,14 +429,9 @@ export default function ProfileScreen() {
             }
           }}
           onOpenTrustInfo={() => setIsTrustSheetOpen(true)}
-        />
+        />}
 
-        {/* ── 3. CARBON SAVINGS CARD ── */}
-        <CarbonCard
-          co2SavedKg={14.8}
-          tripsShared={3}
-          onPressBadges={() => setIsBadgesSheetOpen(true)}
-        />
+        {/* Carbon metrics are hidden until real completed-trip estimates are available. */}
 
         {/* ── 4. ACCOUNT SECTION ── */}
         <View style={styles.sectionCard}>
@@ -469,45 +460,15 @@ export default function ProfileScreen() {
 
           <View style={styles.rowDivider} />
 
-          {/* Wallet & Payouts — India only; France shows booking history */}
-          {currentCountryCode !== 'FR' ? (
-            <SettingsRow
-              icon="wallet-outline"
-              iconBg="#ECFDF5"
-              iconColor="#059669"
-              title="Wallet & Payouts"
-              subtitle="Instant UPI direct settlement"
-              onPress={() => {
-                Alert.alert(
-                  'NEXORA Wallet',
-                  'Your balance is ₹0.00.\nInstant UPI payouts are activated upon ride completion.'
-                );
-              }}
-              rightElement={
-                <View style={styles.walletRightGroup}>
-                  <Text style={styles.walletBalanceBold}>₹0.00</Text>
-                  <View style={styles.upiLinkedChip}>
-                    <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                    <Text style={styles.upiLinkedText}>UPI Linked</Text>
-                  </View>
-                </View>
-              }
-            />
-          ) : (
-            <SettingsRow
-              icon="receipt-outline"
-              iconBg="#EFF6FF"
-              iconColor="#2563EB"
-              title="Historique des réservations"
-              subtitle="Acomptes payés et trajets effectués"
-              onPress={() => router.push('/(tabs)/rides')}
-              rightElement={
-                <View style={styles.langChipActive}>
-                  <Text style={styles.langChipActiveText}>Voir</Text>
-                </View>
-              }
-            />
-          )}
+          {/* India has no in-app wallet or platform settlement. */}
+          <SettingsRow
+            icon="receipt-outline"
+            iconBg="#EFF6FF"
+            iconColor="#2563EB"
+            title={currentCountryCode === 'FR' ? 'Historique des réservations' : 'Booking History'}
+            subtitle={currentCountryCode === 'FR' ? 'Consultez vos trajets' : 'India: pay the driver directly; no platform fee'}
+            onPress={() => router.push('/(tabs)/rides')}
+          />
 
           <View style={styles.rowDivider} />
 
@@ -561,7 +522,7 @@ export default function ProfileScreen() {
             iconBg="#FEF3C7"
             iconColor="#D97706"
             title="Push & SMS Notifications"
-            subtitle={notificationsEnabled ? 'Instant ride & driver alerts active' : 'Alerts paused'}
+            subtitle={notificationsEnabled ? 'Local notification preference on' : 'Local notification preference off'}
             hasSwitch
             switchValue={notificationsEnabled}
             onSwitchChange={(val) => {
@@ -580,7 +541,7 @@ export default function ProfileScreen() {
             title="Privacy & Security"
             subtitle={
               displayPhone
-                ? 'Phone masked · 2FA active'
+                ? 'Phone-based sign-in'
                 : 'Add phone to secure your account'
             }
             hasWarningDot={!displayPhone}
@@ -588,7 +549,7 @@ export default function ProfileScreen() {
               if (!displayPhone) {
                 setIsEditProfileOpen(true);
               } else {
-                Alert.alert('Security', 'Your account is secured with 2FA and phone masking.');
+                Alert.alert('Security', 'Protect your sign-in code and do not share it with other people.');
               }
             }}
           />
@@ -628,7 +589,7 @@ export default function ProfileScreen() {
             iconBg="#F1F5F9"
             iconColor="#475569"
             title="Help & Support Centre"
-            subtitle="24/7 Co-traveler emergency & ride assistance"
+            subtitle="Support channels are not yet staffed. For emergencies, call 112."
             showChevron={false}
           />
 
@@ -636,7 +597,7 @@ export default function ProfileScreen() {
           <View style={styles.supportChipsRow}>
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => Alert.alert('Support Chat', 'A support specialist will join shortly.')}
+              onPress={() => Alert.alert('Support Chat', 'Live support chat is not available yet.')}
               activeOpacity={0.8}
             >
               <Ionicons name="chatbubble-ellipses-outline" size={14} color="#0D9488" />
@@ -663,7 +624,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => Alert.alert('Report Issue', 'Please specify the trip or ride details.')}
+              onPress={() => Alert.alert('Report Issue', 'In-app issue submission is not available yet. For emergencies, call 112 directly.')}
               activeOpacity={0.8}
             >
               <Ionicons name="flag-outline" size={14} color="#EF4444" />
@@ -673,22 +634,13 @@ export default function ProfileScreen() {
         </View>
 
         {/* ── 8. REVIEWS SECTION ── */}
-        <ReviewsSection
+        {authUser && <ReviewsSection
           reviews={[]}
           onFindRidePress={() => router.push('/(tabs)' as any)}
-        />
+        />}
 
         {/* ── 9. AUTH ACTION BUTTON (Sign In for guest, Log Out for authenticated) ── */}
-        {!authUser ? (
-          <TouchableOpacity
-            style={styles.signInCtaBtn}
-            onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
-            activeOpacity={0.88}
-          >
-            <Ionicons name="log-in-outline" size={18} color="#064E3B" />
-            <Text style={styles.signInCtaText}>Sign In / Register with Mobile</Text>
-          </TouchableOpacity>
-        ) : (
+        {authUser ? (
           <TouchableOpacity
             style={styles.ghostLogoutBtn}
             onPress={() => setIsLogoutSheetOpen(true)}
@@ -698,7 +650,7 @@ export default function ProfileScreen() {
             <Ionicons name="log-out-outline" size={18} color="#EF4444" />
             <Text style={styles.ghostLogoutText}>Log Out</Text>
           </TouchableOpacity>
-        )}
+        ) : null}
       </ScrollView>
 
       {/* ── BOTTOM SHEET: AVATAR ACTIONS ── */}
@@ -761,9 +713,9 @@ export default function ProfileScreen() {
               <Ionicons name="shield-checkmark-outline" size={20} color="#059669" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>Government Verified Drivers</Text>
+              <Text style={styles.trustItemTitle}>Driver Document Review</Text>
               <Text style={styles.trustItemBody}>
-                All drivers offering rides must have a verified driving licence and white-plate registration.
+                Drivers must complete the document review process before publishing. Check the driver and vehicle details before travelling.
               </Text>
             </View>
           </View>
@@ -773,9 +725,9 @@ export default function ProfileScreen() {
               <Ionicons name="lock-closed-outline" size={20} color="#0D9488" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>256-Bit Cryptographic Vault</Text>
+              <Text style={styles.trustItemTitle}>Private Identity Documents</Text>
               <Text style={styles.trustItemBody}>
-                Your Aadhaar and DL numbers are stored masked. Co-passengers never see your raw identity numbers.
+                Identity documents are intended for authorized verification access. Do not share document numbers with other travellers.
               </Text>
             </View>
           </View>
@@ -785,9 +737,9 @@ export default function ProfileScreen() {
               <Ionicons name="call-outline" size={20} color="#2563EB" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>Phone Number Masking</Text>
+              <Text style={styles.trustItemTitle}>Contact Privacy</Text>
               <Text style={styles.trustItemBody}>
-                Calls and messages between co-travelers are routed via encrypted relay numbers for safety.
+                A private phone relay is not currently available. Share contact information only when necessary.
               </Text>
             </View>
           </View>
@@ -801,57 +753,6 @@ export default function ProfileScreen() {
           >
             <Text style={styles.primarySheetBtnText}>Continue Verification</Text>
           </TouchableOpacity>
-        </View>
-      </ProfileBottomSheet>
-
-      {/* ── BOTTOM SHEET: CARBON BADGES ── */}
-      <ProfileBottomSheet
-        visible={isBadgesSheetOpen}
-        onClose={() => setIsBadgesSheetOpen(false)}
-        title="Eco Commuter Badges"
-        subtitle="Reduce car emissions on highways and earn verified green credits"
-      >
-        <View style={styles.badgesSheetList}>
-          <View style={styles.badgeSheetItem}>
-            <View style={[styles.badgeSheetIconWrap, { backgroundColor: '#ECFDF5' }]}>
-              <Ionicons name="leaf" size={24} color="#059669" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.badgeSheetTitleRow}>
-                <Text style={styles.badgeSheetTitle}>Eco Starter</Text>
-                <View style={styles.unlockedPill}>
-                  <Text style={styles.unlockedPillText}>Unlocked</Text>
-                </View>
-              </View>
-              <Text style={styles.badgeSheetDesc}>Completed your first shared carpool ride</Text>
-            </View>
-          </View>
-
-          <View style={styles.badgeSheetItem}>
-            <View style={[styles.badgeSheetIconWrap, { backgroundColor: '#F8FAFC' }]}>
-              <Ionicons name="bicycle" size={24} color="#94A3B8" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.badgeSheetTitleRow}>
-                <Text style={styles.badgeSheetTitle}>Green Commuter</Text>
-                <Text style={styles.lockedHint}>3/5 rides</Text>
-              </View>
-              <Text style={styles.badgeSheetDesc}>Share 5 intercity rides to save over 25 kg of carbon</Text>
-            </View>
-          </View>
-
-          <View style={styles.badgeSheetItem}>
-            <View style={[styles.badgeSheetIconWrap, { backgroundColor: '#F8FAFC' }]}>
-              <Ionicons name="planet" size={24} color="#94A3B8" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.badgeSheetTitleRow}>
-                <Text style={styles.badgeSheetTitle}>Climate Hero</Text>
-                <Text style={styles.lockedHint}>0/20 rides</Text>
-              </View>
-              <Text style={styles.badgeSheetDesc}>Prevent over 100 kg of highway emissions</Text>
-            </View>
-          </View>
         </View>
       </ProfileBottomSheet>
 
@@ -883,6 +784,7 @@ export default function ProfileScreen() {
             autoCapitalize="none"
           />
 
+          {authUser?.contactPhone && !authUser.isPhoneVerified && <View style={{ marginBottom: 12 }}><Text style={styles.inputLabel}>Ride contact number (not SMS-verified)</Text><Text>{authUser.contactPhone}</Text><Text style={styles.readOnlyPhoneHint}>Your confirmed ride&apos;s driver can use this number. Re-sign in with email to update it.</Text></View>}
           <Text style={styles.inputLabel}>Mobile Phone Number (Verified Account)</Text>
           <View style={styles.readOnlyPhoneBox}>
             <Ionicons
@@ -1209,9 +1111,10 @@ const styles = StyleSheet.create({
   guestBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    flexWrap: 'wrap',
+    backgroundColor: '#F0F9FF',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#BAE6FD',
     borderRadius: 18,
     marginHorizontal: 16,
     marginBottom: 14,
@@ -1228,26 +1131,31 @@ const styles = StyleSheet.create({
   },
   guestBannerContent: {
     flex: 1,
+    minWidth: 180,
   },
   guestBannerTitle: {
-    fontSize: 13.5,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#0369A1',
   },
   guestBannerSub: {
-    fontSize: 11.5,
+    fontSize: 13,
     color: '#475569',
     marginTop: 2,
-    lineHeight: 15,
+    lineHeight: 19,
   },
   guestBannerBtn: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#0369A1',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingVertical: 12,
+    width: '100%',
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
   },
   guestBannerBtnText: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
   },

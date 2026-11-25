@@ -25,7 +25,7 @@ export interface UploadResult {
   error?: string;
 }
 
-export type DocumentType = 'license' | 'rc' | 'aadhaar' | 'selfie';
+export type DocumentType = 'license' | 'rc' | 'aadhaar' | 'selfie' | 'insurance' | 'vehicle_photo';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -51,11 +51,7 @@ class StorageService {
     fileExt = 'jpg'
   ): Promise<UploadResult> {
     if (!isSupabaseConfigured()) {
-      return {
-        success: true,
-        url: `https://ui-avatars.com/api/?name=User&background=6C63FF&color=fff&size=400`,
-        path: `${userId}/avatar.${fileExt}`,
-      };
+      return { success: false, error: 'Avatar storage is not configured.' };
     }
 
     // Validate file size before uploading
@@ -105,10 +101,7 @@ class StorageService {
     fileExt = 'jpg'
   ): Promise<UploadResult> {
     if (!isSupabaseConfigured()) {
-      return {
-        success: true,
-        path: `${userId}/${docType}_${Date.now()}.${fileExt}`,
-      };
+      return { success: false, error: 'Private document storage is not configured.' };
     }
 
     // Validate file size before uploading
@@ -118,11 +111,13 @@ class StorageService {
     }
 
     try {
-      const filePath = `${userId}/${docType}_${Date.now()}.${fileExt}`;
+      const extension = fileExt.toLowerCase();
+      if (!['jpg', 'jpeg', 'png', 'pdf'].includes(extension) || size === 0) return { success: false, error: 'Unsupported or empty document.' };
+      const filePath = `${userId}/${docType}_${Date.now()}.${extension}`;
       const contentType =
-        fileExt === 'pdf'
+        extension === 'pdf'
           ? 'application/pdf'
-          : fileExt === 'png'
+          : extension === 'png'
           ? 'image/png'
           : 'image/jpeg';
 
@@ -130,7 +125,7 @@ class StorageService {
         .from(this.DOCUMENTS_BUCKET)
         .upload(filePath, fileBody, {
           contentType,
-          upsert: true,
+          upsert: false,
         });
 
       if (error) {

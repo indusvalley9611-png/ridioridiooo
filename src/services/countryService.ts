@@ -10,6 +10,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, isSupabaseConfigured } from './supabaseClient';
 import type { PlaceSuggestion } from '@/models/types';
 
 export type CountryCode = 'IN' | 'FR';
@@ -43,7 +44,7 @@ export interface CountryConfig {
 
 export const STORAGE_KEY_ACTIVE_COUNTRY = '@nexora_active_operating_country';
 const STORAGE_KEY_USER_PROFILE = '@nexora_user_personal_profile_real';
-const STORAGE_CURRENT_USER = '@nexora_auth_current_user_real';
+const STORAGE_CURRENT_USER = '@nexora_auth_current_user';
 
 export const INDIA_CONFIG: CountryConfig = {
   code: 'IN',
@@ -126,6 +127,44 @@ export const FRANCE_CONFIG: CountryConfig = {
   ],
 };
 
+// Coarse offline country outlines used as a safety boundary for map taps and
+// reverse-geocoding fallbacks. Provider responses are still checked against
+// their country code; these polygons prevent obvious neighboring-country
+// leakage when a provider is unavailable. They intentionally err slightly
+// inward at disputed/complex borders rather than accepting an entire bbox.
+const INDIA_MAINLAND_OUTLINE: [number, number][] = [
+  [35.0, 76.0], [34.0, 78.0], [32.0, 79.0], [30.0, 80.0],
+  [29.0, 81.0], [28.0, 82.0], [27.5, 84.0], [27.0, 87.0],
+  [27.8, 88.3], [27.0, 89.0], [26.0, 92.0], [24.0, 89.5],
+  [22.0, 90.0], [20.0, 88.0], [18.0, 84.5], [16.0, 82.5],
+  [13.0, 80.5], [11.0, 78.5], [8.0, 77.0], [7.2, 74.5],
+  [9.0, 72.0], [15.0, 71.0], [20.0, 72.0], [24.0, 71.5],
+  [27.0, 72.5], [29.0, 74.0], [32.0, 76.0],
+];
+
+const FRANCE_METROPOLITAN_OUTLINE: [number, number][] = [
+  [51.1, 2.5], [50.7, 4.3], [49.5, 6.3], [48.8, 8.2],
+  [47.3, 7.6], [46.8, 6.8], [46.4, 6.0], [46.0, 6.0],
+  [44.9, 7.0], [43.0, 7.5],
+  [42.3, 3.2], [43.0, -1.8], [44.8, -1.2], [47.0, -2.2],
+  [48.7, -4.8], [49.8, -1.8], [50.6, 1.5],
+];
+
+function isInsidePolygon(
+  coords: { latitude: number; longitude: number },
+  polygon: [number, number][]
+): boolean {
+  const { latitude: y, longitude: x } = coords;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [yi, xi] = polygon[i];
+    const [yj, xj] = polygon[j];
+    const intersects = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
 type CountryChangeListener = (country: CountryCode) => void;
 
 class CountryService {
@@ -137,42 +176,22 @@ class CountryService {
    * Checks explicit setting first, then user profile, then defaults to 'IN'.
    */
   async getActiveCountry(): Promise<CountryCode> {
-    if (this.activeCountry) {
-      return this.activeCountry;
-    }
-
     try {
-      // 1. Check verified phone number and profile (+33 is France, +91 is India)
-      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
-      if (userJson) {
-        const user = JSON.parse(userJson);
-        const phone = String(user.phone || '');
-        if (phone.startsWith('+33') || phone.startsWith('33')) {
-          this.activeCountry = 'FR';
-          return 'FR';
+      if (isSupabaseConfigured()) {
+        const { data } = await supabase.auth.getSession();
+        const user = data.session?.user;
+        const phone = user?.phone_confirmed_at ? user.phone?.replace(/\D/g, '') || '' : '';
+        if (phone.startsWith('33') || phone.startsWith('91')) {
+          this.activeCountry = phone.startsWith('33') ? 'FR' : 'IN';
+          return this.activeCountry;
         }
-        if (phone.startsWith('+91') || phone.startsWith('91')) {
-          this.activeCountry = 'IN';
-          return 'IN';
-        }
-        if (user.country === 'FR' || user.country === 'IN') {
-          this.activeCountry = user.country;
-          return user.country;
-        }
-      }
-
-      // 2. Personal profile
-      const profileJson = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
-      if (profileJson) {
-        const profile = JSON.parse(profileJson);
-        const phone = String(profile.phone || '');
-        if (phone.startsWith('+33') || phone.startsWith('33') || profile.country === 'FR') {
-          this.activeCountry = 'FR';
-          return 'FR';
-        }
-        if (phone.startsWith('+91') || phone.startsWith('91') || profile.country === 'IN') {
-          this.activeCountry = 'IN';
-          return 'IN';
+        if (user?.email_confirmed_at) {
+          const { data: profile } = await supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle();
+          if (profile?.country_code === 'IN' || profile?.country_code === 'FR') {
+            const country: CountryCode = profile.country_code === 'FR' ? 'FR' : 'IN';
+            this.activeCountry = country;
+            return country;
+          }
         }
       }
 
@@ -201,6 +220,17 @@ class CountryService {
    * Update active operating country and persist across all storage layers
    */
   async setActiveCountry(country: CountryCode): Promise<void> {
+    if (isSupabaseConfigured()) {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      const phone = user?.phone_confirmed_at ? user.phone?.replace(/\D/g, '') || '' : '';
+      if (phone.startsWith('33')) country = 'FR';
+      else if (phone.startsWith('91')) country = 'IN';
+      else if (user?.email_confirmed_at) {
+        const { data: profile } = await supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle();
+        if (profile?.country_code === 'IN' || profile?.country_code === 'FR') country = profile.country_code;
+      }
+    }
     this.activeCountry = country;
     try {
       await AsyncStorage.setItem(STORAGE_KEY_ACTIVE_COUNTRY, country);
@@ -247,18 +277,12 @@ class CountryService {
     const { latitude, longitude } = coords;
 
     if (country === 'IN') {
-      return (
-        latitude >= INDIA_CONFIG.mapBounds.minLat &&
-        latitude <= INDIA_CONFIG.mapBounds.maxLat &&
-        longitude >= INDIA_CONFIG.mapBounds.minLng &&
-        longitude <= INDIA_CONFIG.mapBounds.maxLng
-      );
+      return isInsidePolygon(coords, INDIA_MAINLAND_OUTLINE);
     }
 
     if (country === 'FR') {
       // Metropolitan France
-      const isMetropolitan =
-        latitude >= 41.0 && latitude <= 51.5 && longitude >= -5.5 && longitude <= 10.0;
+      const isMetropolitan = isInsidePolygon(coords, FRANCE_METROPOLITAN_OUTLINE);
       if (isMetropolitan) return true;
 
       // Guadeloupe & Martinique (Caribbean)

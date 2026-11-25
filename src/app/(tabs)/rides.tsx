@@ -16,6 +16,8 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  Linking,
+  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -176,6 +178,15 @@ interface PublishedCardProps {
 }
 
 function PublishedCard({ ride }: PublishedCardProps) {
+  const [contacts, setContacts] = useState<Awaited<ReturnType<typeof CarpoolService.getPassengerContacts>> | null>(null);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactsError, setContactsError] = useState(false);
+  const loadContacts = async () => {
+    setContactsLoading(true); setContacts(null); setContactsError(false);
+    try { setContacts(await CarpoolService.getPassengerContacts(ride.id)); }
+    catch { setContactsError(true); }
+    finally { setContactsLoading(false); }
+  };
   const booked = ride.totalSeats - ride.availableSeats;
   const isFR = ride.country === 'FR' || ride.currency === 'EUR';
   const currSym = isFR ? '€' : '₹';
@@ -236,11 +247,19 @@ function PublishedCard({ ride }: PublishedCardProps) {
       <View style={styles.passengerBar}>
         <Ionicons name="people-outline" size={15} color={colors.textSecondary} />
         <Text style={styles.passengerBarText}>
-          {ride.passengers.length === 0
-            ? 'No passengers booked yet'
-            : `${ride.passengers.length} passenger${ride.passengers.length > 1 ? 's' : ''} booked`}
+          {booked > 0 ? `${booked} seats reserved` : 'No seats reserved'}
         </Text>
       </View>
+      {!isFR && (ride.status === 'active' || ride.status === 'in_progress') && <View style={{ marginTop: 12, gap: 10 }}>
+        <TouchableOpacity accessibilityRole="button" disabled={contactsLoading} onPress={loadContacts}><Text style={{ color: colors.info, fontWeight: '600' }}>{contactsLoading ? 'Loading contacts…' : 'View / refresh confirmed passenger contacts'}</Text></TouchableOpacity>
+        {contactsError && <Text style={{ color: colors.error }}>Passenger contacts unavailable. Retry.</Text>}
+        {contacts?.length === 0 && <Text>No confirmed passengers.</Text>}
+        {contacts?.map(contact => <View key={contact.booking_id} style={{ gap: 4 }}>
+          <Text style={{ fontWeight: '600' }}>{contact.passenger_name} · {contact.seats_booked} seat(s)</Text>
+          <Text>{contact.passenger_phone} · {contact.phone_verified ? 'Mobile verified' : 'Mobile not verified'}</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Call ${contact.passenger_name}`} onPress={() => { void Linking.openURL(`tel:${contact.passenger_phone}`).catch(() => Alert.alert('Unable to open phone dialler')); }}><Text style={{ color: colors.info }}>Call passenger</Text></TouchableOpacity>
+        </View>)}
+      </View>}
     </View>
   );
 }
@@ -272,7 +291,7 @@ function EmptyState({ emoji, title, subtitle, ctaLabel, onCta }: EmptyStateProps
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function MyRidesScreen() {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabView>('upcoming');
 
   // Carpool State
@@ -284,50 +303,52 @@ export default function MyRidesScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    setLoadError(false);
     try {
-      await CarpoolService.init();
       const [tickets, pubRides, cityRes] = await Promise.all([
-        CarpoolService.getMyBookings(),
-        CarpoolService.getMyPublishedRides(),
-        rideService.listBookings(),
+        CarpoolService.getMyBookings(), CarpoolService.getMyPublishedRides(), rideService.listBookings(),
       ]);
       setCarpoolTickets(tickets);
       setPublishedRides(pubRides);
-      if (cityRes.data) {
-        setCityBookings(cityRes.data);
-      }
+      setCityBookings(cityRes.data || []);
     } catch {
-      // Handle gracefully
-    } finally {
-      setIsRefreshing(false);
-    }
+      setCarpoolTickets([]);
+      setPublishedRides([]);
+      setCityBookings([]);
+      setLoadError(true);
+    } finally { setIsRefreshing(false); }
   }, []);
 
   useEffect(() => {
     let isMounted = true;
-    (async () => {
-      await CarpoolService.init();
-      const [tickets, pubRides, cityRes] = await Promise.all([
-        CarpoolService.getMyBookings(),
-        CarpoolService.getMyPublishedRides(),
-        rideService.listBookings(),
-      ]);
-      if (isMounted) {
-        setCarpoolTickets(tickets);
-        setPublishedRides(pubRides);
-        if (cityRes.data) {
-          setCityBookings(cityRes.data);
+    void Promise.resolve().then(async () => {
+      if (!isMounted) return;
+      setIsLoading(true);
+      setLoadError(false);
+      setCarpoolTickets([]);
+      setPublishedRides([]);
+      setCityBookings([]);
+      try {
+        const [tickets, pubRides, cityRes] = await Promise.all([
+          CarpoolService.getMyBookings(), CarpoolService.getMyPublishedRides(), rideService.listBookings(),
+        ]);
+        if (isMounted) {
+          setCarpoolTickets(tickets);
+          setPublishedRides(pubRides);
+          setCityBookings(cityRes.data || []);
         }
-        setIsLoading(false);
+      } catch {
+        if (isMounted) setLoadError(true);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    });
+    return () => { isMounted = false; };
+  }, [user?.id]);
 
   // Split tickets by status
   const upcomingTickets = carpoolTickets.filter(
@@ -399,6 +420,8 @@ export default function MyRidesScreen() {
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.loadingText}>Loading your journeys...</Text>
           </View>
+        ) : loadError ? (
+          <EmptyState emoji="⚠️" title="Unable to load rides" subtitle="Your booking status could not be verified. Try again." ctaLabel="Retry" onCta={handleRefresh} />
         ) : activeTab === 'upcoming' ? (
           /* ─── TAB 1: UPCOMING RIDES ─── */
           upcomingTickets.length === 0 ? (
@@ -417,7 +440,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>
@@ -448,7 +471,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>
@@ -472,7 +495,7 @@ export default function MyRidesScreen() {
               onCta={() => router.push('/(tabs)/publish' as any)}
             />
           ) : (
-            publishedRides.map((ride) => <PublishedCard key={ride.id} ride={ride} />)
+            publishedRides.map((ride) => <PublishedCard key={`${user?.id}:${ride.id}`} ride={ride} />)
           )
         )}
       </ScrollView>

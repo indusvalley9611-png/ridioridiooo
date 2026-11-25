@@ -314,7 +314,7 @@ export default function RideStatusScreen() {
           ) : (
             <View style={styles.demoBadge}>
               <View style={styles.serverDotOrange} />
-              <Text style={styles.demoBadgeText}>Secure Local Vault</Text>
+              <Text style={styles.demoBadgeText}>Connection unavailable — refresh</Text>
             </View>
           )}
           <Text style={styles.rideIdText}>ID: {booking.id}</Text>

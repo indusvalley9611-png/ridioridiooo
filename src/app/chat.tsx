@@ -68,7 +68,7 @@ function groupMessagesByTime(messages: ChatMessage[]): MessageGroup[] {
 export default function ChatScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ rideId?: string }>();
-  const rideId = params.rideId || 'cpr-001';
+  const rideId = params.rideId || '';
 
   const [ride, setRide] = useState<CarpoolRide | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -109,6 +109,9 @@ export default function ChatScreen() {
           scrollRef.current?.scrollToEnd({ animated: true });
         }, 1200);
       }
+    } catch (err) {
+      setInputText(text);
+      Alert.alert('Message not sent', err instanceof Error ? err.message : 'Driver messaging is unavailable.');
     } finally {
       setIsSending(false);
       setTimeout(() => {
@@ -124,7 +127,7 @@ export default function ChatScreen() {
         Alert.alert('Host Phone', `Call ${driverName} at ${phone}`);
       });
     } else {
-      Alert.alert('Host Phone', 'Host phone contact is shared upon booking confirmation.');
+      Alert.alert('Host Phone', 'Driver contact is not available here.');
     }
   };
 
@@ -166,7 +169,7 @@ export default function ChatScreen() {
           <Text style={styles.driverNameText}>{driverName}</Text>
           <View style={styles.onlineRow}>
             <View style={styles.onlineDot} />
-            <Text style={styles.onlineText}>Online</Text>
+            <Text style={styles.onlineText}>Messaging unavailable</Text>
             <Text style={styles.carInfoText} numberOfLines={1}>
               {' · '}
               {carInfo}
@@ -196,7 +199,7 @@ export default function ChatScreen() {
           <View style={styles.safetyNotice}>
             <Ionicons name="lock-closed" size={12} color={colors.success} />
             <Text style={styles.safetyNoticeText}>
-              End-to-end encrypted carpool chat. Never share private bank OTPs.
+              Driver messaging is not available yet. No messages are sent. Never share private bank OTPs.
             </Text>
           </View>
 

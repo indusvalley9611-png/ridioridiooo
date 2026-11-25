@@ -352,9 +352,9 @@ export default function PublishRideScreen() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <View>
-              <Text style={styles.headerSubtitle}>SHARE EMPTY CAR SEATS • EARN CASH</Text>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.headerTitle}>{t('publish_ride')}</Text>
+              <Text style={styles.headerSubtitle}>Share your journey · Split travel costs</Text>
             </View>
             <View style={styles.iconCircle}>
               <Ionicons name="car-sport" size={24} color={colors.primary} />
@@ -399,8 +399,8 @@ export default function PublishRideScreen() {
 
                 <Text style={styles.gateDescription}>
                   {kycProfile?.status === 'under_review'
-                    ? 'Your documents have been submitted to the NEXORA Safety & Compliance team. We cross-check every Driving License and Vehicle RC against government registries. As soon as our team approves your profile, your Publish Ride studio will unlock automatically.'
-                    : 'To ensure passenger safety and comply with Motor Vehicles Act regulations, all drivers must submit a valid Government Driving License and private White-Plate Vehicle RC before publishing a ride.'}
+                    ? 'Your driver application is pending review. Publishing remains locked until approval.'
+                    : 'Sign in and complete the required driver and vehicle document review before publishing.'}
                 </Text>
 
                 {kycProfile?.status === 'under_review' ? (
@@ -426,6 +426,7 @@ export default function PublishRideScreen() {
                   </View>
                 ) : (
                   <View style={styles.gateRequirementsBox}>
+                    <Text style={styles.sectionTitle}>Required documents</Text>
                     <View style={styles.gateReqItem}>
                       <Ionicons name="checkmark-circle" size={16} color="#059669" />
                       <Text style={styles.gateReqText}>1. Government Driving License (DL)</Text>
@@ -436,13 +437,15 @@ export default function PublishRideScreen() {
                     </View>
                     <View style={styles.gateReqItem}>
                       <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                      <Text style={styles.gateReqText}>3. Driver Identity Selfie Confirmation</Text>
+                      <Text style={styles.gateReqText}>3. Driver identity selfie</Text>
                     </View>
+                    <Text style={styles.subtext}>Other required documents and terms remain part of verification.</Text>
                   </View>
                 )}
 
                 <TouchableOpacity
                   style={styles.gatePrimaryBtn}
+                  accessibilityRole="button"
                   onPress={() => {
                     if (!isAuthenticated) {
                       router.push({
@@ -482,6 +485,13 @@ export default function PublishRideScreen() {
                     )}
                   </TouchableOpacity>
                 )}
+              </View>
+              <View style={[styles.card, { marginTop: spacing.md }]}>
+                <Text style={styles.sectionTitle}>After approval</Text>
+                <Text style={styles.gateReqText}>01  Confirm driver and vehicle details</Text>
+                <Text style={styles.gateReqText}>02  Set your route and pickup points</Text>
+                <Text style={styles.gateReqText}>03  Schedule, seats and cost contribution</Text>
+                <Text style={styles.gateReqText}>04  Review your information and publish</Text>
               </View>
             </View>
           ) : (
@@ -870,7 +880,7 @@ export default function PublishRideScreen() {
             <View style={styles.switchRow}>
               <View>
                 <Text style={styles.switchLabel}>{t('max_two_back')}</Text>
-                <Text style={styles.switchDesc}>Guarantees extra elbow room</Text>
+                <Text style={styles.switchDesc}>Share your seating preference</Text>
               </View>
               <Switch value={maxTwoInBack} onValueChange={setMaxTwoInBack} trackColor={{ true: colors.primary }} />
             </View>
@@ -924,7 +934,7 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
   },
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 800, alignSelf: 'center',
     padding: spacing.lg,
     paddingBottom: spacing.huge,
   },
@@ -935,7 +945,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   headerSubtitle: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.heavy,
     color: colors.textSecondary,
     letterSpacing: 1,
@@ -967,14 +977,17 @@ const styles = StyleSheet.create({
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
     alignItems: 'center',
     marginBottom: spacing.sm,
   },
   sectionTitle: {
-    fontSize: typography.fontSizes.sm,
-    fontWeight: typography.fontWeights.heavy,
+    fontSize: 17,
+    fontWeight: typography.fontWeights.semibold,
     color: colors.textPrimary,
     marginBottom: spacing.sm,
+    flexShrink: 1,
   },
   complianceChip: {
     flexDirection: 'row',
@@ -986,12 +999,12 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.pill,
   },
   complianceChipText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: '#059669',
   },
   hintBadge: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: colors.textSecondary,
     backgroundColor: colors.surfaceMuted,
@@ -1003,13 +1016,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   label: {
-    fontSize: typography.fontSizes.xs,
-    fontWeight: typography.fontWeights.bold,
+    fontSize: 14,
+    fontWeight: typography.fontWeights.semibold,
     color: colors.textPrimary,
     marginBottom: 4,
   },
   subtext: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textSecondary,
     marginTop: 4,
   },
@@ -1180,7 +1193,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   switchDesc: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textSecondary,
   },
 
@@ -1211,11 +1224,11 @@ const styles = StyleSheet.create({
   },
   gateCard: {
     backgroundColor: colors.surface,
-    borderRadius: borderRadius.xxl,
+    borderRadius: borderRadius.lg,
     padding: spacing.xl,
     alignItems: 'center',
     borderWidth: 1.5,
-    ...shadows.md,
+    ...shadows.sm,
   },
   gateCardPending: {
     borderColor: '#F59E0B',
@@ -1281,7 +1294,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.pill,
   },
   gateStatusBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: '#0284C7',
   },
@@ -1301,18 +1314,22 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   gateReqText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: typography.fontWeights.medium,
     color: colors.textPrimary,
+    lineHeight: 21,
+    flexShrink: 1,
   },
   gatePrimaryBtn: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primary,
+    backgroundColor: '#0369A1',
+    minHeight: 50,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    borderRadius: borderRadius.pill,
+    borderRadius: borderRadius.lg,
     gap: spacing.xs,
     ...shadows.sm,
   },
@@ -1320,6 +1337,8 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSizes.sm,
     fontWeight: typography.fontWeights.bold,
     color: '#FFFFFF',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   gateSecondaryBtn: {
     width: '100%',
@@ -1360,7 +1379,7 @@ const styles = StyleSheet.create({
     color: '#065F46',
   },
   countryToggleSub: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textTertiary,
     marginTop: 1,
   },

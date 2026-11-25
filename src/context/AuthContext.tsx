@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authService, SendOtpResult, VerifyOtpResult } from '@/services/authService';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { authService, SendOtpResult, VerifyOtpResult, OtpChannel } from '@/services/authService';
 import { dbService, DbUser } from '@/services/dbService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 
@@ -7,12 +7,14 @@ interface AuthContextType {
   user: DbUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  sendOtp: (phone: string, countryCode?: string) => Promise<SendOtpResult>;
+  sendOtp: (phone: string, countryCode?: string, channel?: OtpChannel) => Promise<SendOtpResult>;
   verifyOtp: (
     phone: string,
     code: string,
     userName?: string,
-    countryCode?: string
+    countryCode?: string,
+    channel?: OtpChannel,
+    contactPhone?: string
   ) => Promise<VerifyOtpResult>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -29,78 +31,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<DbUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const generation = useRef(0);
+  const verifying = useRef(false);
+
   const refreshUser = useCallback(async () => {
-    try {
-      const current = await authService.getCurrentUser();
+    const ticket = ++generation.current;
+    const current = await authService.getCurrentUser().catch(() => null);
+    if (ticket === generation.current && !verifying.current) {
       setUser(current);
-    } catch {
-      setUser(null);
-    } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const current = await authService.getCurrentUser();
-        if (isMounted) setUser(current);
-      } catch {
-        if (isMounted) setUser(null);
-      } finally {
-        if (isMounted) setIsLoading(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { if (!verifying.current) void refreshUser(); }, 0);
+    };
+    schedule();
+    const listener = isSupabaseConfigured() ? supabase.auth.onAuthStateChange((event, session) => {
+      // Never await Supabase calls from inside its auth callback.
+      if (event === 'SIGNED_OUT' || !session) {
+        generation.current++;
+        if (timer) clearTimeout(timer);
+        setUser(null);
+        setIsLoading(false);
+      } else if (!verifying.current) {
+        schedule();
       }
-    })();
-
-    // Listen to Supabase auth state change if live
-    if (isSupabaseConfigured()) {
-      const { data: authListener } = supabase.auth.onAuthStateChange(
-        async (event, session) => {
-          if (session?.user) {
-            const profile = await dbService.getUserProfile(session.user.id);
-            if (profile) {
-              setUser(profile);
-            } else if (session.user.phone) {
-              setUser({
-                id: session.user.id,
-                phone: session.user.phone,
-                fullName: session.user.user_metadata?.full_name || 'Passenger',
-                isPhoneVerified: true,
-              });
-            }
-          } else if (event === 'SIGNED_OUT') {
-            setUser(null);
-          }
-        }
-      );
-
-      return () => {
-        authListener.subscription.unsubscribe();
-      };
-    }
+    }) : null;
+    return () => {
+      generation.current++;
+      if (timer) clearTimeout(timer);
+      listener?.data.subscription.unsubscribe();
+    };
   }, [refreshUser]);
 
-  const sendOtp = async (phone: string, countryCode = '+91'): Promise<SendOtpResult> => {
-    return authService.sendOtp(phone, countryCode);
+  const sendOtp = async (phone: string, countryCode = '+91', channel: OtpChannel = 'sms'): Promise<SendOtpResult> => {
+    return channel === 'email' ? authService.sendEmailOtp(phone) : authService.sendOtp(phone, countryCode);
   };
 
   const verifyOtp = async (
     phone: string,
     code: string,
     userName?: string,
-    countryCode = '+91'
+    countryCode = '+91',
+    channel: OtpChannel = 'sms',
+    contactPhone?: string
   ): Promise<VerifyOtpResult> => {
-    const res = await authService.verifyOtp(phone, code, userName, countryCode);
-    if (res.verified && res.user) {
-      setUser(res.user);
+    if (verifying.current) return { verified: false, error: 'Verification already in progress.' };
+    verifying.current = true;
+    generation.current++;
+    try {
+      const res = channel === 'email' ? await authService.verifyEmailOtp(phone, code, userName, countryCode, contactPhone) : await authService.verifyOtp(phone, code, userName, countryCode);
+      setUser(res.verified && res.user ? res.user : null);
+      return res;
+    } finally {
+      verifying.current = false;
+      setIsLoading(false);
     }
-    return res;
   };
 
   const signOut = async () => {
-    await authService.signOut();
+    generation.current++;
     setUser(null);
+    await authService.signOut();
   };
 
   const updateProfile = async (details: {
@@ -126,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isLoading,
-        isAuthenticated: Boolean(user && user.phone),
+        isAuthenticated: Boolean(user && (user.isPhoneVerified || user.isEmailVerified)),
         sendOtp,
         verifyOtp,
         signOut,

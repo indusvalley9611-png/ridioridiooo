@@ -24,7 +24,9 @@ services:
       - key: DEBUG
         value: "false"
       - key: CORS_ORIGINS
-        value: '["https://ridioridiooo.vercel.app","https://nexora.app","https://nexoraride.com","https://www.nexoraride.com"]'
+        value: '["https://ridioridiooo.vercel.app","https://ridioridiooo-indusvalley9611-png.vercel.app","https://nexora.app","https://nexoraride.com","https://www.nexoraride.com"]'
+      - key: ALLOWED_HOSTS
+        value: '["nexora-ride-api.onrender.com"]'
       - key: SUPABASE_URL
         value: "https://lfwxqepehebkzsnrdfkw.supabase.co"
       - key: SUPABASE_SERVICE_ROLE_KEY
@@ -41,5 +43,15 @@ services:
         value: "0.20"
       - key: FR_TAXI_ENABLED
         value: "False"
+      - key: FRANCE_PAYMENTS_ENABLED
+        value: "False"
+      - key: FRANCE_CONNECT_PAYOUTS_ENABLED
+        value: "False"
+      - key: TWILIO_ACCOUNT_SID
+        sync: false  # Required before enabling staging/production
+      - key: TWILIO_AUTH_TOKEN
+        sync: false  # Required before enabling staging/production
+      - key: TWILIO_PHONE_NUMBER
+        sync: false  # Required before enabling staging/production
       - key: DATABASE_URL
-        value: "sqlite:////tmp/nexora_ride.db"
+        sync: false  # PostgreSQL only; never use SQLite in staging/production

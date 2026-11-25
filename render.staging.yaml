@@ -1,0 +1,52 @@
+# NEXORA RIDE — isolated PR preview blueprint (free plan)
+#
+# This is intentionally separate from render.yaml. It requires a dedicated
+# PostgreSQL database and Supabase project; no production credentials or
+# customer data are accepted. Render will refuse to boot until the sync:false
+# values are supplied by the operator.
+services:
+  - type: web
+    name: nexora-ride-api-pr4
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: frankfurt
+    plan: free
+    autoDeploy: true
+    branch: codex/launch-hardening-day1
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: staging
+      - key: APP_NAME
+        value: "NEXORA RIDE PR #4 staging"
+      - key: APP_VERSION
+        value: "pr4"
+      - key: DEBUG
+        value: "false"
+      - key: CORS_ORIGINS
+        value: '["https://ridioridiooo-qxyca8et3-indusvalley9611-png.vercel.app","https://ridioridiooo.vercel.app"]'
+      - key: ALLOWED_HOSTS
+        value: '["nexora-ride-api-pr4.onrender.com"]'
+      - key: SUPABASE_URL
+        sync: false  # Dedicated staging project only
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false  # Dedicated PostgreSQL only
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: FR_MAX_EUR_PER_KM
+        value: "0.20"
+      - key: FR_TAXI_ENABLED
+        value: "False"
+      - key: FRANCE_PAYMENTS_ENABLED
+        value: "False"
+      - key: FRANCE_CONNECT_PAYOUTS_ENABLED
+        value: "False"

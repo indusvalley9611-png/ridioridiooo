@@ -42,6 +42,40 @@ def test_create_booking_success(client: TestClient, auth_headers):
     assert data["estimated_fare_max"] >= data["estimated_fare_min"]
 
 
+def test_cross_country_destination_is_rejected_server_side(client: TestClient, auth_headers):
+    """An India pickup cannot be paired with a destination outside India."""
+    payload = {
+        **VALID_BOOKING_PAYLOAD,
+        "destination": {
+            **VALID_BOOKING_PAYLOAD["destination"],
+            "name": "Paris",
+            "address": "Paris, France",
+            "latitude": 48.8566,
+            "longitude": 2.3522,
+        },
+    }
+    response = client.post("/api/v1/rides", json=payload, headers=auth_headers)
+    assert response.status_code == 403
+    assert "within India" in response.json()["detail"]
+
+
+def test_non_india_pickup_is_rejected_server_side(client: TestClient, auth_headers):
+    """A foreign pickup cannot be hidden behind an India phone number/address."""
+    payload = {
+        **VALID_BOOKING_PAYLOAD,
+        "pickup": {
+            **VALID_BOOKING_PAYLOAD["pickup"],
+            "name": "Paris",
+            "address": "Paris, France",
+            "latitude": 48.8566,
+            "longitude": 2.3522,
+        },
+    }
+    response = client.post("/api/v1/rides", json=payload, headers=auth_headers)
+    assert response.status_code == 403
+    assert "within India" in response.json()["detail"]
+
+
 def test_server_authoritative_fare_overrides_client_tampering(client: TestClient, auth_headers):
     """Client attempting to set fare to 1 rupee is overridden by server calculation."""
     tampered = {
@@ -175,3 +209,4 @@ def test_cancellation_state_machine(client: TestClient, auth_headers):
         headers=auth_headers,
     )
     assert res_cancel2.status_code == 400
+

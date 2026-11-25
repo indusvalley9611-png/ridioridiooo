@@ -2,11 +2,9 @@
  * NEXORA RIDE — Ride Booking Service (Phase 3)
  *
  * Handles persistent ride requests, status querying, and cancellation.
- * Connects to the backend REST API when available, and provides an
- * explicitly labelled local demo fallback when the server is unreachable.
+ * Server responses are authoritative. Never create or cancel bookings locally.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { Booking, BookingStatus, CreateBookingPayload, CustomerIdentity } from '@/models/types';
 import { authService } from './authService';
@@ -22,7 +20,7 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   } catch {
     // Session retrieval error
   }
-  return {};
+  throw new Error('Sign in before accessing bookings.');
 }
 
 // Real Verified Customer Identity Resolver
@@ -32,7 +30,7 @@ export async function getActiveCustomer(): Promise<CustomerIdentity> {
     return {
       customerId: user.id,
       name: user.fullName || 'Passenger',
-      phone: user.phone,
+      phone: user.contactPhone || user.phone,
       isDemo: false,
     };
   }
@@ -51,7 +49,6 @@ export const CURRENT_CUSTOMER: CustomerIdentity = {
   isDemo: false,
 };
 
-const LOCAL_BOOKINGS_STORAGE_KEY = '@nexoraride/bookings_v1';
 const REQUEST_TIMEOUT_MS = 5000;
 
 /**
@@ -61,13 +58,13 @@ const REQUEST_TIMEOUT_MS = 5000;
  * - On iOS simulator / web, localhost is 127.0.0.1.
  */
 function getBaseUrl(): string {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  const configured = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_BACKEND_URL;
+  if (configured && /^https:\/\//.test(configured)) return configured.replace(/\/+$/, '');
+  if (process.env.EXPO_PUBLIC_APP_ENV === 'development' || process.env.EXPO_PUBLIC_APP_ENV === 'test') {
+    if (configured && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?\/?$/.test(configured)) return configured.replace(/\/+$/, '');
+    return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
   }
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:8000';
-  }
-  return 'http://127.0.0.1:8000';
+  return 'https://not-configured.invalid';
 }
 
 export interface RideServiceResult<T> {
@@ -129,8 +126,6 @@ class RideService {
       if (response.ok) {
         const raw = await response.json();
         const booking = this.mapServerBookingToModel(raw, false);
-        // Also cache locally for offline access
-        await this.saveLocalBooking(booking);
         return { data: booking, isServerConnected: true };
       }
 
@@ -138,13 +133,7 @@ class RideService {
       const errorMsg = errorData.detail || `Server returned error (${response.status})`;
       return { error: errorMsg, isServerConnected: true };
     } catch {
-      // Backend unreachable: seamlessly persist to local demo storage
-      const fallbackBooking = this.createLocalDemoBooking(fullPayload, key);
-      await this.saveLocalBooking(fallbackBooking);
-      return {
-        data: fallbackBooking,
-        isServerConnected: false,
-      };
+      return { error: 'Booking not confirmed. Check your connection and try again.', isServerConnected: false };
     }
   }
 
@@ -174,20 +163,12 @@ class RideService {
         const bookings: Booking[] = (data.bookings || []).map((b: any) =>
           this.mapServerBookingToModel(b, false)
         );
-        // Merge with any local demo bookings
-        const localList = await this.getLocalBookings();
-        const combined = this.mergeBookings(bookings, localList);
-        return { data: combined, isServerConnected: true };
+        return { data: bookings, isServerConnected: true };
       }
     } catch {
-      // Fallback to local storage
+      // Never show another account's cached bookings.
     }
-
-    const localList = await this.getLocalBookings();
-    const filtered = statusFilter
-      ? localList.filter((b) => b.status === statusFilter)
-      : localList;
-    return { data: filtered, isServerConnected: false };
+    return { error: 'Unable to retrieve bookings from the server.', isServerConnected: false };
   }
 
   /**
@@ -210,18 +191,12 @@ class RideService {
       if (response.ok) {
         const raw = await response.json();
         const booking = this.mapServerBookingToModel(raw, false);
-        await this.saveLocalBooking(booking);
         return { data: booking, isServerConnected: true };
       }
     } catch {
-      // Fallback to local lookup
+      // Server acknowledgement is required.
     }
-
-    const localBooking = await this.getLocalBookingById(rideId);
-    if (localBooking) {
-      return { data: localBooking, isServerConnected: false };
-    }
-    return { error: 'Booking not found', isServerConnected: false };
+    return { error: 'Unable to verify booking on the server.', isServerConnected: false };
   }
 
   /**
@@ -247,7 +222,6 @@ class RideService {
       if (response.ok) {
         const raw = await response.json();
         const updated = this.mapServerBookingToModel(raw, false);
-        await this.saveLocalBooking(updated);
         return { data: updated, isServerConnected: true };
       }
 
@@ -255,93 +229,8 @@ class RideService {
       const msg = errorData.detail || 'Could not cancel booking';
       return { error: msg, isServerConnected: true };
     } catch {
-      // Server unreachable: update local demo booking if present
-      const localBooking = await this.getLocalBookingById(rideId);
-      if (localBooking) {
-        if (localBooking.status === 'cancelled') {
-          return { error: 'Booking is already cancelled', isServerConnected: false };
-        }
-        if (localBooking.status === 'completed' || localBooking.status === 'in_progress') {
-          return { error: `Cannot cancel a ride that is ${localBooking.status}`, isServerConnected: false };
-        }
-        const updated: Booking = {
-          ...localBooking,
-          status: 'cancelled',
-          cancelledAt: new Date().toISOString(),
-          cancellationReason: reason,
-          updatedAt: new Date().toISOString(),
-        };
-        await this.saveLocalBooking(updated);
-        return { data: updated, isServerConnected: false };
-      }
-      return { error: 'Network error and booking not found in local cache', isServerConnected: false };
+      return { error: 'Cancellation not confirmed by the server.', isServerConnected: false };
     }
-  }
-
-  // ── Local Storage Helpers ──
-
-  private async getLocalBookings(): Promise<Booking[]> {
-    try {
-      const raw = await AsyncStorage.getItem(LOCAL_BOOKINGS_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private async getLocalBookingById(id: string): Promise<Booking | null> {
-    const list = await this.getLocalBookings();
-    return list.find((b) => b.id === id) || null;
-  }
-
-  private async saveLocalBooking(booking: Booking): Promise<void> {
-    try {
-      const existing = await this.getLocalBookings();
-      const filtered = existing.filter((b) => b.id !== booking.id);
-      const updated = [booking, ...filtered].slice(0, 50);
-      await AsyncStorage.setItem(LOCAL_BOOKINGS_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  private createLocalDemoBooking(payload: CreateBookingPayload, idempotencyKey: string): Booking {
-    const now = new Date().toISOString();
-    return {
-      id: `ride_demo_${Date.now().toString(36)}`,
-      customerId: CURRENT_CUSTOMER.customerId,
-      pickup: {
-        name: payload.pickup.name,
-        address: payload.pickup.address,
-        coordinates: {
-          latitude: payload.pickup.latitude,
-          longitude: payload.pickup.longitude,
-        },
-        isDemo: true,
-      },
-      destination: {
-        name: payload.destination.name,
-        address: payload.destination.address,
-        coordinates: {
-          latitude: payload.destination.latitude,
-          longitude: payload.destination.longitude,
-        },
-        isDemo: true,
-      },
-      rideCategory: payload.ride_category,
-      estimatedDistanceKm: payload.estimated_distance_km,
-      estimatedDurationMinutes: payload.estimated_duration_minutes ?? null,
-      estimatedFareMin: payload.estimated_fare_min,
-      estimatedFareMax: payload.estimated_fare_max,
-      currency: payload.currency,
-      status: 'requested',
-      createdAt: now,
-      updatedAt: now,
-      idempotencyKey,
-      isLocalDemo: true,
-    };
   }
 
   private mapServerBookingToModel(raw: any, isLocalDemo: boolean): Booking {
@@ -381,14 +270,6 @@ class RideService {
     };
   }
 
-  private mergeBookings(serverList: Booking[], localList: Booking[]): Booking[] {
-    const map = new Map<string, Booking>();
-    for (const b of localList) map.set(b.id, b);
-    for (const b of serverList) map.set(b.id, b); // Server takes precedence
-    return Array.from(map.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  }
 }
 
 export const rideService = new RideService();

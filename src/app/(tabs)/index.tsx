@@ -208,7 +208,7 @@ export default function HomeScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    refreshUserName();
+    void Promise.resolve().then(refreshUserName);
     countryService.getActiveCountry().then((c) => {
       setActiveCountry(c);
       getRecentSearches().then((allRecents) => {
@@ -243,8 +243,10 @@ export default function HomeScreen() {
 
   // Sync with TripContext if populated
   useEffect(() => {
-    if (trip.pickup) setFromLocation(trip.pickup);
-    if (trip.destination) setToLocation(trip.destination);
+    void Promise.resolve().then(() => {
+      if (trip.pickup) setFromLocation(trip.pickup);
+      if (trip.destination) setToLocation(trip.destination);
+    });
   }, [trip.pickup, trip.destination]);
 
   // Open Search Modal for From / To
@@ -705,17 +707,17 @@ export default function HomeScreen() {
         <View style={styles.trustStrip}>
           <View style={styles.trustItem}>
             <Ionicons name="shield-checkmark" size={15} color="#10B981" />
-            <Text style={styles.trustText}>ID Verified Members</Text>
+            <Text style={styles.trustText}>Driver approval required</Text>
           </View>
           <View style={styles.trustDot} />
           <View style={styles.trustItem}>
             <Ionicons name="flash" size={15} color="#0284C7" />
-            <Text style={styles.trustText}>Instant Booking</Text>
+            <Text style={styles.trustText}>Seat availability</Text>
           </View>
           <View style={styles.trustDot} />
           <View style={styles.trustItem}>
             <Ionicons name="wallet-outline" size={15} color="#10B981" />
-            <Text style={styles.trustText}>Zero Surge Fare</Text>
+            <Text style={styles.trustText}>Listed seat fare</Text>
           </View>
         </View>
 

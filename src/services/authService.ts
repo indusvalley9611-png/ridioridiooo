@@ -11,15 +11,15 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { dbService, DbUser } from './dbService';
-import { generateUUID } from '../utils/validation';
+import { dbService, DbUser, EMAIL_OTP_ENABLED } from './dbService';
+
+export type OtpChannel = 'sms' | 'email';
 
 export interface SendOtpResult {
   success: boolean;
   message: string;
   phone?: string;
   error?: string;
-  fallbackCode?: string;
 }
 
 export interface VerifyOtpResult {
@@ -38,177 +38,115 @@ class AuthService {
    */
   formatPhone(phone: string, countryCode = '+91'): string {
     const cleaned = phone.trim().replace(/\D/g, '');
-    if (cleaned.startsWith('91') && cleaned.length === 12) {
-      return `+${cleaned}`;
+    if (countryCode === '+33') {
+      const national = cleaned.startsWith('33') && cleaned.length === 11 ? cleaned.slice(2) : cleaned.replace(/^0/, '');
+      return '+33' + national;
     }
-    if (cleaned.length === 10) {
-      return `${countryCode}${cleaned}`;
-    }
-    if (cleaned.startsWith(countryCode.replace('+', ''))) {
-      return `+${cleaned}`;
-    }
-    return `${countryCode}${cleaned}`;
+    return '+91' + (cleaned.startsWith('91') && cleaned.length === 12 ? cleaned.slice(2) : cleaned);
   }
 
-  /**
-   * Dispatch a real Phone OTP using Supabase Auth, with resilient challenge code fallback.
-   */
+  async sendEmailOtp(rawEmail: string): Promise<SendOtpResult> {
+    const email = rawEmail.trim().toLowerCase();
+    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return { success: false, message: 'Email verification is unavailable or the email address is invalid.' };
+    }
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ email });
+      if (!error) return { success: true, message: 'Check your email for a verification code.' };
+      if (error.status === 429) return { success: false, message: 'For security, allow at least 60 seconds between email code requests.' };
+    } catch {
+      // Never substitute local OTPs for genuine delivery.
+    }
+    return { success: false, message: 'Unable to send an email code. Please try again later.' };
+  }
+
+  async verifyEmailOtp(rawEmail: string, enteredCode: string, userName?: string, countryCode = '+91', rawContactPhone = ''): Promise<VerifyOtpResult> {
+    const email = rawEmail.trim().toLowerCase();
+    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(enteredCode.trim())) {
+      return { verified: false, error: 'Enter a valid email address and verification code.' };
+    }
+    let verifiedSession = false;
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token: enteredCode.trim(), type: 'email' });
+      if (error || !data.session || !data.user?.email_confirmed_at || data.user.is_anonymous) {
+        return { verified: false, error: 'Invalid or expired email code. Request a new code.' };
+      }
+      verifiedSession = true;
+      if (data.user.email?.toLowerCase() !== email) throw new Error('Email mismatch');
+      const existing = await dbService.getUserProfile(data.user.id);
+      const fullName = existing?.fullName && existing.fullName !== 'Passenger' ? existing.fullName : userName?.trim() || 'Passenger';
+      const country = existing?.country || (countryCode === '+33' ? 'FR' : 'IN');
+      const contactPhone = this.formatPhone(rawContactPhone, country === 'FR' ? '+33' : '+91');
+      if (!/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(contactPhone)) throw new Error('Valid contact number required');
+      const user = await dbService.upsertUserProfile({ id: data.user.id, phone: '', contactPhone, email, country, fullName });
+      return { verified: true, user, token: data.session.access_token };
+    } catch {
+      if (verifiedSession) {
+        try { await this.signOut(); } catch { /* Do not report success. */ }
+      }
+      return { verified: false, error: 'Verification or profile saving failed. Request a new code and try again.' };
+    }
+  }
+
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
-    const formattedPhone = this.formatPhone(rawPhone, countryCode);
-
-    // 1. Try real SMS via Supabase Auth
-    if (isSupabaseConfigured()) {
-      try {
-        const { error } = await supabase.auth.signInWithOtp({
-          phone: formattedPhone,
-        });
-
-        if (!error) {
-          return {
-            success: true,
-            message: `Verification code sent to ${formattedPhone}`,
-            phone: formattedPhone,
-          };
-        }
-      } catch {
-        // Fall through to challenge code
-      }
+    const phone = this.formatPhone(rawPhone, countryCode);
+    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone)) {
+      return { success: false, message: 'Phone verification is unavailable or the mobile number is invalid.' };
     }
-
-    // 2. Resilient challenge code fallback (for development, testing, or when phone provider is unconfigured)
-    const challengeCode = Math.floor(100000 + Math.random() * 900000).toString();
-    await AsyncStorage.setItem(
-      `@nexora_otp_${formattedPhone}`,
-      JSON.stringify({
-        code: challengeCode,
-        expiresAt: Date.now() + 10 * 60 * 1000,
-      })
-    );
-
-    return {
-      success: true,
-      message: `Verification code sent to ${formattedPhone}`,
-      phone: formattedPhone,
-      fallbackCode: challengeCode,
-    };
-  }
-
-  /**
-   * Verify the real OTP code entered by the user via Supabase Auth or challenge check
-   */
-  async verifyOtp(
-    rawPhone: string,
-    enteredCode: string,
-    userName?: string,
-    countryCode = '+91'
-  ): Promise<VerifyOtpResult> {
-    const formattedPhone = this.formatPhone(rawPhone, countryCode);
-    const cleanCode = enteredCode.trim();
-
-    // 1. Try Supabase Auth verifyOtp
-    if (isSupabaseConfigured()) {
-      try {
-        const { data, error } = await supabase.auth.verifyOtp({
-          phone: formattedPhone,
-          token: cleanCode,
-          type: 'sms',
-        });
-
-        if (!error && data.session && data.user) {
-          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
-          const user = await dbService.upsertUserProfile({
-            id: data.user.id,
-            phone: formattedPhone,
-            fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
-            country: resolvedCountry,
-          });
-
-          await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, data.session.access_token);
-          await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
-
-          return {
-            verified: true,
-            user,
-            token: data.session.access_token,
-          };
-        }
-      } catch {
-        // Fall through to local challenge verification
-      }
-    }
-
-    // 2. Check local challenge code stored in device storage
     try {
-      const stored = await AsyncStorage.getItem(`@nexora_otp_${formattedPhone}`);
-      if (stored) {
-        const record = JSON.parse(stored);
-        if (Date.now() <= record.expiresAt && record.code === cleanCode) {
-          await AsyncStorage.removeItem(`@nexora_otp_${formattedPhone}`);
-
-          const syntheticUserId = generateUUID();
-          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
-          const user = await dbService.upsertUserProfile({
-            id: syntheticUserId,
-            phone: formattedPhone,
-            fullName: userName || 'Passenger',
-            country: resolvedCountry,
-          });
-
-          const sessionToken = generateUUID();
-          await AsyncStorage.setItem(STORAGE_SESSION_TOKEN, sessionToken);
-          await AsyncStorage.setItem(STORAGE_CURRENT_USER, JSON.stringify(user));
-
-          return {
-            verified: true,
-            user,
-            token: sessionToken,
-          };
-        }
-      }
+      const { error } = await supabase.auth.signInWithOtp({ phone });
+      if (!error) return { success: true, message: 'Verification code sent by SMS.', phone };
     } catch {
-      // Ignore
+      // No local OTP or synthetic account.
     }
-
-    return {
-      verified: false,
-      error: 'Invalid or expired verification code. Please check SMS and try again.',
-    };
+    return { success: false, message: 'Unable to send an SMS code. Please try again later.' };
   }
 
-  /**
-   * Get the current authenticated user (with verified phone number)
-   */
+  async verifyOtp(rawPhone: string, enteredCode: string, userName?: string, countryCode = '+91'): Promise<VerifyOtpResult> {
+    const phone = this.formatPhone(rawPhone, countryCode);
+    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone) || !/^\d{6}$/.test(enteredCode.trim())) {
+      return { verified: false, error: 'Enter a valid mobile number and SMS verification code.' };
+    }
+    let verifiedSession = false;
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ phone, token: enteredCode.trim(), type: 'sms' });
+      if (error || !data.session || !data.user?.phone_confirmed_at || !data.user.phone || data.user.is_anonymous) {
+        return { verified: false, error: 'Invalid or expired SMS code. Request a new code.' };
+      }
+      verifiedSession = true;
+      const digits = data.user.phone.replace(/\D/g, '');
+      if (digits !== phone.replace(/\D/g, '')) throw new Error('Phone mismatch');
+      const country = digits.startsWith('91') ? 'IN' : 'FR';
+      const existing = await dbService.getUserProfile(data.user.id);
+      const fullName = existing?.fullName && existing.fullName !== 'Passenger' ? existing.fullName : userName?.trim() || 'Passenger';
+      const user = await dbService.upsertUserProfile({ id: data.user.id, phone: data.user.phone, country, fullName });
+      return { verified: true, user, token: data.session.access_token };
+    } catch {
+      if (verifiedSession) {
+        try { await this.signOut(); } catch { /* Do not report success. */ }
+        return { verified: false, error: 'Your code was verified, but your profile could not be saved. Request a new code and try again.' };
+      }
+      return { verified: false, error: 'Verification unavailable. Please try again.' };
+    }
+  }
+
   async getCurrentUser(): Promise<DbUser | null> {
+    if (!isSupabaseConfigured()) return null;
     try {
-      const stored = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
-      if (stored) {
-        return JSON.parse(stored) as DbUser;
-      }
+      const { data, error } = await supabase.auth.getUser();
+      const identity = data?.user;
+      if (error || !identity || identity.is_anonymous) return null;
+      const digits = identity.phone?.replace(/\D/g, '') || '';
+      const phoneCountry = identity.phone_confirmed_at ? (/^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null) : null;
+      const emailVerified = Boolean(identity.email && identity.email_confirmed_at);
+      if (!phoneCountry && !(EMAIL_OTP_ENABLED && emailVerified)) return null;
+      const profile = await dbService.getUserProfile(identity.id);
+      const country = phoneCountry || profile?.country;
+      if (!profile || (country !== 'IN' && country !== 'FR')) return null;
+      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', contactPhone: phoneCountry ? '+' + digits : profile.contactPhone, email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
     } catch {
-      // Ignore
+      return null;
     }
-
-    if (isSupabaseConfigured()) {
-      try {
-        const { data } = await supabase.auth.getUser();
-        if (data && data.user) {
-          const profile = await dbService.getUserProfile(data.user.id);
-          if (profile) return profile;
-          if (data.user.phone) {
-            return {
-              id: data.user.id,
-              phone: data.user.phone,
-              fullName: data.user.user_metadata?.full_name || 'User',
-              isPhoneVerified: true,
-            };
-          }
-        }
-      } catch {
-        // Ignore
-      }
-    }
-
-    return null;
   }
 
   /**
@@ -242,6 +180,9 @@ class AuthService {
       '@nexora_user_personal_profile_real',
       '@nexora_driver_kyc_profile_real',
       '@nexora_driver_kyc_draft',
+      '@nexora_active_operating_country',
+      '@nexora_carpool_tickets_real',
+      '@nexora_driver_consents_history',
     ]);
     await dbService.clearSessionData();
   }
@@ -257,7 +198,8 @@ class AuthService {
     if (!emergencyPhone) return false;
     try {
       const formattedPhone = this.formatPhone(emergencyPhone);
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+      if (!backendUrl) return false;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 8000);
 
@@ -300,3 +242,5 @@ class AuthService {
 }
 
 export const authService = new AuthService();
+
+

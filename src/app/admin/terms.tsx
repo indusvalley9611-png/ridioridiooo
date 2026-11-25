@@ -54,7 +54,7 @@ export default function AdminTermsScreen() {
   }, []);
 
   useEffect(() => {
-    loadDocs();
+    void Promise.resolve().then(loadDocs);
   }, [loadDocs]);
 
   const handleOpenEdit = (doc?: LegalDocument) => {

@@ -17,8 +17,6 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
     if (isLoading) return;
 
     const firstSegment = segments[0] as string | undefined;
-    const secondSegment = segments[1] as string | undefined;
-
     // Public routes that anyone can view
     const isPublicLanding =
       !firstSegment ||
@@ -181,3 +179,4 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+

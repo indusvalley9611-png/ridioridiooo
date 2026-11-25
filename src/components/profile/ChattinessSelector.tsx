@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -16,14 +16,14 @@ interface ChattinessSelectorProps {
   onChange: (level: ChattinessLevel) => void;
 }
 
-const OPTIONS: Array<{
+const OPTIONS: {
   id: ChattinessLevel;
   label: string;
   sub: string;
   icon: keyof typeof Ionicons.glyphMap;
   bubbleCount: number;
   description: string;
-}> = [
+}[] = [
   {
     id: 'Bla',
     label: 'Bla',
@@ -52,7 +52,7 @@ const OPTIONS: Array<{
 
 export function ChattinessSelector({ level, onChange }: ChattinessSelectorProps) {
   const selectedIndex = OPTIONS.findIndex((o) => o.id === level);
-  const slideAnim = useRef(new Animated.Value(selectedIndex >= 0 ? selectedIndex : 1)).current;
+  const [slideAnim] = useState(() => new Animated.Value(selectedIndex >= 0 ? selectedIndex : 1));
 
   useEffect(() => {
     const idx = OPTIONS.findIndex((o) => o.id === level);

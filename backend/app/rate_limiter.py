@@ -6,6 +6,7 @@ horizontally scaled deployments, configure a centralized cache such as Redis.
 
 import threading
 import time
+from hashlib import sha256
 
 from fastapi import HTTPException, Request, status
 
@@ -46,24 +47,20 @@ global_rate_limiter = SlidingWindowRateLimiter(max_requests=120, window_seconds=
 
 def rate_limit_dependency(request: Request) -> None:
     """Dependency that applies rate limiting per client IP or authenticated subject."""
-    # Exclude webhooks (e.g. Stripe webhook) and health checks from rate limiting
+    # Health checks are intentionally unmetered. Webhooks are metered by source IP;
+    # signature verification remains the authorization boundary.
     path = request.url.path
-    if path.endswith("/webhook") or path.endswith("/health"):
+    if path.endswith("/health"):
         return
 
-    # If authenticated, rate limit per user sub; otherwise by client IP
+    # Never trust an unverified JWT subject for rate limiting. A token fingerprint
+    # preserves a stable bucket without parsing attacker-controlled claims.
     auth_header = request.headers.get("Authorization", "")
-    key = None
+    key: str | None = None
     if auth_header.startswith("Bearer "):
         token = auth_header[7:].strip()
-        # Fast extraction without full validation for keying
-        try:
-            import jwt
-
-            unverified = jwt.decode(token, options={"verify_signature": False})
-            key = unverified.get("sub")
-        except Exception:
-            pass
+        if token:
+            key = f"token:{sha256(token.encode('utf-8')).hexdigest()[:24]}"
 
     if not key:
         client_host = request.client.host if request.client else "unknown"
@@ -72,6 +69,7 @@ def rate_limit_dependency(request: Request) -> None:
             client_host = forwarded_for.split(",")[0].strip()
         key = f"ip:{client_host}"
     else:
-        key = f"user:{key}"
+        key = key
 
     global_rate_limiter.check(key)
+

@@ -1,7 +1,7 @@
 /**
  * NEXORA RIDE — 10/10 Digital Boarding Pass & Travel Ticket
  *
- * Scannable Dynamic QR Code, Secure 4-Digit Boarding PIN,
+ * Secure in-app 4-Digit Boarding PIN,
  * Highway Stopovers Timeline, In-App Driver Chat, and Safety Hub.
  */
 
@@ -15,7 +15,6 @@ import {
   Alert,
   Linking,
   ActivityIndicator,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -38,13 +37,15 @@ export default function CarpoolTicketScreen() {
   useEffect(() => {
     let isMounted = true;
     (async () => {
-      if (!bookingId) return;
-      setIsLoading(true);
-      const tickets = await CarpoolService.getMyBookings();
-      const found = tickets.find((t) => t.bookingId === bookingId);
-      if (isMounted) {
-        setTicket(found || null);
-        setIsLoading(false);
+      try {
+        if (!bookingId) return;
+        setIsLoading(true);
+        const tickets = await CarpoolService.getMyBookings();
+        if (isMounted) setTicket(tickets.find((t) => t.bookingId === bookingId) || null);
+      } catch {
+        if (isMounted) setTicket(null);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     })();
     return () => {
@@ -52,11 +53,20 @@ export default function CarpoolTicketScreen() {
     };
   }, [bookingId]);
 
-  if (isLoading || !ticket) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading your booking pass...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <SafeAreaView style={styles.centerContainer}>
+        <Text style={styles.loadingText}>Booking unavailable or not accessible. Return to My Rides and refresh.</Text>
+        <TouchableOpacity onPress={() => router.replace('/(tabs)/rides')}><Text>Back to My Rides</Text></TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -71,7 +81,7 @@ export default function CarpoolTicketScreen() {
         Alert.alert('Call Driver', `Driver phone: ${phone}`);
       });
     } else {
-      Alert.alert('Call Driver', 'Driver contact is active via in-app chat.');
+      Alert.alert('Call Driver', 'Driver contact is not available here.');
     }
   };
 
@@ -92,8 +102,12 @@ export default function CarpoolTicketScreen() {
           text: 'Cancel Ride',
           style: 'destructive',
           onPress: async () => {
-            await CarpoolService.cancelBooking(ticket.bookingId);
-            Alert.alert('Booking Cancelled', 'Your booking has been cancelled.', [
+            const result = await CarpoolService.cancelBooking(ticket.bookingId);
+            if (!result.success) {
+              Alert.alert('Cancellation failed', result.message || 'Your booking is still active.');
+              return;
+            }
+            Alert.alert('Booking Cancelled', result.message || 'Your booking has been cancelled.', [
               { text: 'OK', onPress: () => router.replace('/(tabs)/rides') },
             ]);
           },
@@ -101,10 +115,6 @@ export default function CarpoolTicketScreen() {
       ]
     );
   };
-
-  const qrImageUrl =
-    ticket.qrCodeUrl ||
-    `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=NEXORA:${ticket.bookingCode}`;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -117,7 +127,7 @@ export default function CarpoolTicketScreen() {
         <TouchableOpacity
           style={styles.safetyHeaderBtn}
           onPress={() => setIsSafetyVisible(true)}
-          accessibilityLabel="Open 24x7 Safety Hub"
+          accessibilityLabel="Open travel safety"
         >
           <Ionicons name="shield-checkmark" size={18} color="#059669" />
           <Text style={styles.safetyHeaderBtnText}>Safety</Text>
@@ -227,7 +237,7 @@ export default function CarpoolTicketScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.pinSmallLabel}>SECURE BOARDING PIN</Text>
-              <Text style={styles.pinNumber}>{ticket.boardingPin || '4821'}</Text>
+              <Text style={styles.pinNumber}>{ticket.boardingPin || 'Unavailable'}</Text>
             </View>
             <View style={styles.pinShieldPill}>
               <Ionicons name="shield-checkmark" size={12} color="#059669" />
@@ -291,14 +301,9 @@ export default function CarpoolTicketScreen() {
             )}
           </View>
 
-          {/* Scannable Dynamic QR Code Box */}
+          {/* Boarding PIN stays in-app: booking credentials are never sent to a third-party QR service. */}
           <View style={styles.qrCodeContainer}>
-            <Image
-              source={{ uri: qrImageUrl }}
-              style={styles.qrCodeImage}
-              resizeMode="contain"
-            />
-            <Text style={styles.qrScanCaption}>Scan at boarding to check-in</Text>
+            <Text style={styles.qrScanCaption}>Present your boarding PIN to the driver at check-in.</Text>
           </View>
 
           {/* Driver & Car Details */}
@@ -370,7 +375,7 @@ export default function CarpoolTicketScreen() {
                 )}
                 <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
                   <Text style={{ fontSize: 11, color: '#64748B', lineHeight: 16 }}>
-                    ℹ️ NEXORA ne détient ni ne verse d'argent au conducteur. Le solde de 90 % est réglé directement par le passager au conducteur à bord du véhicule.
+                    ℹ️ Les conditions de paiement France sont en cours de validation. Aucun versement conducteur n’est activé dans l’application.
                   </Text>
                 </View>
               </>
@@ -382,7 +387,7 @@ export default function CarpoolTicketScreen() {
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Platform Convenience Fee</Text>
-                  <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0 (Zero Fee Offer)</Text>
+                  <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0</Text>
                 </View>
               </>
             )}
@@ -399,9 +404,9 @@ export default function CarpoolTicketScreen() {
             <Ionicons name="shield-checkmark" size={22} color="#059669" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.safetyTitle}>Nexora 24x7 Safety Protection</Text>
+            <Text style={styles.safetyTitle}>Travel Safety</Text>
             <Text style={styles.safetySub}>
-              Share live trip, trigger emergency SOS, or record audio shield anytime.
+              Share your ride itinerary or open the emergency call option.
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#059669" />
@@ -862,3 +867,4 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
 });
+

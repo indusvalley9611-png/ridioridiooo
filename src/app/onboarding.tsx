@@ -27,25 +27,25 @@ const SLIDES: OnboardingSlide[] = [
     title: 'Share the Journey, Split the Cost',
     subtitle: 'Affordable intercity travel with fellow commuters.',
     description:
-      'Book seats on shared cars between cities. Split fuel costs, reduce your carbon footprint, and travel more affordably than ever before.',
+      'Book seats on shared cars between cities. Split fuel costs, and potentially reduce the cost and emissions of separate journeys.',
     icon: 'car-multiple',
   },
   {
     id: '2',
     badge: 'HONEST PRICING GUARANTEE',
     title: 'Transparent Pricing, Always',
-    subtitle: 'Fixed fare shown upfront — no surge, ever.',
+    subtitle: 'See the listed seat contribution before booking.',
     description:
-      'See the full price breakdown before you book. What you see is what you pay. No hidden charges, no last-minute surprises.',
+      'India has no platform commission. Passengers contribute to shared travel costs. France payment features are not yet available.',
     icon: 'cash-check',
   },
   {
     id: '3',
     badge: 'SAFETY & TRUST',
     title: 'Travel Safe, Travel Smart',
-    subtitle: 'ID-verified drivers and 24x7 emergency support.',
+    subtitle: 'Driver document checks and practical safety guidance.',
     description:
-      'Every driver is identity-verified. Share your live trip with family, trigger SOS anytime, and ride with a trusted community.',
+      'Driver approval is required before publishing. Check ride details and share your itinerary with someone you trust. In an emergency, call local emergency services directly.',
     icon: 'shield-check',
   },
 ];
@@ -117,11 +117,11 @@ export default function OnboardingScreen() {
               {/* Floating badges */}
               <View style={styles.floatingBadgeLeft}>
                 <MaterialCommunityIcons name="leaf" size={12} color={colors.accentText} />
-                <Text style={styles.floatingBadgeText}>0 Emissions via shared rides</Text>
+                <Text style={styles.floatingBadgeText}>Share travel costs</Text>
               </View>
               <View style={styles.floatingBadgeRight}>
                 <Ionicons name="wallet-outline" size={12} color={colors.primary} />
-                <Text style={styles.floatingBadgeDarkText}>Save up to ₹800 per trip</Text>
+                <Text style={styles.floatingBadgeDarkText}>Split the journey cost</Text>
               </View>
             </View>
           </>
@@ -133,29 +133,29 @@ export default function OnboardingScreen() {
             <View style={styles.illusContent}>
               {/* Price breakdown card */}
               <View style={styles.priceCard}>
-                <Text style={styles.priceCardTitle}>Price Breakdown</Text>
+                <Text style={styles.priceCardTitle}>Example: India fare</Text>
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>Fare</Text>
                   <Text style={styles.priceValue}>₹700</Text>
                 </View>
                 <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>Convenience</Text>
-                  <Text style={styles.priceValue}>₹50</Text>
+                  <Text style={styles.priceLabel}>Platform fee</Text>
+                  <Text style={styles.priceValue}>₹0</Text>
                 </View>
                 <View style={[styles.priceRow, styles.priceTotalRow]}>
                   <Text style={styles.priceTotalLabel}>Total</Text>
-                  <Text style={styles.priceTotalValue}>₹750</Text>
+                  <Text style={styles.priceTotalValue}>₹700</Text>
                 </View>
               </View>
 
               {/* Pills */}
               <View style={styles.floatingBadgeLeft}>
                 <Ionicons name="checkmark-circle" size={13} color="#059669" />
-                <Text style={[styles.floatingBadgeText, { color: '#065F46' }]}>No surge pricing ever</Text>
+                <Text style={[styles.floatingBadgeText, { color: '#065F46' }]}>Listed seat price</Text>
               </View>
               <View style={[styles.floatingBadgeRight, styles.navyPill]}>
                 <Ionicons name="receipt-outline" size={12} color={colors.accent} />
-                <Text style={[styles.floatingBadgeDarkText, { color: colors.accent }]}>Upfront fare always</Text>
+                <Text style={[styles.floatingBadgeDarkText, { color: colors.accent }]}>India: zero platform fee</Text>
               </View>
             </View>
           </>
@@ -172,15 +172,15 @@ export default function OnboardingScreen() {
 
               {/* Trust items */}
               <View style={styles.trustList}>
-                <Text style={styles.trustItem}>✅ ID Verified Drivers</Text>
-                <Text style={styles.trustItem}>📱 Real-time GPS sharing</Text>
-                <Text style={styles.trustItem}>🆘 24x7 SOS access</Text>
+                <Text style={styles.trustItem}>Driver verification required</Text>
+                <Text style={styles.trustItem}>Share ride details</Text>
+                <Text style={styles.trustItem}>Emergency call guidance</Text>
               </View>
 
               {/* Floating badge */}
               <View style={styles.floatingBadgeLeft}>
                 <MaterialCommunityIcons name="account-check" size={12} color={colors.accentText} />
-                <Text style={styles.floatingBadgeText}>100% verified community</Text>
+                <Text style={styles.floatingBadgeText}>Check before you travel</Text>
               </View>
             </View>
           </>

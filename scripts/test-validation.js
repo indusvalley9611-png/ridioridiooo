@@ -3,6 +3,8 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 // ── 1. Phone validation logic ──
 function validateIndianMobileNumber(rawInput) {
@@ -315,8 +317,8 @@ console.log('  ✓ PASS: Secure 4-digit driver-boarding PIN verified');
 console.log('\nTest 16: Highway Stopovers & Fair Cost Breakdown');
 const sampleBreakdown = {
   fuelShare: 360,
-  tollShare: 70,
-  platformSafetyFee: 20,
+  tollShare: 90,
+  platformSafetyFee: 0,
 };
 const calculatedTotal = sampleBreakdown.fuelShare + sampleBreakdown.tollShare + sampleBreakdown.platformSafetyFee;
 assert.strictEqual(calculatedTotal, 450);
@@ -385,4 +387,82 @@ assert.strictEqual(supportedLanguages.includes('bn'), true); // Bengali
 assert.strictEqual(supportedLanguages.includes('pa'), true); // Punjabi
 console.log('  ✓ PASS: Kannada, Tamil, Bengali, Punjabi, Malayalam, and Telugu verified');
 
-console.log('\n🎉 ALL PRODUCTION SUITE TESTS (21/21) PASSED SUCCESSFULLY!\n');
+// Test 22: Source-level booking/RLS hardening invariants
+console.log('\nTest 22: Booking idempotency and KYC privilege boundaries');
+const integrityMigration = fs.readFileSync(
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261124183000_critical_security_booking_integrity.sql'),
+  'utf8'
+);
+const carpoolServiceSource = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'services', 'carpoolService.ts'),
+  'utf8'
+);
+assert.ok(integrityMigration.includes('p_idempotency_key text'));
+assert.ok(integrityMigration.includes('public.book_india_community_seats('));
+assert.ok(integrityMigration.includes("verification_status = 'pending'"));
+assert.ok(!integrityMigration.includes('grant select, insert, update on table public.notifications to authenticated'));
+assert.ok(carpoolServiceSource.includes('STORAGE_CARPOOL_BOOKING_IDEMPOTENCY'));
+assert.ok(carpoolServiceSource.includes("'Idempotency-Key': bookingIdempotency.value"));
+console.log('  ✓ PASS: Retry keys persist and driver/admin privilege boundaries are source-enforced');
+
+// Test 23: Backend endpoint configuration must fail closed
+console.log('\nTest 23: Backend Endpoint Configuration Safety');
+const backendClientSources = [
+  path.join(__dirname, '..', 'src', 'services', 'authService.ts'),
+  path.join(__dirname, '..', 'src', 'services', 'adminService.ts'),
+  path.join(__dirname, '..', 'src', 'services', 'carpoolService.ts'),
+  path.join(__dirname, '..', 'src', 'app', 'driver-verification.tsx'),
+].map((filePath) => fs.readFileSync(filePath, 'utf8'));
+assert.ok(backendClientSources.every((source) => !source.includes('ridioridiooo.onrender.com')));
+console.log('  ✓ PASS: Missing backend configuration fails closed without stale hosting fallbacks');
+
+// These are source-level regression checks, not authenticated E2E tests.
+console.log('\nTest 24: Hosted identity and owner-scoped cache guards');
+const authSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/authService.ts'), 'utf8');
+const dbSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/dbService.ts'), 'utf8');
+assert.ok(authSrc.includes('identity.phone_confirmed_at'));
+assert.ok(!authSrc.includes('local-session-'));
+assert.ok(!authSrc.includes('fallbackCode'));
+assert.ok(dbSrc.includes('Profile was not saved by the server.'));
+assert.ok(dbSrc.includes('identity.id !== profile.id'));
+assert.ok(dbSrc.includes(".single()"));
+assert.ok(carpoolServiceSource.includes(".eq('user_id', user.id)"));
+assert.ok(carpoolServiceSource.includes('if (isSupabaseConfigured()) return [];'));
+console.log('  ✓ PASS: Hosted identity, owner cache and live inventory source guards present');
+console.log('\nTest 25: No simulated driver messaging or successful unconfigured uploads');
+const storageSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/storageService.ts'), 'utf8');
+const kycSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/kycService.ts'), 'utf8');
+const kycScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/driver-verification.tsx'), 'utf8');
+assert.ok(!carpoolServiceSource.includes('msg-rep-'));
+assert.ok(carpoolServiceSource.includes('No message was sent.'));
+assert.ok(storageSrc.includes("success: false, error: 'Private document storage is not configured.'"));
+assert.ok(kycSrc.includes('consentResults.some'));
+assert.ok(kycSrc.includes('The server did not accept the driver application.'));
+assert.ok(kycScreenSrc.includes('readDocument(dlFile)'));
+console.log('  ✓ PASS: No fabricated messaging or document success; KYC guards present');
+console.log('\nTest 26: Authoritative history and ticket navigation');
+const ridesScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/(tabs)/rides.tsx'), 'utf8');
+assert.ok(carpoolServiceSource.includes('rides!carpool_bookings_ride_id_fkey(*)'));
+assert.ok(carpoolServiceSource.includes('totalAmount = persisted.totalAmount'));
+assert.ok(!carpoolServiceSource.includes('drivers:driver_id('));
+assert.ok(ridesScreenSrc.includes('params: { bookingId: ticket.bookingId }'));
+assert.ok(!ridesScreenSrc.includes('params: { bookingCode: ticket.bookingCode }'));
+console.log('  ✓ PASS: Server-owned history and correct ticket identifiers');
+console.log('\nTest 27: Email OTP staged opt-in and no phone verification downgrade');
+assert.ok(dbSrc.includes("EXPO_PUBLIC_EMAIL_OTP_ENABLED === 'true'"));
+assert.ok(authSrc.includes("type: 'email'"));
+assert.ok(authSrc.includes('email_confirmed_at'));
+assert.ok(authSrc.includes('isPhoneVerified: Boolean(phoneCountry)'));
+assert.ok(carpoolServiceSource.includes('isFrance && !authenticatedUser.isPhoneVerified'));
+assert.ok(dbSrc.includes('contact_phone: contactPhone'));
+assert.ok(carpoolServiceSource.includes('get_confirmed_ride_passenger_contacts'));
+assert.ok(authSrc.includes('contactPhone, email, country, fullName'));
+console.log('  ✓ PASS: Email OTP source guards and separate phone verification');
+console.log('\nTest 28: No fabricated legacy city bookings or unscoped local booking cache');
+const legacyRideSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/rideService.ts'), 'utf8');
+assert.ok(!legacyRideSrc.includes('createLocalDemoBooking'));
+assert.ok(!legacyRideSrc.includes('AsyncStorage'));
+assert.ok(legacyRideSrc.includes('Cancellation not confirmed by the server.'));
+console.log('  ✓ PASS: Legacy ride operations require server acknowledgement');
+console.log('\nALL SOURCE VALIDATION TESTS (28/28) PASSED. Hosted E2E is separate.\n');
+

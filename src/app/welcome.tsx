@@ -36,6 +36,8 @@ import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { EMAIL_OTP_ENABLED } from '@/services/dbService';
+import type { OtpChannel } from '@/services/authService';
 import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
@@ -68,7 +70,7 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 type TextInputKeyPressEventData = { key: string };
 
 const OTP_LENGTH = 6;
-const RESEND_TIMEOUT = 30; // 30-second timer per specification
+const RESEND_TIMEOUT = 60; // Align with the server OTP cooldown.
 
 const COUNTRIES = [
   { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' },
@@ -91,13 +93,14 @@ export default function WelcomeScreen() {
   // Form Fields
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [emailAddress, setEmailAddress] = useState('');
+  const [channel, setChannel] = useState<OtpChannel>(EMAIL_OTP_ENABLED ? 'email' : 'sms');
   const [inviteCode, setInviteCode] = useState('');
 
-  const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'invite' | null>(null);
+  const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'email' | 'invite' | null>(null);
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [activeFallbackCode, setActiveFallbackCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -107,7 +110,7 @@ export default function WelcomeScreen() {
 
   const otpCode = otpDigits.join('');
 
-  // 30s Resend Timer
+  // Server-aligned resend timer
   const startResendTimer = useCallback(() => {
     setResendTimer(RESEND_TIMEOUT);
     if (timerRef.current) clearInterval(timerRef.current);
@@ -129,8 +132,7 @@ export default function WelcomeScreen() {
   }, []);
 
   const formatTimer = (secs: number): string => {
-    const s = secs.toString().padStart(2, '0');
-    return `00:${s}`;
+    return `${Math.floor(secs / 60).toString().padStart(2, '0')}:${(secs % 60).toString().padStart(2, '0')}`;
   };
 
   const handlePhoneChange = (text: string) => {
@@ -174,14 +176,6 @@ export default function WelcomeScreen() {
     }
   };
 
-  // Autofill code into 6 boxes (used by paste handler)
-  const handleAutoFillCode = (code: string) => {
-    const digits = code.split('').slice(0, OTP_LENGTH);
-    setOtpDigits(digits);
-    setError(null);
-    triggerHaptic.selection();
-  };
-
   // Submit Details -> Send Real OTP
   const handleSaveAndContinue = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
@@ -190,6 +184,12 @@ export default function WelcomeScreen() {
       return;
     }
 
+    if (channel === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+    }
     if (selectedCountryCode === 'IN') {
       const phoneValidation = validateIndianMobileNumber(phoneNumber);
       if (!phoneValidation.isValid) {
@@ -199,8 +199,8 @@ export default function WelcomeScreen() {
       }
     } else {
       // France phone validation: 9 or 10 digits
-      const cleaned = phoneNumber.replace(/\D/g, '');
-      if (cleaned.length < 9 || cleaned.length > 10) {
+      const cleaned = phoneNumber.replace(/\D/g, '').replace(/^0/, '');
+      if (!/^[67]\d{8}$/.test(cleaned)) {
         setError('Veuillez saisir un numéro de mobile français valide (9 ou 10 chiffres)');
         triggerHaptic.error();
         return;
@@ -211,14 +211,11 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactLight();
 
-    const res = await sendOtp(phoneNumber, selectedCountry.phoneCode);
+    const res = await sendOtp(channel === 'email' ? emailAddress : phoneNumber, selectedCountry.phoneCode, channel);
     setIsLoading(false);
 
     if (res.success) {
       triggerHaptic.success();
-      if (res.fallbackCode) {
-        setActiveFallbackCode(res.fallbackCode);
-      }
       setStep('otp');
       startResendTimer();
     } else {
@@ -240,21 +237,26 @@ export default function WelcomeScreen() {
     triggerHaptic.impactMedium();
 
     const res = await verifyOtp(
-      phoneNumber,
+      channel === 'email' ? emailAddress : phoneNumber,
       otpCode,
       fullName.trim(),
-      selectedCountry.phoneCode
+      selectedCountry.phoneCode,
+      channel,
+      phoneNumber
     );
     setIsLoading(false);
 
     if (res.verified) {
       triggerHaptic.success();
+      // Resolve the map market from the verified session, not a stale guest choice.
+      await countryService.setActiveCountry(res.user?.country === 'FR' ? 'FR' : 'IN');
       // Sync local personal profile
       try {
         await kycService.saveUserProfile({
-          fullName: fullName.trim(),
-          phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
-          country: selectedCountryCode,
+          fullName: res.user?.fullName || '',
+          phone: res.user?.phone || '',
+          email: res.user?.email || '',
+          country: res.user?.country === 'FR' ? 'FR' : 'IN',
         });
       } catch {
         // Non-blocking
@@ -278,6 +280,10 @@ export default function WelcomeScreen() {
       await authService.signOut();
       await kycService.clearUserProfile();
       await i18n.setLanguage('en');
+      // Preserve the country selected on the welcome screen for guest browsing.
+      // Without this, selecting France and then exploring anonymously silently
+      // falls back to the previously persisted country (usually India).
+      await countryService.setActiveCountry(selectedCountryCode);
     } catch {
       // Non-blocking
     }
@@ -314,7 +320,7 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>One last thing</Text>
                   <Text style={styles.subheadline}>
-                    Verify your phone number to book and offer rides
+                    {EMAIL_OTP_ENABLED ? 'Verify your email or mobile number to sign in' : 'Verify your phone number to book and offer rides'}
                   </Text>
                 </View>
 
@@ -430,9 +436,23 @@ export default function WelcomeScreen() {
                   </TouchableOpacity>
                 </Modal>
 
-                {/* 3. Mobile number */}
+                {EMAIL_OTP_ENABLED && <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+                  {(['email', 'sms'] as const).map(method => <TouchableOpacity key={method} disabled={isLoading} accessibilityRole="button" accessibilityState={{ selected: channel === method }} onPress={() => { setChannel(method); setError(null); }} style={{ flex: 1, padding: 12, borderWidth: 1, borderColor: channel === method ? '#0284C7' : '#CBD5E1', borderRadius: 12 }}>
+                    <Text style={{ color: '#0F172A', textAlign: 'center', fontWeight: channel === method ? '700' : '400' }}>{method === 'email' ? 'Email OTP' : 'Mobile OTP'}</Text>
+                  </TouchableOpacity>)}
+                </View>}
+                {channel === 'email' ? (
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>Email address *</Text>
+                    <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
+                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
+                    </View>
+                    <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
+                  </View>
+                ) : null}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
+                  {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride&apos;s driver can see it for trip coordination.</Text>}
                   <View
                     style={[
                       styles.phoneInputRow,
@@ -451,10 +471,12 @@ export default function WelcomeScreen() {
                       onFocus={() => setFocusedField('phone')}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="phone-pad"
+                      accessibilityLabel="Mobile contact number"
                       maxLength={selectedCountryCode === 'FR' ? 12 : 10}
                     />
                   </View>
                 </View>
+
 
                 {/* 4. Invite code */}
                 <View style={styles.fieldGroup}>
@@ -493,7 +515,7 @@ export default function WelcomeScreen() {
 
                 {/* Privacy Reassurance Note */}
                 <Text style={styles.privacyNote}>
-                  Your number is shared only with co-passengers on a confirmed booking.
+                  {channel === 'email' ? 'Your email is used to verify access to your account.' : 'Your mobile number is used for account verification.'}
                 </Text>
 
                 {/* Explore Instead */}
@@ -511,33 +533,9 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>Enter verification code</Text>
                   <Text style={styles.subheadline}>
-                    Code sent via SMS to +91 {phoneNumber}
+                    {channel === 'email' ? `Check your email: ${emailAddress.trim()}` : `Code sent via SMS to ${selectedCountry.phoneCode} ${phoneNumber}`}
                   </Text>
                 </View>
-
-                {/* OTP sent indicator with auto-fill option */}
-                {activeFallbackCode ? (
-                  <TouchableOpacity
-                    style={styles.fallbackOtpCard}
-                    onPress={() => handleAutoFillCode(activeFallbackCode)}
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.fallbackOtpHeader}>
-                      <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
-                      <Text style={styles.fallbackOtpTitle}>
-                        {selectedCountryCode === 'FR'
-                          ? 'Code de vérification : '
-                          : 'Verification Code : '}
-                        <Text style={{ color: '#0D9488', fontWeight: '800' }}>{activeFallbackCode}</Text>
-                      </Text>
-                    </View>
-                    <Text style={styles.fallbackOtpSubtext}>
-                      {selectedCountryCode === 'FR'
-                        ? 'Appuyez ici pour remplir automatiquement le code ou vérifiez vos SMS.'
-                        : 'Tap here to auto-fill the code or check your SMS.'}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
 
                 {/* 6-box OTP row */}
                 <View style={styles.otpRow}>
@@ -594,7 +592,7 @@ export default function WelcomeScreen() {
                   {resendTimer > 0 ? (
                     <Text style={styles.resendTimer}>Resend in {formatTimer(resendTimer)}</Text>
                   ) : (
-                    <TouchableOpacity onPress={handleSaveAndContinue}>
+                    <TouchableOpacity disabled={isLoading} onPress={handleSaveAndContinue}>
                       <Text style={[styles.resendLink, { color: '#0284C7' }]}>Resend OTP</Text>
                     </TouchableOpacity>
                   )}

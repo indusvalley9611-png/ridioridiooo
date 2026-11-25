@@ -17,6 +17,7 @@ import {
   Alert,
   TextInput,
   Modal,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -24,6 +25,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { adminService, AdminDriverRecord } from '@/services/adminService';
 import { authService } from '@/services/authService';
+import { storageService } from '@/services/storageService';
 import { triggerHaptic } from '@/utils/haptics';
 
 export default function AdminDriversScreen() {
@@ -81,17 +83,22 @@ export default function AdminDriversScreen() {
   }, [filter, countryFilter]);
 
   useEffect(() => {
-    if (activeTab === 'kyc') {
-      loadData();
-    } else {
-      loadFinance();
-    }
+    // Defer the fetch to the next turn so changing tabs does not synchronously
+    // cascade state updates from inside the effect.
+    const timer = setTimeout(() => {
+      if (activeTab === 'kyc') {
+        void loadData();
+      } else {
+        void loadFinance();
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [activeTab, loadData, loadFinance]);
 
   const handleApprove = async (driverId: string) => {
     Alert.alert(
       'Confirm Driver Approval',
-      'Are you sure you want to approve this driver? This will unlock their carpool publishing studio and mark them as verified.',
+      'Confirm that you personally reviewed all five required documents, their validity and identity match before approving. This unlocks publishing.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -158,7 +165,7 @@ export default function AdminDriversScreen() {
         <Ionicons name="lock-closed" size={64} color="#DC2626" />
         <Text style={[styles.emptyTitle, { marginTop: 16 }]}>Access Restricted</Text>
         <Text style={[styles.emptySub, { textAlign: 'center', marginTop: 8 }]}>
-          Administrative authorization required (JWT app_metadata.role='admin'). Your account does not possess the requisite clearance.
+          Administrative authorization required (JWT app_metadata.role=&apos;admin&apos;). Your account does not possess the requisite clearance.
         </Text>
         <TouchableOpacity
           style={[styles.modalRejectBtn, { marginTop: 24, paddingHorizontal: 24, backgroundColor: '#0F172A' }]}
@@ -233,7 +240,7 @@ export default function AdminDriversScreen() {
                   CADRE LÉGAL : CODE DES TRANSPORTS L3132-1
                 </Text>
                 <Text style={{ fontSize: 12, color: '#115E59', marginTop: 4, lineHeight: 17 }}>
-                  En France, NEXORA perçoit uniquement l'acompte de 10 % (frais de service). Le solde de 90 % est réglé directement de la main à la main. NEXORA ne détient ni ne verse d'argent aux conducteurs.
+                  En France, NEXORA perçoit uniquement l&apos;acompte de 10 % (frais de service). Le solde de 90 % est réglé directement de la main à la main. NEXORA ne détient ni ne verse d&apos;argent aux conducteurs.
                 </Text>
               </View>
 
@@ -348,7 +355,7 @@ export default function AdminDriversScreen() {
         <View style={styles.emptyContainer}>
           <Ionicons name="documents-outline" size={48} color="#94A3B8" />
           <Text style={styles.emptyTitle}>No applications found</Text>
-          <Text style={styles.emptySub}>No driver submissions match the filter '{filter}'.</Text>
+          <Text style={styles.emptySub}>No driver submissions match the filter &apos;{filter}&apos;.</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
@@ -408,7 +415,7 @@ export default function AdminDriversScreen() {
                 <View style={styles.gridItem}>
                   <Text style={styles.gridLabel}>Vehicle</Text>
                   <Text style={styles.gridValue}>
-                    {app.vehicle?.make} {app.vehicle?.model} ({app.vehicle?.year || '2022'})
+                    {app.vehicle?.make || 'Unknown'} {app.vehicle?.model || ''} ({app.vehicle?.year || '—'})
                   </Text>
                 </View>
 
@@ -418,6 +425,25 @@ export default function AdminDriversScreen() {
                 </View>
               </View>
 
+              <View style={{ gap: 8, paddingVertical: 12 }}>
+                <Text style={styles.gridLabel}>Private documents — review each before approval</Text>
+                {[
+                  ['Driving licence', app.licenseDocPath], ['Identity', app.identityDocPath],
+                  ['Vehicle registration', app.vehicle?.rcDocPath], ['Insurance', app.vehicle?.insuranceDocPath],
+                  ['Selfie', app.selfieDocPath],
+                ].map(([label, path]) => (
+                  <TouchableOpacity key={label} disabled={!path} accessibilityRole="button" accessibilityLabel={`Review ${label}`} onPress={async () => {
+                    if (!path) return;
+                    try {
+                      const url = await storageService.getDocumentSignedUrl(path, 120);
+                      if (!url) throw new Error('Document unavailable');
+                      await Linking.openURL(url);
+                    } catch { Alert.alert('Unable to open document', 'Check your authorization and try again.'); }
+                  }} style={{ padding: 10, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8 }}>
+                    <Text style={{ color: path ? '#0369A1' : '#64748B' }}>{label}: {path ? 'Open securely' : 'Missing'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
               {/* Rejection reason if present */}
               {app.rejectionReason && (
                 <View style={styles.rejectionNoticeBox}>
@@ -428,7 +454,7 @@ export default function AdminDriversScreen() {
 
               {/* Action Buttons */}
               <View style={styles.cardActionsRow}>
-                {app.status !== 'approved' && (
+                {app.status === 'under_review' && (
                   <TouchableOpacity
                     style={styles.approveBtn}
                     onPress={() => handleApprove(app.id || app.userId)}

@@ -163,7 +163,7 @@ export default function DriverVerificationScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    loadInitialData();
+    void Promise.resolve().then(loadInitialData);
   }, [loadInitialData]);
 
   // Update country support status whenever country changes
@@ -376,7 +376,28 @@ export default function DriverVerificationScreen() {
     triggerHaptic.impactMedium();
 
     try {
+      if (!authUser || !dlFile || !idFile || !rcFile || !insuranceFile || !selfieFile) {
+        Alert.alert('Required documents', 'Sign in and select all required driver documents before submitting.');
+        return;
+      }
+      const readDocument = async (file: DocumentFile): Promise<ArrayBuffer> => {
+        const response = await fetch(file.uri);
+        if (!response.ok) throw new Error('Unable to read selected document. Please select it again.');
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength === 0 || bytes.byteLength > 10 * 1024 * 1024) throw new Error('Document is empty or exceeds 10 MB.');
+        return bytes;
+      };
+      const [licenseDocBlob, identityDocBlob, rcDocBlob, insuranceDocBlob, selfieBlob, vehiclePhotoBlob] = await Promise.all([
+        readDocument(dlFile), readDocument(idFile), readDocument(rcFile), readDocument(insuranceFile), readDocument(selfieFile),
+        vehiclePhotoFile ? readDocument(vehiclePhotoFile) : Promise.resolve(undefined),
+      ]);
       const res = await kycService.submitKyc({
+        licenseDocBlob, licenseDocExt: dlFile.ext,
+        identityDocBlob, identityDocExt: idFile.ext,
+        rcDocBlob, rcDocExt: rcFile.ext,
+        insuranceDocBlob, insuranceDocExt: insuranceFile.ext,
+        selfieBlob, selfieExt: selfieFile.ext,
+        vehiclePhotoBlob, vehiclePhotoExt: vehiclePhotoFile?.ext,
         userId: authUser?.id,
         fullName: fullName.trim(),
         dateOfBirth,
@@ -407,7 +428,7 @@ export default function DriverVerificationScreen() {
         triggerHaptic.success();
         Alert.alert(
           '🎉 Application Submitted!',
-          'Your documents and legal consents have been recorded. Our safety compliance team will review your application within 24-48 hours.'
+          'Your application has been received for review. Approval is required before you can publish rides.'
         );
       } else {
         Alert.alert('Submission Error', res.error || 'Failed to submit application. Please check your data.');
@@ -428,7 +449,8 @@ export default function DriverVerificationScreen() {
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) throw new Error('Veuillez vous reconnecter.');
-      const base = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const base = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+      if (!base) throw new Error('Backend service is not configured.');
       const response = await fetch(base + '/api/v1/france/driver/payout-onboarding', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + data.session.access_token },
@@ -1904,3 +1926,4 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 });
+

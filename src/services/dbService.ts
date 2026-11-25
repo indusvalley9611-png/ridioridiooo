@@ -14,14 +14,19 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// Staged opt-in: enable only after SMTP delivery, OTP templates and review pass.
+export const EMAIL_OTP_ENABLED = process.env.EXPO_PUBLIC_EMAIL_OTP_ENABLED === 'true';
+
 export interface DbUser {
   id: string;
   phone: string;
+  contactPhone?: string;
   fullName: string;
   email?: string;
   avatarUrl?: string;
   country?: string;
   isPhoneVerified: boolean;
+  isEmailVerified?: boolean;
   createdAt?: string;
 }
 
@@ -48,136 +53,134 @@ class DbService {
    * Fetch current user profile by user ID
    */
   async getUserProfile(userId: string): Promise<DbUser | null> {
-    if (isSupabaseConfigured() && userId) {
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle();
-
-        if (!error && data) {
-          const user: DbUser = {
-            id: data.id,
-            phone: data.phone || '',
-            fullName: data.full_name || '',
-            email: data.email || '',
-            avatarUrl: data.avatar_url || '',
-            country: data.country || 'IN',
-            isPhoneVerified: true,
-            createdAt: data.created_at,
-          };
-          await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(user));
-          return user;
-        }
-      } catch {
-        // Fallback to local
-      }
-    }
-
-    // Local cached user fallback
-    try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
-      if (stored) {
-        return JSON.parse(stored) as DbUser;
-      }
-    } catch {
-      // Ignore
-    }
-
-    return null;
+    if (!isSupabaseConfigured() || !userId) return null;
+    const { data, error } = await supabase.from('profiles').select('id,phone,contact_phone,full_name,email,avatar_url,country_code,created_at').eq('id', userId).maybeSingle();
+    if (error) throw new Error('Unable to read your saved profile.');
+    if (!data || data.id !== userId) return null;
+    return this.mapProfile(data);
   }
 
-  /**
-   * Upsert verified user profile
-   */
+  private mapProfile(data: { id: string; phone: string | null; contact_phone: string | null; full_name: string | null; email: string | null; avatar_url: string | null; country_code: string | null; created_at: string }): DbUser {
+    return { id: data.id, phone: data.phone || '', contactPhone: data.contact_phone || undefined, fullName: data.full_name || '', email: data.email || '', avatarUrl: data.avatar_url || '', country: data.country_code || undefined, isPhoneVerified: false, isEmailVerified: false, createdAt: data.created_at };
+  }
+
+  /** Persist only the verified user's own profile. The server response is authoritative. */
   async upsertUserProfile(profile: {
-    id: string;
-    phone: string;
-    fullName?: string;
-    email?: string;
-    avatarUrl?: string;
-    country?: string;
+    id: string; phone: string; contactPhone?: string; fullName?: string; email?: string; avatarUrl?: string; country?: string;
   }): Promise<DbUser> {
-    const updated: DbUser = {
-      id: profile.id,
-      phone: profile.phone,
-      fullName: profile.fullName || '',
-      email: profile.email || '',
-      avatarUrl: profile.avatarUrl || '',
-      country: profile.country || 'IN',
-      isPhoneVerified: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    // 1. Persist locally first
-    await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(updated));
-
-    // 2. Sync to Supabase profiles table
-    if (isSupabaseConfigured() && profile.id) {
-      try {
-        await supabase.from('profiles').upsert({
-          id: profile.id,
-          phone: profile.phone,
-          full_name: profile.fullName || 'Passenger',
-          email: profile.email || null,
-          avatar_url: profile.avatarUrl || null,
-          updated_at: new Date().toISOString(),
-        });
-      } catch {
-        // Non-blocking for offline continuity
-      }
+    if (!isSupabaseConfigured()) throw new Error('Profile storage is unavailable.');
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const identity = auth?.user;
+    if (authError || !identity || identity.is_anonymous || identity.id !== profile.id) {
+      throw new Error('A verified session is required to save your profile.');
     }
-
-    return updated;
+    const digits = identity.phone?.replace(/\D/g, '') || '';
+    const phoneCountry = identity.phone_confirmed_at ? (/^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null) : null;
+    const emailVerified = Boolean(identity.email && identity.email_confirmed_at);
+    if (!phoneCountry && !(EMAIL_OTP_ENABLED && emailVerified)) throw new Error('A verified session is required to save your profile.');
+    const existing = phoneCountry ? null : await this.getUserProfile(identity.id);
+    const country = phoneCountry || existing?.country || profile.country;
+    if (country !== 'IN' && country !== 'FR') throw new Error('Unsupported account country.');
+    const contactPhone = phoneCountry ? '+' + digits : profile.contactPhone ?? existing?.contactPhone;
+    const contactPattern = country === 'IN' ? /^\+91[6-9]\d{9}$/ : /^\+33[67]\d{8}$/;
+    if (!contactPhone || !contactPattern.test(contactPhone)) throw new Error('A valid mobile contact number is required.');
+    const payload = {
+      id: identity.id, phone: phoneCountry ? identity.phone : null, contact_phone: contactPhone, country_code: country,
+      ...(profile.fullName !== undefined ? { full_name: profile.fullName.trim() || 'Passenger' } : {}),
+      ...(emailVerified ? { email: identity.email } : profile.email !== undefined ? { email: profile.email.trim() || null } : {}),
+      ...(profile.avatarUrl !== undefined ? { avatar_url: profile.avatarUrl || null } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const { data, error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' })
+      .select('id,phone,contact_phone,full_name,email,avatar_url,country_code,created_at').single();
+    if (error || !data || data.id !== identity.id) throw new Error('Profile was not saved by the server.');
+    return { ...this.mapProfile(data), isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
   }
 
   /**
    * Save a confirmed ride booking to Supabase & local storage
    */
-  async createBooking(booking: Omit<DbBooking, 'id' | 'createdAt'>): Promise<DbBooking> {
-    const newId = `bkg_${Date.now().toString(36)}`;
+  async createBooking(
+    booking: Omit<DbBooking, 'id' | 'createdAt'>,
+    idempotencyKey: string
+  ): Promise<DbBooking> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Booking service is not configured. No local booking was created.');
+    }
+    if (!idempotencyKey || idempotencyKey.length > 128) {
+      throw new Error('Booking retry protection is unavailable. Please try again.');
+    }
+
+    const { data, error } = await supabase.rpc('book_india_community_seats', {
+      p_ride_id: booking.rideId,
+      p_seats: booking.seatsBooked,
+      p_passenger_name: booking.passengerName,
+      p_passenger_phone: booking.passengerPhone,
+      p_idempotency_key: idempotencyKey,
+    });
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Booking was not confirmed by the server.');
+    }
+
     const fullBooking: DbBooking = {
       ...booking,
-      id: newId,
-      createdAt: new Date().toISOString(),
+      id: data.id,
+      bookingCode: data.booking_code,
+      boardingPin: data.boarding_pin,
+      totalAmount: Number(data.total_amount),
+      status: data.status,
+      createdAt: data.created_at || new Date().toISOString(),
     };
 
-    // Save locally
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_BOOKINGS);
-      const list: DbBooking[] = stored ? JSON.parse(stored) : [];
+      const list: DbBooking[] = stored ? (JSON.parse(stored) as DbBooking[]).filter((b) => b.userId === booking.userId && b.id !== fullBooking.id) : [];
       list.unshift(fullBooking);
       await AsyncStorage.setItem(STORAGE_KEY_USER_BOOKINGS, JSON.stringify(list));
     } catch {
-      // Ignore
-    }
-
-    // Save to Supabase carpool_bookings table
-    if (isSupabaseConfigured()) {
-      try {
-        const { data, error } = await supabase.from('carpool_bookings').insert([
-          {
-            ride_id: booking.rideId,
-            passenger_name: booking.passengerName,
-            passenger_phone: booking.passengerPhone,
-            seats_booked: booking.seatsBooked,
-          },
-        ]).select().maybeSingle();
-
-        if (!error && data) {
-          fullBooking.id = data.id;
-          fullBooking.bookingCode = data.booking_code || fullBooking.bookingCode;
-          fullBooking.boardingPin = data.boarding_pin || fullBooking.boardingPin;
-          fullBooking.totalAmount = data.total_amount ? Number(data.total_amount) : fullBooking.totalAmount;
-          fullBooking.status = data.status || fullBooking.status;
-        }
-      } catch {
-        // Supabase non-blocking
-      }
+      // The server booking remains authoritative if the device cache is unavailable.
     }
 
     return fullBooking;
+  }
+
+  /**
+   * Cancel an India community booking on the server. The RPC is the
+   * authoritative state transition and restores the held seats through the
+   * database trigger. The direct-update fallback is only for older databases
+   * that predate the hardening migration; it remains scoped to the owner.
+   */
+  async cancelIndiaCommunityBooking(bookingId: string, userId: string): Promise<DbBooking> {
+    if (!isSupabaseConfigured() || !bookingId || !userId) {
+      throw new Error('Booking service is not configured.');
+    }
+
+    const { data, error } = await supabase.rpc('cancel_india_community_booking', {
+      p_booking_id: bookingId,
+    });
+
+    if (!error && data) {
+      const cancelled = Array.isArray(data) ? data[0] : data;
+      if (cancelled?.user_id !== userId) {
+        throw new Error('Booking ownership could not be verified.');
+      }
+      return {
+        id: cancelled.id,
+        rideId: cancelled.ride_id,
+        userId: cancelled.user_id,
+        bookingCode: cancelled.booking_code,
+        boardingPin: cancelled.boarding_pin,
+        passengerName: cancelled.passenger_name || '',
+        passengerPhone: cancelled.passenger_phone || '',
+        seatsBooked: cancelled.seats_booked,
+        totalAmount: Number(cancelled.total_amount || 0),
+        status: cancelled.status,
+        createdAt: cancelled.created_at,
+      };
+    }
+
+    throw new Error(error?.message || 'Booking cancellation was not confirmed by the server.');
   }
 
   /**
@@ -215,7 +218,8 @@ class DbService {
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_BOOKINGS);
       if (stored) {
-        return JSON.parse(stored) as DbBooking[];
+        const cached = JSON.parse(stored) as DbBooking[];
+        return Array.isArray(cached) ? cached.filter((b) => b.userId === userId) : [];
       }
     } catch {
       // Ignore
@@ -238,3 +242,4 @@ class DbService {
 }
 
 export const dbService = new DbService();
+

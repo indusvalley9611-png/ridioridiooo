@@ -309,7 +309,9 @@ class LegalService {
       }
     }
 
-    // 2. Local certified seeds (India & France)
+    // Hosted configuration must not substitute draft seed documents for missing server terms.
+    if (isSupabaseConfigured()) return null;
+    // 2. Local draft seeds for display only (India & France)
     if (cleanCountry === 'IN') {
       if (docType === 'driver_terms') return SEED_INDIA_DRIVER_TERMS;
       if (docType === 'privacy_policy') return SEED_INDIA_PRIVACY_POLICY;
@@ -328,6 +330,7 @@ class LegalService {
    * Check if a country has active driver terms
    */
   async isCountrySupported(countryCode: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false;
     const terms = await this.getActiveDocument(countryCode, 'driver_terms');
     return terms !== null;
   }
@@ -375,15 +378,14 @@ class LegalService {
           },
         ]);
 
-        if (error) {
-          // Non-blocking for offline continuity
-        }
+        if (error) return { success: false, error: 'Server consent recording failed.' };
+        return { success: true };
       } catch {
-        // Ignore
+        return { success: false, error: 'Consent service is unavailable.' };
       }
     }
 
-    return { success: true };
+    return { success: false, error: 'Consent service is not configured.' };
   }
 
   /**

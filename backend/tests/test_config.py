@@ -175,6 +175,8 @@ def test_production_valid_configuration():
         TWILIO_ACCOUNT_SID=SecretStr("AC1234567890"),
         TWILIO_AUTH_TOKEN=SecretStr("authtoken12345"),
         TWILIO_PHONE_NUMBER="+15551234567",
+        FRANCE_PAYMENTS_ENABLED=False,
+        FRANCE_CONNECT_PAYOUTS_ENABLED=False,
     )
     assert s.is_production is True
     assert s.is_development is False

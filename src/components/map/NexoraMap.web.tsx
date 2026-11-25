@@ -11,7 +11,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
+import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import type { LatLng, RouteInfo } from '@/models/types';
 import { countryService, type CountryCode, INDIA_CONFIG, FRANCE_CONFIG } from '@/services/countryService';
 
@@ -38,43 +38,51 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   routeInfo,
   pickupLabel = 'Pickup',
   destinationLabel = 'Destination',
+  onMapPress,
   height = 240,
   loading = false,
   countryCode: propCountryCode,
 }) => {
-  const [activeCountry, setActiveCountry] = useState<CountryCode>(
+  const [resolvedCountry, setResolvedCountry] = useState<CountryCode>(
     propCountryCode || countryService.getActiveCountrySync()
   );
 
   useEffect(() => {
-    if (propCountryCode) {
-      setActiveCountry(propCountryCode);
-      return;
-    }
+    if (propCountryCode) return;
     // Resolve dynamically
-    countryService.getActiveCountry().then(setActiveCountry);
-    return countryService.subscribe(setActiveCountry);
+    countryService.getActiveCountry().then(setResolvedCountry);
+    return countryService.subscribe(setResolvedCountry);
   }, [propCountryCode]);
 
+  const activeCountry = propCountryCode || resolvedCountry;
   const countryConfig = activeCountry === 'FR' ? FRANCE_CONFIG : INDIA_CONFIG;
 
-  if (loading) {
-    return (
-      <View style={[styles.container, { height }, styles.loadingContainer]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>
-          {activeCountry === 'FR' ? 'Chargement de la carte de France...' : 'Loading road map of India...'}
-        </Text>
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (!onMapPress || typeof window === 'undefined') return;
+    const handleMapMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || data.type !== 'nexora-map-press') return;
+      const coords = { latitude: Number(data.latitude), longitude: Number(data.longitude) };
+      if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+      if (countryService.isCoordinatesInCountry(coords, activeCountry)) {
+        onMapPress(coords);
+      }
+    };
+    window.addEventListener('message', handleMapMessage);
+    return () => window.removeEventListener('message', handleMapMessage);
+  }, [activeCountry, onMapPress]);
+
+  const safePickup = pickup && countryService.isCoordinatesInCountry(pickup, activeCountry) ? pickup : null;
+  const safeDestination = destination && countryService.isCoordinatesInCountry(destination, activeCountry)
+    ? destination
+    : null;
 
   // Generate Leaflet HTML for web iframe
   const mapHtml = useMemo(() => {
     const defaultCenter = countryConfig.mapCenter;
-    const centerLat = pickup ? pickup.latitude : destination ? destination.latitude : defaultCenter.latitude;
-    const centerLng = pickup ? pickup.longitude : destination ? destination.longitude : defaultCenter.longitude;
-    const zoom = pickup && destination ? 8 : pickup || destination ? 13 : defaultCenter.zoom;
+    const centerLat = safePickup ? safePickup.latitude : safeDestination ? safeDestination.latitude : defaultCenter.latitude;
+    const centerLng = safePickup ? safePickup.longitude : safeDestination ? safeDestination.longitude : defaultCenter.longitude;
+    const zoom = safePickup && safeDestination ? 8 : safePickup || safeDestination ? 13 : defaultCenter.zoom;
 
     const bounds = countryConfig.leafletBounds;
     const boundsJson = JSON.stringify(bounds);
@@ -82,8 +90,8 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
     const markersCode: string[] = [];
     const latLngs: [number, number][] = [];
 
-    if (pickup) {
-      latLngs.push([pickup.latitude, pickup.longitude]);
+    if (safePickup) {
+      latLngs.push([safePickup.latitude, safePickup.longitude]);
       markersCode.push(`
         var pickupIcon = L.divIcon({
           className: 'custom-pin',
@@ -91,14 +99,14 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
           iconSize: [16, 16],
           iconAnchor: [8, 8]
         });
-        L.marker([${pickup.latitude}, ${pickup.longitude}], { icon: pickupIcon })
+        L.marker([${safePickup.latitude}, ${safePickup.longitude}], { icon: pickupIcon })
           .addTo(map)
           .bindPopup('<b>${escapeHtml(pickupLabel)}</b>');
       `);
     }
 
-    if (destination) {
-      latLngs.push([destination.latitude, destination.longitude]);
+    if (safeDestination) {
+      latLngs.push([safeDestination.latitude, safeDestination.longitude]);
       markersCode.push(`
         var destIcon = L.divIcon({
           className: 'custom-pin',
@@ -106,7 +114,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
           iconSize: [16, 16],
           iconAnchor: [8, 8]
         });
-        L.marker([${destination.latitude}, ${destination.longitude}], { icon: destIcon })
+        L.marker([${safeDestination.latitude}, ${safeDestination.longitude}], { icon: destIcon })
           .addTo(map)
           .bindPopup('<b>${escapeHtml(destinationLabel)}</b>');
       `);
@@ -159,6 +167,14 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
       maxZoom: 19
     }).addTo(map);
 
+    map.on('click', function (event) {
+      window.parent.postMessage({
+        type: 'nexora-map-press',
+        latitude: event.latlng.lat,
+        longitude: event.latlng.lng
+      }, '*');
+    });
+
     L.control.zoom({ position: 'topright' }).addTo(map);
 
     ${markersCode.join('\n')}
@@ -166,7 +182,18 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   </script>
 </body>
 </html>`;
-  }, [pickup, destination, pickupLabel, destinationLabel, activeCountry, countryConfig]);
+  }, [safePickup, safeDestination, pickupLabel, destinationLabel, activeCountry, countryConfig]);
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { height }, styles.loadingContainer]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.loadingText}>
+          {activeCountry === 'FR' ? 'Chargement de la carte de France...' : 'Loading road map of India...'}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { height }]}>

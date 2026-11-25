@@ -9,8 +9,9 @@ Provides authorized administrators (JWT app_metadata.role == 'admin') with:
 
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -141,16 +142,22 @@ def get_business_analytics(
 @router.get("/kyc-pending")
 @router.get("/kyc-drivers")
 def list_drivers_for_kyc(
-    status_filter: str | None = Query("submitted", alias="status"),
+    status_filter: str | None = Query("pending", alias="status"),
     db: Session = Depends(get_db),
     admin: AuthenticatedUser = Depends(require_admin),
 ):
     """Lists driver KYC profiles from Supabase filtered by verification_status."""
     base_url, headers = _get_supabase_client()
-    url = f"{base_url}/drivers"
-    params = {}
+    # KYC records live in driver_profiles in the deployed schema.
+    url = f"{base_url}/driver_profiles"
+    params = {"select": "*,profiles(full_name,phone,email,avatar_url)"}
     if status_filter and status_filter.lower() != "all":
-        params["verification_status"] = f"eq.{status_filter.lower()}"
+        normalized_status = {
+            "submitted": "pending",
+            "under_review": "pending",
+            "approved": "verified",
+        }.get(status_filter.lower(), status_filter.lower())
+        params["verification_status"] = f"eq.{normalized_status}"
     params["order"] = "created_at.desc"
 
     try:
@@ -188,8 +195,8 @@ def get_driver_kyc_detail(
 ):
     """Retrieves full KYC and document details for a specific driver from Supabase."""
     base_url, headers = _get_supabase_client()
-    url = f"{base_url}/drivers"
-    params = {"id": f"eq.{driver_id}"}
+    url = f"{base_url}/driver_profiles"
+    params = {"id": f"eq.{driver_id}", "select": "*,profiles(full_name,phone,email,avatar_url)"}
 
     try:
         with httpx.Client(timeout=10.0) as client:
@@ -227,19 +234,51 @@ def approve_driver_kyc(
     now_iso = datetime.now(UTC).isoformat()
 
     update_payload = {
-        "verification_status": "approved",
-        "reviewed_by": admin.user_id,
-        "reviewed_at": now_iso,
-        "rejection_reason": None,
-        "trust_score": 90,
+        # `verified` is the value allowed by the production check constraint.
+        "verification_status": "verified",
+        "verified_at": now_iso,
     }
 
-    url = f"{base_url}/drivers?id=eq.{driver_id}"
+    url = f"{base_url}/driver_profiles"
 
     try:
         # Retries OFF for mutating operations
         with httpx.Client(timeout=10.0) as client:
-            patch_resp = client.patch(url, headers=headers, json=update_payload)
+            response = client.get(url, headers=headers, params={"id": f"eq.{driver_id}", "select": "*"})
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Unable to retrieve driver application.")
+            rows = response.json()
+            if not rows:
+                raise HTTPException(status_code=404, detail="Driver application not found.")
+            driver = rows[0]
+            if driver.get("verification_status") != "pending":
+                raise HTTPException(status_code=409, detail="Only pending applications can be approved.")
+            details = driver.get("kyc_details") or {}
+            vehicle = details.get("vehicle") or {}
+            owner = driver.get("user_id")
+            paths = [
+                ("license", driver.get("license_doc_url")),
+                ("aadhaar", details.get("identityDocPath")),
+                ("selfie", details.get("selfieDocPath")),
+                ("rc", vehicle.get("rcDocPath")),
+                ("insurance", vehicle.get("insuranceDocPath")),
+            ]
+            if not owner or not details.get("declarationsConfirmed") or not details.get("termsVersionAccepted"):
+                raise HTTPException(status_code=409, detail="Application declarations are incomplete.")
+            try:
+                today = datetime.now(UTC).date()
+                if date.fromisoformat(details.get("drivingLicenseExpiry", "")) <= today or date.fromisoformat(vehicle.get("insuranceValidUntil", "")) <= today:
+                    raise ValueError("Expired")
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=409, detail="Licence or insurance expiry is missing or invalid.") from None
+            for kind, path in paths:
+                if not isinstance(path, str) or not path.startswith(f"{owner}/{kind}_") or path.count("/") != 1:
+                    raise HTTPException(status_code=409, detail="Required document references are missing or invalid.")
+                sign_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/driver-documents/{quote(path, safe='/')}"
+                signed = client.post(sign_url, headers=headers, json={"expiresIn": 60})
+                if signed.status_code != 200 or not signed.json().get("signedURL"):
+                    raise HTTPException(status_code=409, detail="A required private document is unavailable.")
+            patch_resp = client.patch(url, headers=headers, params={"id": f"eq.{driver_id}", "verification_status": "eq.pending", "updated_at": f"eq.{driver.get('updated_at')}"}, json=update_payload)
             if patch_resp.status_code not in (200, 204):
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
@@ -255,7 +294,7 @@ def approve_driver_kyc(
 
             # Insert approval notification for the driver
             notif_payload = {
-                "user_id": driver_id,
+                "user_id": driver.get("user_id", driver_id),
                 "title": "KYC Approved! 🎉",
                 "message": "Your driver identity and vehicle documents have been verified. You can now publish carpool rides.",
                 "type": "kyc_approved",
@@ -293,16 +332,14 @@ def reject_driver_kyc(
 ):
     """Rejects a driver's KYC in Supabase with reason and notifies the driver."""
     base_url, headers = _get_supabase_client()
-    now_iso = datetime.now(UTC).isoformat()
 
     update_payload = {
         "verification_status": "rejected",
-        "rejection_reason": payload.reason.strip(),
-        "reviewed_by": admin.user_id,
-        "reviewed_at": now_iso,
+        # The reason is retained in the audit log below; the live KYC table has
+        # no rejection_reason/reviewed_by columns.
     }
 
-    url = f"{base_url}/drivers?id=eq.{driver_id}"
+    url = f"{base_url}/driver_profiles?id=eq.{driver_id}"
 
     try:
         with httpx.Client(timeout=10.0) as client:
@@ -322,7 +359,7 @@ def reject_driver_kyc(
 
             # Insert rejection notification
             notif_payload = {
-                "user_id": driver_id,
+                "user_id": driver.get("user_id", driver_id),
                 "title": "KYC Verification Rejected",
                 "message": f"Your verification could not be approved: {payload.reason.strip()}. Please re-upload required documents.",
                 "type": "kyc_rejected",
