@@ -220,6 +220,7 @@ def main() -> None:
             "insert into public.notifications (user_id, title, message, type) values (%s, 'x', 'x', 'x')",
             passenger,
         )
+        assume(connection, "authenticated", passenger)
         booked = execute(
             connection,
             "select id, seats_booked from public.book_india_community_seats(%s, 1, 'Passenger', '+919999999999', 'smoke-key')",
@@ -237,6 +238,7 @@ def main() -> None:
             "select * from public.book_india_community_seats(%s, 2, 'Passenger', '+919999999999', 'overbook-key')",
             ride,
         )
+        assume(connection, "authenticated", passenger)
         cancelled = execute(connection, "select id, status from public.cancel_india_community_booking(%s)", booked[0])[0]
         assert cancelled[1] == "cancelled"
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(2,)]
@@ -251,9 +253,11 @@ def main() -> None:
             "insert into public.driver_profiles (user_id, country_code, verification_status) values (%s, 'IN', 'approved')",
             driver,
         )
+        assume(connection, "authenticated", driver)
         pending_id = uuid.uuid4()
         execute(connection, "insert into public.driver_profiles (id, user_id, country_code, verification_status) values (%s, %s, 'IN', 'pending')", pending_id, driver)
         expect_error(connection, "update public.driver_profiles set verification_status = 'approved' where id = %s", pending_id)
+        assume(connection, "authenticated", driver)
         expect_error(
             connection,
             "insert into public.rides (driver_id, country_code, currency, available_seats, price_per_seat) values (%s, 'FR', 'EUR', 2, 10)",
