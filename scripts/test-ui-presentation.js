@@ -1,0 +1,22 @@
+// UI presentation source checks. These do not replace browser or E2E testing.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const tokens = read('src/theme/tokens.ts');
+const color = (key) => tokens.match(new RegExp(key + ": '#([0-9A-Fa-f]{6})'"))[1];
+const luminance = (hex) => hex.match(/../g).map(x => parseInt(x,16)/255).map(x => x<=0.04045 ? x/12.92 : ((x+0.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[0.2126,0.7152,0.0722][i],0);
+const contrast = (a,b) => {const x=luminance(color(a)),y=luminance(color(b));return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+for(const [a,b] of [['textPrimary','surface'],['textTertiary','surface'],['accentText','accent'],['textInverse','primary'],['error','surface']]) assert.ok(contrast(a,b)>=4.5,a+' / '+b+' contrast');
+assert.ok(!read('src/app/_layout.tsx').includes('user-scalable=no'));
+assert.ok(read('src/app/_layout.tsx').includes('prefers-reduced-motion'));
+assert.ok(read('src/app/(tabs)/_layout.tsx').includes('tabBarPosition'));
+assert.ok(read('src/app/onboarding.tsx').includes('useWindowDimensions'));
+assert.ok(read('src/app/onboarding.tsx').includes('>₹0<'));
+assert.ok(!read('src/app/onboarding.tsx').includes('>₹50<'));
+assert.ok(!read('src/app/(tabs)/profile.tsx').includes('UPI Linked'));
+assert.ok(!read('src/app/carpool-ticket.tsx').includes("'4821'"));
+assert.ok(read('src/components/map/NexoraMap.web.tsx').includes('OpenStreetMap</a> contributors'));
+assert.ok(read('src/components/safety/SafetyModal.tsx').includes("tel:112"));
+assert.ok(!read('src/components/safety/SafetyModal.tsx').includes('track/live-'));
+console.log('UI source checks passed: contrast, responsive navigation, zoom, truthful presentation and attribution. Browser testing is separate.');
