@@ -48,90 +48,41 @@ class DbService {
    * Fetch current user profile by user ID
    */
   async getUserProfile(userId: string): Promise<DbUser | null> {
-    if (isSupabaseConfigured() && userId) {
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle();
-
-        if (!error && data) {
-          const user: DbUser = {
-            id: data.id,
-            phone: data.phone || '',
-            fullName: data.full_name || '',
-            email: data.email || '',
-            avatarUrl: data.avatar_url || '',
-            country: data.country_code || 'IN',
-            isPhoneVerified: true,
-            createdAt: data.created_at,
-          };
-          await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(user));
-          return user;
-        }
-      } catch {
-        // Fallback to local
-      }
-    }
-
-    // Local cached user fallback
-    try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
-      if (stored) {
-        const cached = JSON.parse(stored) as DbUser;
-        return cached?.id === userId ? cached : null;
-      }
-    } catch {
-      // Ignore
-    }
-
-    return null;
+    if (!isSupabaseConfigured() || !userId) return null;
+    const { data, error } = await supabase.from('profiles').select('id,phone,full_name,email,avatar_url,country_code,created_at').eq('id', userId).maybeSingle();
+    if (error) throw new Error('Unable to read your saved profile.');
+    if (!data || data.id !== userId) return null;
+    return this.mapProfile(data);
   }
 
-  /**
-   * Upsert verified user profile
-   */
+  private mapProfile(data: { id: string; phone: string | null; full_name: string | null; email: string | null; avatar_url: string | null; country_code: string | null; created_at: string }): DbUser {
+    return { id: data.id, phone: data.phone || '', fullName: data.full_name || '', email: data.email || '', avatarUrl: data.avatar_url || '', country: data.country_code || 'IN', isPhoneVerified: true, createdAt: data.created_at };
+  }
+
+  /** Persist only the verified user's own profile. The server response is authoritative. */
   async upsertUserProfile(profile: {
-    id: string;
-    phone: string;
-    fullName?: string;
-    email?: string;
-    avatarUrl?: string;
-    country?: string;
+    id: string; phone: string; fullName?: string; email?: string; avatarUrl?: string; country?: string;
   }): Promise<DbUser> {
-    const updated: DbUser = {
-      id: profile.id,
-      phone: profile.phone,
-      fullName: profile.fullName || '',
-      email: profile.email || '',
-      avatarUrl: profile.avatarUrl || '',
-      country: profile.country || 'IN',
-      isPhoneVerified: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    // 1. Persist locally first
-    await AsyncStorage.setItem(STORAGE_KEY_USER_PROFILE, JSON.stringify(updated));
-
-    // 2. Sync to Supabase profiles table
-    if (isSupabaseConfigured() && profile.id) {
-      try {
-        await supabase.from('profiles').upsert({
-          id: profile.id,
-          phone: profile.phone,
-          full_name: profile.fullName || 'Passenger',
-          email: profile.email || null,
-          avatar_url: profile.avatarUrl || null,
-          country_code: profile.country || 'IN',
-          updated_at: new Date().toISOString(),
-        });
-      } catch {
-        // Non-blocking for offline continuity
-      }
+    if (!isSupabaseConfigured()) throw new Error('Profile storage is unavailable.');
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const identity = auth?.user;
+    if (authError || !identity?.phone || !identity.phone_confirmed_at || identity.is_anonymous || identity.id !== profile.id) {
+      throw new Error('A verified session is required to save your profile.');
     }
-
-    return updated;
+    const digits = identity.phone.replace(/\D/g, '');
+    const country = /^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null;
+    if (!country) throw new Error('Unsupported account country.');
+    const payload = {
+      id: identity.id, phone: identity.phone, country_code: country,
+      ...(profile.fullName !== undefined ? { full_name: profile.fullName.trim() || 'Passenger' } : {}),
+      ...(profile.email !== undefined ? { email: profile.email.trim() || null } : {}),
+      ...(profile.avatarUrl !== undefined ? { avatar_url: profile.avatarUrl || null } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const { data, error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' })
+      .select('id,phone,full_name,email,avatar_url,country_code,created_at').single();
+    if (error || !data || data.id !== identity.id) throw new Error('Profile was not saved by the server.');
+    return this.mapProfile(data);
   }
 
   /**

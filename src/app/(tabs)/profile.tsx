@@ -159,7 +159,9 @@ export default function ProfileScreen() {
   // ── Handlers ──
   const handleSaveInlineName = async (newName: string): Promise<boolean> => {
     try {
-      const updated = await kycService.saveUserProfile({ fullName: newName });
+      const saved = await authUpdateProfile({ fullName: newName });
+      if (!saved) throw new Error('Profile not saved');
+      const updated = await kycService.saveUserProfile({ fullName: saved.fullName });
       setUserProfile(updated);
       showToast('Name saved successfully');
       return true;
@@ -176,12 +178,8 @@ export default function ProfileScreen() {
     }
     setSavingProfile(true);
     try {
-      if (authUpdateProfile) {
-        await authUpdateProfile({
-          fullName: editName.trim(),
-          email: editEmail.trim(),
-        });
-      }
+      const saved = await authUpdateProfile({ fullName: editName.trim(), email: editEmail.trim() });
+      if (!saved) throw new Error('Profile not saved');
       const updated = await kycService.saveUserProfile({
         fullName: editName.trim(),
         email: editEmail.trim(),

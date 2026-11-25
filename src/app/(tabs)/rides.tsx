@@ -306,12 +306,13 @@ export default function MyRidesScreen() {
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
-    setLoadError(false);
-    setCarpoolTickets([]);
-    setPublishedRides([]);
-    setCityBookings([]);
-    (async () => {
+    void Promise.resolve().then(async () => {
+      if (!isMounted) return;
+      setIsLoading(true);
+      setLoadError(false);
+      setCarpoolTickets([]);
+      setPublishedRides([]);
+      setCityBookings([]);
       try {
         const [tickets, pubRides, cityRes] = await Promise.all([
           CarpoolService.getMyBookings(), CarpoolService.getMyPublishedRides(), rideService.listBookings(),
@@ -326,7 +327,7 @@ export default function MyRidesScreen() {
       } finally {
         if (isMounted) setIsLoading(false);
       }
-    })();
+    });
     return () => { isMounted = false; };
   }, [user?.id]);
 

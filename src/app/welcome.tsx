@@ -97,7 +97,6 @@ export default function WelcomeScreen() {
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [activeFallbackCode, setActiveFallbackCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -174,14 +173,6 @@ export default function WelcomeScreen() {
     }
   };
 
-  // Autofill code into 6 boxes (used by paste handler)
-  const handleAutoFillCode = (code: string) => {
-    const digits = code.split('').slice(0, OTP_LENGTH);
-    setOtpDigits(digits);
-    setError(null);
-    triggerHaptic.selection();
-  };
-
   // Submit Details -> Send Real OTP
   const handleSaveAndContinue = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
@@ -216,9 +207,6 @@ export default function WelcomeScreen() {
 
     if (res.success) {
       triggerHaptic.success();
-      if (res.fallbackCode) {
-        setActiveFallbackCode(res.fallbackCode);
-      }
       setStep('otp');
       startResendTimer();
     } else {
@@ -254,7 +242,7 @@ export default function WelcomeScreen() {
       // Sync local personal profile
       try {
         await kycService.saveUserProfile({
-          fullName: fullName.trim(),
+          fullName: res.user?.fullName || '',
           phone: res.user?.phone || '',
           country: res.user?.country === 'FR' ? 'FR' : 'IN',
         });
@@ -517,33 +505,9 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>Enter verification code</Text>
                   <Text style={styles.subheadline}>
-                    Code sent via SMS to +91 {phoneNumber}
+                    Code sent via SMS to {selectedCountry.phoneCode} {phoneNumber}
                   </Text>
                 </View>
-
-                {/* OTP sent indicator with auto-fill option */}
-                {activeFallbackCode ? (
-                  <TouchableOpacity
-                    style={styles.fallbackOtpCard}
-                    onPress={() => handleAutoFillCode(activeFallbackCode)}
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.fallbackOtpHeader}>
-                      <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
-                      <Text style={styles.fallbackOtpTitle}>
-                        {selectedCountryCode === 'FR'
-                          ? 'Code de vérification : '
-                          : 'Verification Code : '}
-                        <Text style={{ color: '#0D9488', fontWeight: '800' }}>{activeFallbackCode}</Text>
-                      </Text>
-                    </View>
-                    <Text style={styles.fallbackOtpSubtext}>
-                      {selectedCountryCode === 'FR'
-                        ? 'Appuyez ici pour remplir automatiquement le code ou vérifiez vos SMS.'
-                        : 'Tap here to auto-fill the code or check your SMS.'}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
 
                 {/* 6-box OTP row */}
                 <View style={styles.otpRow}>
