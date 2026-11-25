@@ -19,6 +19,13 @@ This checkpoint resumes the interrupted Codex work, preserving [INDIA_PHASE1_AUD
 3. Rebuild the recovery container without a published host port, complete catalog/data parity and encrypted second-copy verification, then repeat the rehearsal.
 4. Complete real-device OTP/account-recovery tests, hosted backend/frontend E2E, legal document review and formal release approval. No production migration, deployment or merge is authorized by this checkpoint.
 
+## Staging catalog re-check — 26 November 2026
+
+- The connected `nexora-ride-staging` project is active and isolated from production. It is PostgreSQL 17.12; production remains PostgreSQL 17.11.
+- Read-only catalog checks confirm staging has the core hardening tables and the restrictive verified-driver policies. The India booking, cancellation and passenger-contact functions have explicit `authenticated` execution grants; `PUBLIC`/`anon` execution is absent. Their definitions set an explicit search path. The private verified-phone helper is in `nexora_security` with a locked search path.
+- Staging migration history is not canonical: it records `20261125104216` and `20261125131202`, but not the repository versions for critical security, passenger contact, verified-driver authorization or trust-metadata protection. Controls can exist while history is inconsistent, so this result is not authorization to apply repository migrations or create history rows.
+- Security Advisor still reports the three authenticated `SECURITY DEFINER` RPCs and leaked-password protection. Performance Advisor reports legacy duplicate indexes and overlapping permissive policies. No staging DDL was applied while the migration-history reconciliation remains open.
+
 ## Repository state before this checkpoint
 
 - Main baseline: `f8711dbaf852e64eb170b227ffe5008f4a4058ef`.
