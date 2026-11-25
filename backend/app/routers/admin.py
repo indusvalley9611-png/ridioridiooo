@@ -297,7 +297,6 @@ def reject_driver_kyc(
 ):
     """Rejects a driver's KYC in Supabase with reason and notifies the driver."""
     base_url, headers = _get_supabase_client()
-    now_iso = datetime.now(UTC).isoformat()
 
     update_payload = {
         "verification_status": "rejected",
