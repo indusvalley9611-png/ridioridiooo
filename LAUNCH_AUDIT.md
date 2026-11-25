@@ -102,3 +102,13 @@ These are current deployed scores unless stated otherwise. “Source target” m
 - Windows `TestClient` remains unsupported in this environment, but the production CI path is Linux and now executes the complete backend suite successfully.
 - Supabase hosted project remains read-only; no paid branch or production migration was created.
 
+## Final India verification (2026-11-25)
+
+- GitHub main protection is active in the repository UI as ruleset `Protect main`: pull requests are required, `Backend CI` and `Frontend CI` are required checks, force-pushes are blocked, and branch deletion is restricted. No merge was performed.
+- Vercel authorization is now approved. Deployment `3LnbxVfj953B4RHeNQ7LUXxUcEKF` reached `READY` from PR branch `codex/launch-hardening-day1` at commit `02a859d0532a1502111f186a3e5bfdb35643bc47`. The subsequent permission fix is committed as `ccded570e8bb0bf2c48579fd555467f7f545c081` and requires a new preview build.
+- Exact-head preview guest checks passed: India default, invalid location (`zzzzzz`) no-results state, Bengaluru to Mumbai search, unauthenticated driver verification gate, and guest My Rides isolation. `/health` and `/admin` are static Expo fallback pages; this Vercel project does not expose a backend API or an `/admin` web route. Administrator access is through protected backend `/api/v1/admin/*` endpoints.
+- The isolated PostgreSQL smoke run found and fixed one real issue: `service_role` lacked table privileges on `france_driver_stripe_accounts`. The migration now grants those privileges explicitly. Backend CI run 28 failed at that check; rerun is pending on commit `ccded570e8bb0bf2c48579fd555467f7f545c081`. The preceding 86-test backend suite and frontend CI passed.
+- No hosted Supabase staging project exists under the current free-plan project cap. The production project remains unchanged; the migration has not been applied. Live advisor findings and leaked-password-protection configuration therefore remain launch blockers.
+- Authenticated passenger, driver, booking, cancellation and admin E2E against a real backend were not claimed: no staging backend URL/test accounts are connected, and the Vercel deployment is frontend-only. The CI suite and isolated database smoke cover server invariants but do not replace authenticated production-like E2E.
+
+
