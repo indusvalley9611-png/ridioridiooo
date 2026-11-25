@@ -8,7 +8,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
-- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v7.bundle`.
+- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v8.bundle`.
 - Shell push to the existing PR branch was attempted and blocked by DNS/proxy resolution; the remote PR branch remains at `de3a952`.
 
 ## Day 1 findings (2026-11-24)
@@ -54,7 +54,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 | `npm run lint` | Failed: 50 errors and 56 warnings across existing UI/components, primarily React hook/ref rules. This is a release blocker. |
 | `git diff --check` | Passed at the recorded checkpoint. |
 | Supabase schema/function/policy inspection | Completed read-only against project `lfwxqepehebkzsnrdfkw`; no duplicate payment transaction IDs or duplicate booking PaymentIntent IDs were found. |
-| Python backend tests | Previously passed: 86 tests. A later local rerun intermittently hung in TestClient before request completion; no backend Python source changed in the idempotency batch. Investigate before merge. |
+| Python backend tests | Previously passed: 86 tests. A later local rerun reproducibly hung in Starlette `TestClient` before the first `/health` response on Windows (AnyIO portal blocked in `socket._fallback_socketpair`); `tests/test_config.py` still passes 11/11. This is an environment/dependency test blocker, not a claimed backend pass. |
 | Full Expo lint/build | Build passed; lint remains failing as described above. |
 | Database migration on branch | Not yet run. Branch creation incurs cost and requires explicit confirmation. |
 | Stripe sandbox payment flow | Not run; payment feature intentionally disabled. |
@@ -91,6 +91,6 @@ These are current deployed scores unless stated otherwise. “Source target” m
 ## Backup and remote verification (2026-11-25)
 
 - `backup/main-20261125` points to `bf14066`.
-- Bundle verification and clone-restore checks passed for `ridioridiooo-audit-backup-20261125-v7.bundle`; it contains `main`, the local audit branch through `434cc47`, and a named backup ref for the existing PR branch tip.
+- Bundle verification passed for `ridioridiooo-audit-backup-20261125-v8.bundle`; it contains `main`, the local audit branch through `0acb52b`, and a named backup ref for the existing PR branch tip (`de3a952`). A prior v4 bundle was restored into a clean clone successfully.
 - GitHub API verification confirms PR #4 branch `codex/launch-hardening-day1` remains at `de3a952`; no merge or force-push was performed.
 
