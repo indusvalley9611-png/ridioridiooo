@@ -26,6 +26,13 @@ This checkpoint resumes the interrupted Codex work, preserving [INDIA_PHASE1_AUD
 - Staging migration history is not canonical: it records `20261125104216` and `20261125131202`, but not the repository versions for critical security, passenger contact, verified-driver authorization or trust-metadata protection. Controls can exist while history is inconsistent, so this result is not authorization to apply repository migrations or create history rows.
 - Security Advisor still reports the three authenticated `SECURITY DEFINER` RPCs and leaked-password protection. Performance Advisor reports legacy duplicate indexes and overlapping permissive policies. No staging DDL was applied while the migration-history reconciliation remains open.
 
+## Direct-write and inventory hardening — 26 November 2026
+
+- Catalog evidence in both staging and production showed broad `anon`/`authenticated` table privileges on rides, carpool bookings and payments. RLS policies reduced exposure but did not remove unneeded direct-write capability.
+- Added forward-only migration `20261125191634_harden_direct_writes_and_ride_inventory.sql`. It makes passenger booking writes RPC-only, makes payment writes server-only, retains authenticated booking reads and public/authorized ride search, and adds a security-invoker trigger that blocks authenticated fare, total-seat and available-seat changes after ride creation. Server-side booking/cancellation and service-role workflows remain able to change inventory.
+- The migration removes only the three confirmed duplicate non-unique indexes and three overlapping legacy ride policies, preserving primary keys, unique indexes, retained canonical policies and country/France controls.
+- The rollback-only recovered-production rehearsal passed with the new migration included. It asserted direct booking/payment write denial, public ride SELECT, inventory trigger presence and duplicate-index removal, then confirmed the baseline rollback. This is not yet a staging deployment because staging history remains non-canonical.
+
 ## Repository state before this checkpoint
 
 - Main baseline: `f8711dbaf852e64eb170b227ffe5008f4a4058ef`.

@@ -56,7 +56,8 @@ try {
         'supabase/migrations/20261125104216_persist_driver_kyc_review_details.sql',
         'supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql',
         'supabase/migrations/20261125140000_verified_driver_authorization.sql',
-        'supabase/migrations/20261125150000_guard_driver_review_metadata.sql'
+        'supabase/migrations/20261125150000_guard_driver_review_metadata.sql',
+        'supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql'
     ) | ForEach-Object { Join-Path $PSScriptRoot "..\$_" }
     foreach ($path in $migrationPaths) { if (-not (Test-Path -LiteralPath $path)) { Fail "candidate migration missing: $path" } }
 
@@ -81,6 +82,11 @@ select 'assert_helper_public_execute=' || not has_function_privilege('public', '
 select 'assert_helper_search_path=' || coalesce((select array_to_string(proconfig, ',') like '%search_path=%' from pg_proc where oid='nexora_security.has_verified_driver_phone(text)'::regprocedure), false);
 select 'assert_review_invoker=' || not prosecdef from pg_proc where oid='nexora_security.guard_driver_review_metadata()'::regprocedure;
 select 'assert_driver_required=' || (select is_nullable = 'NO' from information_schema.columns where table_schema='public' and table_name='rides' and column_name='driver_id');
+select 'assert_inventory_trigger=' || exists (select 1 from pg_trigger where tgname='trg_guard_ride_inventory_and_fare' and not tgisinternal);
+select 'assert_no_booking_insert=' || not has_table_privilege('authenticated', 'public.carpool_bookings', 'insert');
+select 'assert_no_payment_write=' || not has_table_privilege('authenticated', 'public.payments', 'update');
+select 'assert_ride_public_select=' || has_table_privilege('anon', 'public.rides', 'select');
+select 'assert_no_duplicate_booking_index=' || (to_regclass('public.idx_bookings_ride') is null);
 rollback;
 "@
     $result = Invoke-SocketPsql $rehearsal
@@ -90,6 +96,8 @@ rollback;
         'assert_driver_rls','assert_ride_rls','assert_booking_public_execute',
         'assert_booking_authenticated_execute','assert_helper_public_execute',
         'assert_helper_search_path','assert_review_invoker','assert_driver_required'
+        ,'assert_inventory_trigger','assert_no_booking_insert','assert_no_payment_write',
+        'assert_ride_public_select','assert_no_duplicate_booking_index'
     )) {
         if ($resultText -notmatch "(?m)^$assertion=(?:t|true)\s*$") { Fail "rehearsal assertion failed: $assertion" }
     }
