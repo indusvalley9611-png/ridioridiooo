@@ -48,6 +48,13 @@ The isolated reconstructed staging history supplies the following body/effect ma
 
 Direct manual edits to `supabase_migrations.schema_migrations` remain prohibited. Apply only genuinely missing forward migrations after staging workflow authorization tests pass, then record the resulting deployed versions normally.
 
+## Staging forward migration deployment — 26 November 2026
+
+- Applied and recorded `guard_driver_review_metadata` and `harden_direct_writes_and_ride_inventory` to the isolated staging project through the Supabase migration API. No production project was modified.
+- Post-apply catalog checks pass: authenticated direct booking INSERT is denied; authenticated payment SELECT/UPDATE are denied; both review and inventory guards exist; and the duplicate booking index is absent.
+- Staging history now records versions `20261125193410` and `20261125193514` for these forward migrations. The prior equivalent reconstruction entries remain historical evidence; no migration ledger rows were edited manually.
+- Security Advisor now has only the intentionally exposed, authorization-checked booking/contact RPC warnings and leaked-password protection. The latter requires the Auth owner’s configuration decision; it was not changed automatically.
+
 ## Repository state before this checkpoint
 
 - Main baseline: `f8711dbaf852e64eb170b227ffe5008f4a4058ef`.
