@@ -48,17 +48,14 @@ create table if not exists public.notifications (
 );
 alter table public.notifications enable row level security;
 revoke all on table public.notifications from public, anon;
-grant select, insert, update on table public.notifications to authenticated;
+grant select, update on table public.notifications to authenticated;
+grant select, insert, update on table public.notifications to service_role;
 create index if not exists notifications_user_created_idx
   on public.notifications (user_id, created_at desc);
 drop policy if exists "Users can view own notifications" on public.notifications;
 create policy "Users can view own notifications"
   on public.notifications for select to authenticated
   using ((select auth.uid()) = user_id);
-drop policy if exists "Users can create own notifications" on public.notifications;
-create policy "Users can create own notifications"
-  on public.notifications for insert to authenticated
-  with check ((select auth.uid()) = user_id);
 drop policy if exists "Users can mark own notifications read" on public.notifications;
 create policy "Users can mark own notifications read"
   on public.notifications for update to authenticated
@@ -394,10 +391,12 @@ drop policy if exists "Drivers can view own KYC details" on public.driver_profil
 create policy "Drivers can view own KYC details"
   on public.driver_profiles for select to authenticated using ((select auth.uid()) = user_id);
 create policy "Drivers can create own KYC request"
-  on public.driver_profiles for insert to authenticated with check ((select auth.uid()) = user_id);
+  on public.driver_profiles for insert to authenticated
+  with check ((select auth.uid()) = user_id and verification_status = 'pending');
 create policy "Drivers can update own KYC request"
   on public.driver_profiles for update to authenticated
-  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and verification_status = 'pending');
 
 drop policy if exists "Active rides are searchable by everyone" on public.rides;
 drop policy if exists "Active rides are viewable by anyone" on public.rides;

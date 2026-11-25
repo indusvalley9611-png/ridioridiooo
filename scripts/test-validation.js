@@ -3,6 +3,8 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 // ── 1. Phone validation logic ──
 function validateIndianMobileNumber(rawInput) {
@@ -385,4 +387,22 @@ assert.strictEqual(supportedLanguages.includes('bn'), true); // Bengali
 assert.strictEqual(supportedLanguages.includes('pa'), true); // Punjabi
 console.log('  ✓ PASS: Kannada, Tamil, Bengali, Punjabi, Malayalam, and Telugu verified');
 
-console.log('\n🎉 ALL PRODUCTION SUITE TESTS (21/21) PASSED SUCCESSFULLY!\n');
+// Test 22: Source-level booking/RLS hardening invariants
+console.log('\nTest 22: Booking idempotency and KYC privilege boundaries');
+const integrityMigration = fs.readFileSync(
+  path.join(__dirname, '..', 'supabase', 'migrations', '20261124183000_critical_security_booking_integrity.sql'),
+  'utf8'
+);
+const carpoolServiceSource = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'services', 'carpoolService.ts'),
+  'utf8'
+);
+assert.ok(integrityMigration.includes('p_idempotency_key text'));
+assert.ok(integrityMigration.includes('public.book_india_community_seats('));
+assert.ok(integrityMigration.includes("verification_status = 'pending'"));
+assert.ok(!integrityMigration.includes('grant select, insert, update on table public.notifications to authenticated'));
+assert.ok(carpoolServiceSource.includes('STORAGE_CARPOOL_BOOKING_IDEMPOTENCY'));
+assert.ok(carpoolServiceSource.includes("'Idempotency-Key': bookingIdempotency.value"));
+console.log('  ✓ PASS: Retry keys persist and driver/admin privilege boundaries are source-enforced');
+
+console.log('\n🎉 ALL PRODUCTION SUITE TESTS (22/22) PASSED SUCCESSFULLY!\n');
