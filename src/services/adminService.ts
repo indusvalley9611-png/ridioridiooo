@@ -34,7 +34,8 @@ const STORAGE_KEY_NOTIFICATIONS = '@nexora_user_notifications';
 class AdminService {
   private async backendRequest(path: string, init: RequestInit = {}): Promise<Response | null> {
     if (!isSupabaseConfigured()) return null;
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+    if (!backendUrl) return null;
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return null;
@@ -276,7 +277,8 @@ class AdminService {
     total_confirmed_bookings: number;
     driver_totals: { driver_id: string; direct_amount_eur: number }[];
   }> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+    if (!backendUrl) throw new Error('India backend service is not configured.');
     let token = '';
     if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();
@@ -298,7 +300,8 @@ class AdminService {
    * Export France finance data as CSV string
    */
   async exportFranceFinanceCsv(): Promise<string> {
-    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+    const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+    if (!backendUrl) throw new Error('India backend service is not configured.');
     let token = '';
     if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();
@@ -379,3 +382,4 @@ function mapAdminDriverRecord(d: any): AdminDriverRecord {
 }
 
 export const adminService = new AdminService();
+
