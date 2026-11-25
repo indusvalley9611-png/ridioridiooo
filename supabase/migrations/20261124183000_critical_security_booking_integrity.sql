@@ -77,6 +77,7 @@ alter view public.driver_public_profiles set (security_invoker = true);
 -- Keep the France Connect table private while giving the privileged backend a
 -- narrow, explicit policy.  Without a policy Supabase reports the table as an
 -- RLS configuration gap even though ordinary roles have no table privileges.
+grant select, insert, update, delete on table public.france_driver_stripe_accounts to service_role;
 drop policy if exists "Service role manages France Stripe accounts"
   on public.france_driver_stripe_accounts;
 create policy "Service role manages France Stripe accounts"
