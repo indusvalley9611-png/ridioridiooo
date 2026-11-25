@@ -10,7 +10,7 @@ const contrast = (a,b) => {const x=luminance(color(a)),y=luminance(color(b));ret
 for(const [a,b] of [['textPrimary','surface'],['textTertiary','surface'],['accentText','accent'],['textInverse','primary'],['error','surface']]) assert.ok(contrast(a,b)>=4.5,a+' / '+b+' contrast');
 assert.ok(!read('src/app/_layout.tsx').includes('user-scalable=no'));
 assert.ok(read('src/app/_layout.tsx').includes('prefers-reduced-motion'));
-assert.ok(read('src/app/(tabs)/_layout.tsx').includes('tabBarPosition'));
+assert.ok(!read('src/app/(tabs)/_layout.tsx').includes("tabBarPosition: desktop"));
 assert.ok(read('src/app/onboarding.tsx').includes('useWindowDimensions'));
 assert.ok(read('src/app/onboarding.tsx').includes('>₹0<'));
 assert.ok(!read('src/app/onboarding.tsx').includes('>₹50<'));

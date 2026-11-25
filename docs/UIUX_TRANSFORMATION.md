@@ -16,3 +16,6 @@ Shared theme, controls, viewport, navigation, home search, onboarding, sign-in, 
 - [ ] Production deployment explicitly approved before merge.
 
 This is a design refinement checkpoint, not certification or a public launch approval. Do not use real customer data. No paid services authorized.
+
+## Design preference correction
+Restore the previous home-screen presentation and original bottom navigation at all screen sizes, at the user's request. Preserve accurate trust copy from the prior hardening version. No further redesign until the user approves the design direction. Other UI branch changes remain unmerged.

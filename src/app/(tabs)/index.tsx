@@ -208,7 +208,7 @@ export default function HomeScreen() {
   }, [authUser]);
 
   useEffect(() => {
-    refreshUserName();
+    void Promise.resolve().then(refreshUserName);
     countryService.getActiveCountry().then((c) => {
       setActiveCountry(c);
       getRecentSearches().then((allRecents) => {
@@ -243,8 +243,10 @@ export default function HomeScreen() {
 
   // Sync with TripContext if populated
   useEffect(() => {
-    if (trip.pickup) setFromLocation(trip.pickup);
-    if (trip.destination) setToLocation(trip.destination);
+    void Promise.resolve().then(() => {
+      if (trip.pickup) setFromLocation(trip.pickup);
+      if (trip.destination) setToLocation(trip.destination);
+    });
   }, [trip.pickup, trip.destination]);
 
   // Open Search Modal for From / To
@@ -521,10 +523,10 @@ export default function HomeScreen() {
         <View style={styles.greetingRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             <View style={styles.quoteIconBadge}>
-              <Ionicons name="car-outline" size={22} color="#C7F36B" />
+              <Ionicons name="chatbubbles" size={24} color="#0284C7" />
             </View>
             <Text style={styles.greetingText}>
-              {userName ? `Hello, ${userName}!` : 'Welcome to NEXORA'}
+              {userName ? `Hello, ${userName}!` : 'Hello, User!'}
             </Text>
           </View>
 
@@ -538,9 +540,9 @@ export default function HomeScreen() {
 
         {/* ─── Punchy Hero Headline (Exact Reference) ─── */}
         <View style={styles.headlineContainer}>
-          <Text accessibilityRole="header" style={styles.mainHeadline}>{activeCountry === 'FR' ? 'Voyagez ensemble.' : 'Travel together.'}</Text>
-          <Text style={styles.mainHeadline}>{activeCountry === 'FR' ? 'Partagez les frais.' : 'Share the cost.'}</Text>
-          <Text style={styles.heroSub}>{activeCountry === 'FR' ? 'Trouvez votre prochain covoiturage.' : 'Find your next shared journey.'}</Text>
+          <Text style={styles.mainHeadline}>Travel anywhere</Text>
+          <Text style={styles.mainHeadline}>together. Spend</Text>
+          <Text style={styles.mainHeadline}>smarter.</Text>
         </View>
 
         {/* ─── Exact BlaBlaCar Search Card (4 Rows with Dividers) ─── */}
@@ -548,8 +550,6 @@ export default function HomeScreen() {
           {/* Row 1: From */}
           <TouchableOpacity
             style={styles.cardRow}
-            accessibilityRole="button"
-            accessibilityLabel="Leaving from"
             onPress={() => openLocationPicker('from')}
             activeOpacity={0.7}
           >
@@ -581,8 +581,6 @@ export default function HomeScreen() {
           <View style={styles.toRowWrapper}>
             <TouchableOpacity
               style={styles.cardRow}
-              accessibilityRole="button"
-              accessibilityLabel="Going to"
               onPress={() => openLocationPicker('to')}
               activeOpacity={0.7}
             >
@@ -610,7 +608,7 @@ export default function HomeScreen() {
 
             {/* Quick Swap button on right */}
             {fromLocation && toLocation && (
-              <TouchableOpacity style={styles.swapBtn} accessibilityRole="button" accessibilityLabel="Swap departure and destination" onPress={handleSwap} hitSlop={8}>
+              <TouchableOpacity style={styles.swapBtn} onPress={handleSwap} hitSlop={8}>
                 <MaterialCommunityIcons name="swap-vertical" size={20} color="#0284C7" />
               </TouchableOpacity>
             )}
@@ -669,7 +667,7 @@ export default function HomeScreen() {
                 style={[styles.rowValue, !returnDate ? styles.rowValuePlaceholder : null]}
                 numberOfLines={1}
               >
-                {returnDate || 'Optional'}
+                {returnDate || 'Date'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -697,12 +695,11 @@ export default function HomeScreen() {
           {/* Row 5: Search Button (Exact BlaBlaCar Solid Vibrant CTA) */}
           <TouchableOpacity
             style={styles.searchCtaBtn}
-            accessibilityRole="button"
             onPress={handleSearch}
             activeOpacity={0.88}
           >
-            <Ionicons name="search" size={20} color="#101828" style={{ marginRight: 6 }} />
-            <Text style={styles.searchCtaBtnText}>Search rides</Text>
+            <Ionicons name="search" size={20} color="#FFFFFF" style={{ marginRight: 6 }} />
+            <Text style={styles.searchCtaBtnText}>Search</Text>
           </TouchableOpacity>
         </View>
 
@@ -720,7 +717,7 @@ export default function HomeScreen() {
           <View style={styles.trustDot} />
           <View style={styles.trustItem}>
             <Ionicons name="wallet-outline" size={15} color="#10B981" />
-            <Text style={styles.trustText}>{activeCountry === 'FR' ? 'Listed seat price' : '₹0 platform fee'}</Text>
+            <Text style={styles.trustText}>Listed seat fare</Text>
           </View>
         </View>
 
@@ -780,7 +777,7 @@ export default function HomeScreen() {
                   ? 'Rechercher commune, village, code postal (75001)...'
                   : 'Search any city, town, village or PIN code...'
               }
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#94A3B8"
               value={modalSearchQuery}
               onChangeText={handleQueryChange}
               autoFocus
@@ -1114,12 +1111,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   scrollContent: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 20,
-    paddingBottom: 32,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
   },
 
   // Greeting
@@ -1133,32 +1127,30 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#101828',
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   greetingText: {
-    flexShrink: 1,
-    marginLeft: 10,
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 22,
+    fontWeight: '800',
     color: '#0F172A',
   },
   countrySwitcherPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F0FBD7',
+    backgroundColor: '#F0F9FF',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: borderRadius.pill,
     borderWidth: 1,
-    borderColor: '#D5E7B4',
+    borderColor: '#BAE6FD',
   },
   countrySwitcherText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#101828',
+    color: '#0284C7',
   },
   locBadge: {
     backgroundColor: '#EFF6FF',
@@ -1176,16 +1168,12 @@ const styles = StyleSheet.create({
 
   // Headline
   headlineContainer: {
-    marginBottom: 22,
-    backgroundColor: '#101828',
-    borderRadius: 24,
-    padding: 24,
+    marginBottom: 24,
   },
-  heroSub: { color: '#CBD5E1', fontSize: 15, lineHeight: 22, marginTop: 12 },
   mainHeadline: {
     fontSize: 32,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontWeight: '900',
+    color: '#0F172A',
     lineHeight: 38,
     letterSpacing: -0.5,
   },
@@ -1194,8 +1182,8 @@ const styles = StyleSheet.create({
   searchCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderWidth: 2,
+    borderColor: '#0284C7', // Signature Blue outline from screenshot
     overflow: 'hidden',
     ...shadows.md,
     marginBottom: 20,
@@ -1205,8 +1193,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 16,
-    minHeight: 64,
+    paddingVertical: 14,
   },
   rowTextCol: {
     flex: 1,
@@ -1223,7 +1210,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   rowValuePlaceholder: {
-    color: '#64748B',
+    color: '#94A3B8',
     fontWeight: '500',
   },
   cardDivider: {
@@ -1270,17 +1257,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#C7F36B',
-    margin: 10,
-    borderRadius: 14,
-    minHeight: 52,
-    paddingVertical: 14,
+    backgroundColor: '#0284C7',
+    paddingVertical: 16,
   },
   searchCtaBtnText: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#101828',
-    letterSpacing: 0.1,
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
   },
 
   // Trust Strip
@@ -1289,8 +1273,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    flexWrap: 'wrap',
-    paddingVertical: 8,
+    paddingVertical: 12,
     marginBottom: 16,
   },
   trustItem: {
@@ -1315,9 +1298,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F0FBD7',
+    backgroundColor: '#F0F9FF',
     borderWidth: 1,
-    borderColor: '#D5E7B4',
+    borderColor: '#BAE6FD',
     borderRadius: 16,
     padding: 16,
     marginBottom: 24,
@@ -1340,7 +1323,7 @@ const styles = StyleSheet.create({
   publishTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#101828',
+    color: '#0369A1',
     marginBottom: 2,
   },
   publishSub: {
@@ -1435,7 +1418,7 @@ const styles = StyleSheet.create({
   quickPillsLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#64748B',
+    color: '#94A3B8',
     letterSpacing: 0.8,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -1546,7 +1529,7 @@ const styles = StyleSheet.create({
   sectionMiniLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#94A3B8',
     letterSpacing: 0.5,
     marginTop: 10,
     marginBottom: 8,
@@ -1622,7 +1605,7 @@ const styles = StyleSheet.create({
   weekdayHeaderText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#94A3B8',
   },
   calendarGrid: {
     flexDirection: 'row',
