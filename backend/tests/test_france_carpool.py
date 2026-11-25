@@ -606,7 +606,7 @@ def test_admin_finance_csv_export(mock_client_cls, client, admin_headers):
 
 
 def test_taxi_booking_prohibited_for_france_coordinates(client, auth_headers):
-    """City taxi/auto booking is blocked for coordinates in France."""
+    """France coordinates are rejected by the India server geofence."""
     # Paris coordinates: 48.8809 N, 2.3553 E
     payload = {
         "pickup": {
@@ -631,7 +631,7 @@ def test_taxi_booking_prohibited_for_france_coordinates(client, auth_headers):
     }
     response = client.post("/api/v1/rides", json=payload, headers=auth_headers)
     assert response.status_code == 403
-    assert "L3132-1" in response.json()["detail"]
+    assert "within India" in response.json()["detail"]
 
 
 def test_taxi_booking_prohibited_for_french_phone(client):
@@ -707,5 +707,6 @@ def test_confirm_france_payment_synchronous(
     assert data["advance_amount"] == 5.0
     mock_inner.patch.assert_not_called()
     mock_inner.post.assert_not_called()
+
 
 
