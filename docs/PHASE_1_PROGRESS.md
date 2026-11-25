@@ -33,6 +33,21 @@ This checkpoint resumes the interrupted Codex work, preserving [INDIA_PHASE1_AUD
 - The migration removes only the three confirmed duplicate non-unique indexes and three overlapping legacy ride policies, preserving primary keys, unique indexes, retained canonical policies and country/France controls.
 - The rollback-only recovered-production rehearsal passed with the new migration included. It asserted direct booking/payment write denial, public ride SELECT, inventory trigger presence and duplicate-index removal, then confirmed the baseline rollback. This is not yet a staging deployment because staging history remains non-canonical.
 
+## Staging history reconciliation evidence — 26 November 2026
+
+The isolated reconstructed staging history supplies the following body/effect mapping. Timestamp wrappers are not canonical migration versions and must not be copied into production history.
+
+| Canonical source | Reconstructed staging source | Status |
+| --- | --- | --- |
+| `20261124183000_critical_security_booking_integrity` | `20261125085108_20261124183000_critical_security_booking_integrity` | Equivalent source body/effects; wrapper timestamp superseded. |
+| `20261125104216_persist_driver_kyc_review_details` | `20261125104216_persist_driver_kyc_review_details` | Identical version/body. |
+| `20261125114500_passenger_contact_privacy_and_india_booking` | `20261125112518_passenger_contact_privacy_and_india_booking` | Equivalent source body/effects; earlier reconstruction timestamp superseded. |
+| `20261125140000_verified_driver_authorization` | `20261125131202_verified_driver_authorization` | Equivalent except formatting-only blank lines; staging catalog confirms helper, restrictive policies and booking function. |
+| `20261125150000_guard_driver_review_metadata` | none | Missing from staging; do not create a fake history row. |
+| `20261125191634_harden_direct_writes_and_ride_inventory` | none | New forward-only migration; reviewed/rehearsed but not yet applied to staging. |
+
+Direct manual edits to `supabase_migrations.schema_migrations` remain prohibited. Apply only genuinely missing forward migrations after staging workflow authorization tests pass, then record the resulting deployed versions normally.
+
 ## Repository state before this checkpoint
 
 - Main baseline: `f8711dbaf852e64eb170b227ffe5008f4a4058ef`.
