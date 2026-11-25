@@ -38,7 +38,7 @@ class TwilioService:
             settings.TWILIO_PHONE_NUMBER.strip() if settings.TWILIO_PHONE_NUMBER else None
         )
 
-        if account_sid and auth_token and self.from_phone:
+        if settings.TWILIO_SMS_ENABLED and account_sid and auth_token and self.from_phone:
             try:
                 self._client = Client(account_sid, auth_token)
                 logger.info("Twilio client initialized successfully.")

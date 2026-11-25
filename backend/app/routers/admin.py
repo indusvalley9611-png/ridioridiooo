@@ -150,7 +150,7 @@ def list_drivers_for_kyc(
     base_url, headers = _get_supabase_client()
     # KYC records live in driver_profiles in the deployed schema.
     url = f"{base_url}/driver_profiles"
-    params = {"select": "*,profiles(full_name,phone,email,avatar_url)"}
+    params = {"select": "*,profiles(full_name,phone,contact_phone,email,avatar_url)"}
     if status_filter and status_filter.lower() != "all":
         normalized_status = {
             "submitted": "pending",
@@ -196,7 +196,7 @@ def get_driver_kyc_detail(
     """Retrieves full KYC and document details for a specific driver from Supabase."""
     base_url, headers = _get_supabase_client()
     url = f"{base_url}/driver_profiles"
-    params = {"id": f"eq.{driver_id}", "select": "*,profiles(full_name,phone,email,avatar_url)"}
+    params = {"id": f"eq.{driver_id}", "select": "*,profiles(full_name,phone,contact_phone,email,avatar_url)"}
 
     try:
         with httpx.Client(timeout=10.0) as client:

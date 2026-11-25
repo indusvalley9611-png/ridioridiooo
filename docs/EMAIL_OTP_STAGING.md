@@ -1,11 +1,11 @@
-# Email OTP staging rollout
+# India email-only authentication
 
-Email login is opt-in via EXPO_PUBLIC_EMAIL_OTP_ENABLED=true. Do not enable it in production until integration, account recovery, authorization and E2E tests pass.
+India passengers and drivers sign in with six-digit Supabase Email OTP using Brevo SMTP. A valid +91 contact number is mandatory and is not treated as verified without actual confirmation. Drivers still require manual document approval. France SMS is disabled by default (`EXPO_PUBLIC_FRANCE_SMS_ENABLED=false`); optional emergency/notification SMS is separately disabled (`TWILIO_SMS_ENABLED=false`).
 
-1. In Brevo, verify a sender/domain, obtain the SMTP login, generate a fresh SMTP key. Never commit, log, or paste the key in chat.
-2. In the staging Supabase Auth SMTP settings, enable custom SMTP and enter the Brevo sender email, sender name, SMTP login, host smtp-relay.brevo.com, port 587 and SMTP key directly.
-3. Enable email sign-ins and edit the Magic Link template to display {{ .Token }} as a six-digit code. Review confirmation template and OTP rate limits/expiry.
-4. Enable the flag in staging frontend only. Verify delivery and correct/wrong/expired OTPs, resends, account persistence, logout, login from another device and India/France market preference.
-5. Existing phone OTP accounts remain valid. Do not merge accounts using unverified profile email. Phone verification remains required for bookings and KYC until same-account phone linking and server-side passenger policy are separately reviewed and tested.
+## Release gates
 
-No SMTP credentials belong in the frontend, repository, or Vercel public environment.
+- Keep production deployment held until all required production migrations, backup, recovery plan and owner review are complete.
+- In each Supabase project, configure Brevo custom SMTP, enable Email authentication, disable Phone authentication, and ensure confirmation and magic-link templates use `{{ .Token }}` with six-digit OTP, expiry and resend cooldown. Do not share SMTP credentials in chat.
+- Check email-only passenger and driver signup, session restoration, driver KYC upload/approval, publication, booking, private contact access, cancellation and unauthorized access using staging accounts with no confirmed phone.
+- Preserve legacy phone-only accounts; do not merge accounts by unverified mobile number. Plan secure email enrollment/account recovery for any existing phone-only users before switching production.
+- No emergency SMS is sent when Twilio is disabled; emergency UI must accurately describe the dialer behavior.

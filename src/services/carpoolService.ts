@@ -243,8 +243,9 @@ export class CarpoolService {
     const durationStr = hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
 
     if (!isSupabaseConfigured() || !user) {
-      throw new Error('Connectez-vous et réessayez lorsque le service est disponible.');
+      throw new Error('Sign in and retry when the service is available.');
     }
+    if (country !== user.country || (country === 'IN' && (!user.isEmailVerified || !/^\+91[6-9]\d{9}$/.test(user.contactPhone || '')))) throw new Error('Verified email and saved contact number are required to publish in India.');
 
     let createdRideId: string | undefined;
 
@@ -398,6 +399,7 @@ export class CarpoolService {
     if (!effectiveUserId || !authenticatedUser) {
       throw new Error('Connectez-vous avant de réserver une place.');
     }
+    if (!isFrance && (authenticatedUser.country !== 'IN' || !authenticatedUser.isEmailVerified)) throw new Error('Verify your email before booking in India.');
     if (isFrance && !authenticatedUser.isPhoneVerified) {
       throw new Error('France bookings require a verified mobile number.');
     }
@@ -565,6 +567,14 @@ export class CarpoolService {
         expiresAt: row.expires_at || undefined, bookedAt: row.created_at, qrCodeUrl: '', ride,
       };
     });
+  }
+
+  /** Private driver contact, accessible only for the passenger's confirmed booking. */
+  static async getBookedDriverContact(bookingId: string): Promise<{ contact_phone: string; phone_verified: boolean } | null> {
+    if (!isSupabaseConfigured()) return null;
+    const { data, error } = await supabase.rpc('get_booked_india_driver_contact', { p_booking_id: bookingId });
+    if (error) throw new Error('Driver contact unavailable.');
+    return Array.isArray(data) && data.length ? data[0] : null;
   }
 
   /** The RPC only returns contacts to the verified driver of the confirmed ride. */

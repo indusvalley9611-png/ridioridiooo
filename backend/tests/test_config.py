@@ -145,7 +145,7 @@ def test_production_rejects_wildcard_allowed_hosts():
 
 
 def test_production_rejects_missing_twilio():
-    """Production rejects missing Twilio configuration."""
+    """Only explicitly enabled SMS requires Twilio configuration."""
     with pytest.raises(ValidationError) as exc:
         Settings(
             ENVIRONMENT="production",
@@ -155,6 +155,7 @@ def test_production_rejects_missing_twilio():
             SUPABASE_SERVICE_ROLE_KEY=SecretStr("service-role-key-12345"),
             CORS_ORIGINS=["https://app.nexora.com"],
             ALLOWED_HOSTS=["api.nexora.com"],
+            TWILIO_SMS_ENABLED=True,
             TWILIO_ACCOUNT_SID=None,
             TWILIO_AUTH_TOKEN=None,
             TWILIO_PHONE_NUMBER=None,
@@ -180,3 +181,22 @@ def test_production_valid_configuration():
     )
     assert s.is_production is True
     assert s.is_development is False
+    assert s.TWILIO_SMS_ENABLED is False
+
+
+def test_production_email_only_without_twilio():
+    """India email-only launch needs no Twilio credentials."""
+    s = Settings(
+        ENVIRONMENT="production",
+        DEBUG=False,
+        DATABASE_URL="postgresql://user:pass@db.nexora.com:5432/prod",
+        SUPABASE_URL="https://live.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY=SecretStr("service-role-key-12345"),
+        CORS_ORIGINS=["https://app.nexora.com"],
+        ALLOWED_HOSTS=["api.nexora.com"],
+        TWILIO_SMS_ENABLED=False,
+        TWILIO_ACCOUNT_SID=None,
+        TWILIO_AUTH_TOKEN=None,
+        TWILIO_PHONE_NUMBER=None,
+    )
+    assert s.is_production and not s.TWILIO_SMS_ENABLED

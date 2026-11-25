@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     SUPABASE_JWT_SECRET: SecretStr | None = None
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
 
-    # Twilio Official Integration
+    # Optional emergency/notification SMS, unrelated to account authentication.
+    TWILIO_SMS_ENABLED: bool = False
     TWILIO_ACCOUNT_SID: SecretStr | None = None
     TWILIO_AUTH_TOKEN: SecretStr | None = None
     TWILIO_PHONE_NUMBER: str | None = None
@@ -150,9 +151,9 @@ class Settings(BaseSettings):
                 and self.TWILIO_PHONE_NUMBER
                 and self.TWILIO_PHONE_NUMBER.strip()
             )
-            if not has_twilio:
+            if self.TWILIO_SMS_ENABLED and not has_twilio:
                 errors.append(
-                    "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production."
+                    "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required when TWILIO_SMS_ENABLED is true."
                 )
 
             if self.FRANCE_PAYMENTS_ENABLED:
