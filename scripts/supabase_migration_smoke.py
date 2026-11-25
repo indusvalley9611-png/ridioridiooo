@@ -1,0 +1,267 @@
+"""Free isolated Supabase-policy smoke test for CI.
+
+This deliberately uses the ephemeral PostgreSQL service from GitHub Actions,
+not the connected production Supabase project.  It supplies the small baseline
+schema that exists in the hosted project's pre-existing migrations, applies
+the launch-hardening migration, and exercises the India authorization and
+booking invariants through PostgreSQL roles and RLS.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+from pathlib import Path
+
+import psycopg2
+from psycopg2 import sql
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql"
+
+ADMIN_DSN = os.environ.get(
+    "SUPABASE_SMOKE_ADMIN_DATABASE_URL",
+    "postgresql://nexora:nexora_ci_password@localhost:5432/postgres",
+)
+TARGET_DSN = os.environ.get(
+    "SUPABASE_SMOKE_DATABASE_URL",
+    "postgresql://nexora:nexora_ci_password@localhost:5432/nexora_supabase_smoke",
+)
+
+
+def dsn_database(dsn: str, database: str) -> str:
+    prefix, _, _ = dsn.rpartition("/")
+    return f"{prefix}/{database}"
+
+
+def ensure_database() -> None:
+    target_database = TARGET_DSN.rsplit("/", 1)[-1]
+    with psycopg2.connect(ADMIN_DSN) as connection:
+        connection.autocommit = True
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", (target_database,))
+            if cursor.fetchone() is None:
+                cursor.execute(sql.SQL("CREATE DATABASE {}\n").format(sql.Identifier(target_database)))
+
+
+BASELINE = r"""
+create extension if not exists pgcrypto;
+create schema if not exists auth;
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end $$;
+create table if not exists auth.users (id uuid primary key);
+create or replace function auth.uid() returns uuid
+language sql stable
+as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to public;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id), country_code text
+);
+alter table public.profiles enable row level security;
+grant select, insert, update on public.profiles to authenticated, service_role;
+create policy "Public profiles are readable by authenticated users"
+  on public.profiles for select to authenticated using (true);
+create policy "Users can edit own profile"
+  on public.profiles for update to authenticated using (true) with check (true);
+
+create table if not exists public.driver_profiles (
+  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id),
+  country_code text, verification_status text not null default 'pending'
+);
+alter table public.driver_profiles enable row level security;
+grant select, insert, update on public.driver_profiles to authenticated, service_role;
+create policy "Drivers can submit/update own KYC"
+  on public.driver_profiles for all to authenticated using (true) with check (true);
+create policy "Drivers can view own KYC details"
+  on public.driver_profiles for select to authenticated using (true);
+
+create table if not exists public.vehicles (id uuid primary key default gen_random_uuid(), driver_id uuid);
+create table if not exists public.bookings (id uuid primary key default gen_random_uuid(), passenger_id uuid, ride_id uuid);
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(), driver_id uuid, passenger_id uuid, ride_id uuid
+);
+create table if not exists public.driver_consents (
+  id uuid primary key default gen_random_uuid(), driver_id uuid, document_id uuid
+);
+
+create table if not exists public.rides (
+  id uuid primary key default gen_random_uuid(), driver_id uuid references auth.users(id),
+  vehicle_id uuid, country_code text not null, currency text not null,
+  status text not null default 'active', available_seats integer not null default 3,
+  price_per_seat numeric not null default 100, updated_at timestamptz not null default now()
+);
+alter table public.rides enable row level security;
+grant select, insert, update on public.rides to anon, authenticated, service_role;
+create policy "Active rides are searchable by everyone"
+  on public.rides for select using (status = 'active');
+create policy "Authenticated users can insert rides"
+  on public.rides for insert to authenticated with check (true);
+create policy "Drivers can update own rides"
+  on public.rides for update to authenticated using (true) with check (true);
+
+create table if not exists public.carpool_bookings (
+  id uuid primary key default gen_random_uuid(), ride_id uuid references public.rides(id),
+  user_id uuid references auth.users(id), booking_code text not null unique,
+  boarding_pin text not null, passenger_name text not null, passenger_phone text not null,
+  seats_booked integer not null, total_amount numeric not null, advance_amount numeric not null default 0,
+  remaining_due numeric not null default 0, platform_fee numeric not null default 0,
+  country_code text not null, payment_status text not null, stripe_payment_intent_id text,
+  expires_at timestamptz, status text not null default 'confirmed',
+  idempotency_key text, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+alter table public.carpool_bookings enable row level security;
+grant select, insert, update on public.carpool_bookings to authenticated, service_role;
+create policy "Users can create own bookings"
+  on public.carpool_bookings for insert to authenticated with check (true);
+create policy "Users can update own bookings"
+  on public.carpool_bookings for update to authenticated using (true) with check (true);
+create policy "Users can view own bookings"
+  on public.carpool_bookings for select to authenticated using (true);
+
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(), booking_id text, user_id text,
+  amount numeric, currency text, payment_method text, status text, transaction_id text
+);
+alter table public.payments enable row level security;
+grant select, insert on public.payments to authenticated, service_role;
+
+create or replace view public.driver_public_profiles as
+  select user_id, country_code, verification_status from public.driver_profiles;
+grant select on public.driver_public_profiles to authenticated, anon;
+
+create or replace function public.book_ride_seats(uuid, uuid, integer, numeric, text, text)
+returns void language plpgsql as $$ begin return; end $$;
+create or replace function public.cancel_booking(uuid, uuid)
+returns void language plpgsql as $$ begin return; end $$;
+create or replace function public.handle_new_user()
+returns trigger language plpgsql as $$ begin return new; end $$;
+create or replace function public.trg_enforce_france_ride_cost_cap()
+returns trigger language plpgsql as $$ begin return new; end $$;
+create or replace function public.trg_restore_seats_on_cancellation()
+returns trigger language plpgsql as $$ begin return new; end $$;
+
+-- The production trigger restores seats exactly once on a status transition.
+create or replace function public.smoke_restore_seats()
+returns trigger language plpgsql as $$
+begin
+  if new.status = 'cancelled' and old.status <> 'cancelled' then
+    update public.rides set available_seats = available_seats + new.seats_booked where id = new.ride_id;
+  end if;
+  return new;
+end $$;
+create trigger smoke_restore_seats_after_cancel
+after update of status on public.carpool_bookings
+for each row execute function public.smoke_restore_seats();
+"""
+
+
+def execute(connection, statement: str, *params):
+    with connection.cursor() as cursor:
+        cursor.execute(statement, params)
+        return cursor.fetchall() if cursor.description else None
+
+
+def expect_error(connection, statement: str, *params) -> None:
+    try:
+        execute(connection, statement, *params)
+    except psycopg2.Error:
+        connection.rollback()
+        return
+    raise AssertionError(f"Expected database rejection: {statement}")
+
+
+def assume(connection, role: str, user_id: uuid.UUID | None = None) -> None:
+    execute(connection, f"set role {role}")
+    if user_id is not None:
+        execute(connection, "select set_config('request.jwt.claim.sub', %s, true)", str(user_id))
+
+
+def main() -> None:
+    ensure_database()
+    with psycopg2.connect(TARGET_DSN) as connection:
+        connection.autocommit = False
+        execute(connection, BASELINE)
+        with connection.cursor() as cursor:
+            cursor.execute(MIGRATION.read_text(encoding="utf-8"))
+        connection.commit()
+
+        driver = uuid.uuid4()
+        passenger = uuid.uuid4()
+        other_passenger = uuid.uuid4()
+        for user_id in (driver, passenger, other_passenger):
+            execute(connection, "insert into auth.users (id) values (%s)", user_id)
+        execute(connection, "insert into public.profiles (id, country_code) values (%s, 'IN'), (%s, 'IN')", passenger, other_passenger)
+        execute(connection, "insert into public.driver_profiles (user_id, country_code, verification_status) values (%s, 'IN', 'approved')", driver)
+        ride = uuid.uuid4()
+        execute(
+            connection,
+            "insert into public.rides (id, driver_id, country_code, currency, available_seats, price_per_seat) values (%s, %s, 'IN', 'INR', 2, 100)",
+            ride,
+            driver,
+        )
+        connection.commit()
+
+        # Passenger sees only their own profile and cannot insert a notification.
+        assume(connection, "authenticated", passenger)
+        assert execute(connection, "select id from public.profiles order by id") == [(passenger,)]
+        expect_error(
+            connection,
+            "insert into public.notifications (user_id, title, message, type) values (%s, 'x', 'x', 'x')",
+            passenger,
+        )
+        booked = execute(
+            connection,
+            "select id, seats_booked from public.book_india_community_seats(%s, 1, 'Passenger', '+919999999999', 'smoke-key')",
+            ride,
+        )[0]
+        replayed = execute(
+            connection,
+            "select id, seats_booked from public.book_india_community_seats(%s, 1, 'Passenger', '+919999999999', 'smoke-key')",
+            ride,
+        )[0]
+        assert booked == replayed, "idempotent retry created a different booking"
+        assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(1,)]
+        expect_error(
+            connection,
+            "select * from public.book_india_community_seats(%s, 2, 'Passenger', '+919999999999', 'overbook-key')",
+            ride,
+        )
+        cancelled = execute(connection, "select id, status from public.cancel_india_community_booking(%s)", booked[0])[0]
+        assert cancelled[1] == "cancelled"
+        assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(2,)]
+        execute(connection, "select * from public.cancel_india_community_booking(%s)", booked[0])
+        assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(2,)]
+        connection.rollback()
+
+        # A driver may submit only pending KYC and may publish only in their market.
+        assume(connection, "authenticated", driver)
+        expect_error(
+            connection,
+            "insert into public.driver_profiles (user_id, country_code, verification_status) values (%s, 'IN', 'approved')",
+            driver,
+        )
+        pending_id = uuid.uuid4()
+        execute(connection, "insert into public.driver_profiles (id, user_id, country_code, verification_status) values (%s, %s, 'IN', 'pending')", pending_id, driver)
+        expect_error(connection, "update public.driver_profiles set verification_status = 'approved' where id = %s", pending_id)
+        expect_error(
+            connection,
+            "insert into public.rides (driver_id, country_code, currency, available_seats, price_per_seat) values (%s, 'FR', 'EUR', 2, 10)",
+            driver,
+        )
+        connection.rollback()
+
+        # The service/admin role can write moderation notifications.
+        assume(connection, "service_role")
+        execute(connection, "insert into public.notifications (user_id, title, message, type) values (%s, 'KYC', 'reviewed', 'kyc')", driver)
+        connection.commit()
+
+    print("Supabase migration smoke: PASS (isolated PostgreSQL; RLS, India booking, retry, overbooking, cancellation, KYC, country publishing)")
+
+
+if __name__ == "__main__":
+    main()
