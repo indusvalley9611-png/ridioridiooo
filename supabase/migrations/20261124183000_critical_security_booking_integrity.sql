@@ -74,6 +74,17 @@ create policy "Users can mark own notifications read"
 -- Make the view obey the permissions of the requesting user.
 alter view public.driver_public_profiles set (security_invoker = true);
 
+-- Keep the France Connect table private while giving the privileged backend a
+-- narrow, explicit policy.  Without a policy Supabase reports the table as an
+-- RLS configuration gap even though ordinary roles have no table privileges.
+drop policy if exists "Service role manages France Stripe accounts"
+  on public.france_driver_stripe_accounts;
+create policy "Service role manages France Stripe accounts"
+  on public.france_driver_stripe_accounts
+  for all to service_role
+  using (true)
+  with check (true);
+
 -- Fix all advisor-reported mutable SECURITY DEFINER search paths.
 alter function public.book_ride_seats(uuid, uuid, integer, numeric, text, text)
   set search_path = public, pg_temp;
@@ -453,4 +464,5 @@ create index if not exists rides_vehicle_id_idx on public.rides (vehicle_id);
 create index if not exists vehicles_driver_id_idx on public.vehicles (driver_id);
 
 commit;
+
 
