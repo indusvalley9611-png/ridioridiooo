@@ -36,12 +36,15 @@ def dsn_database(dsn: str, database: str) -> str:
 
 def ensure_database() -> None:
     target_database = TARGET_DSN.rsplit("/", 1)[-1]
-    with psycopg2.connect(ADMIN_DSN) as connection:
+    connection = psycopg2.connect(ADMIN_DSN)
+    try:
         connection.autocommit = True
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", (target_database,))
             if cursor.fetchone() is None:
                 cursor.execute(sql.SQL("CREATE DATABASE {}\n").format(sql.Identifier(target_database)))
+    finally:
+        connection.close()
 
 
 BASELINE = r"""
