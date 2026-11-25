@@ -389,13 +389,13 @@ export default function ProfileScreen() {
               onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
               activeOpacity={0.85}
             >
-              <Text style={styles.guestBannerBtnText}>Sign In</Text>
+              <Text style={styles.guestBannerBtnText}>Sign in / Register</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
         {/* ── 1. HERO PROFILE HEADER ── */}
-        <ProfileHeader
+        {authUser && <ProfileHeader
           displayName={displayName}
           displayPhone={displayPhone}
           avatarUrl={userProfile.avatarUrl}
@@ -412,10 +412,10 @@ export default function ProfileScreen() {
               setIsEditProfileOpen(true);
             }
           }}
-        />
+        />}
 
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
-        <VerificationCard
+        {authUser && <VerificationCard
           hasPhone={!!displayPhone}
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
@@ -431,7 +431,7 @@ export default function ProfileScreen() {
             }
           }}
           onOpenTrustInfo={() => setIsTrustSheetOpen(true)}
-        />
+        />}
 
         {/* ── 4. ACCOUNT SECTION ── */}
         <View style={styles.sectionCard}>
@@ -520,7 +520,7 @@ export default function ProfileScreen() {
             iconBg="#FEF3C7"
             iconColor="#D97706"
             title="Push & SMS Notifications"
-            subtitle={notificationsEnabled ? 'Instant ride & driver alerts active' : 'Alerts paused'}
+            subtitle={notificationsEnabled ? 'Notification preference enabled' : 'Alerts paused'}
             hasSwitch
             switchValue={notificationsEnabled}
             onSwitchChange={(val) => {
@@ -539,7 +539,7 @@ export default function ProfileScreen() {
             title="Privacy & Security"
             subtitle={
               displayPhone
-                ? 'Phone masked · 2FA active'
+                ? 'Phone-based sign-in'
                 : 'Add phone to secure your account'
             }
             hasWarningDot={!displayPhone}
@@ -547,7 +547,7 @@ export default function ProfileScreen() {
               if (!displayPhone) {
                 setIsEditProfileOpen(true);
               } else {
-                Alert.alert('Security', 'Your account is secured with 2FA and phone masking.');
+                Alert.alert('Security', 'Protect your sign-in code and keep it private.');
               }
             }}
           />
@@ -632,22 +632,13 @@ export default function ProfileScreen() {
         </View>
 
         {/* ── 8. REVIEWS SECTION ── */}
-        <ReviewsSection
+        {authUser && <ReviewsSection
           reviews={[]}
           onFindRidePress={() => router.push('/(tabs)' as any)}
-        />
+        />}
 
         {/* ── 9. AUTH ACTION BUTTON (Sign In for guest, Log Out for authenticated) ── */}
-        {!authUser ? (
-          <TouchableOpacity
-            style={styles.signInCtaBtn}
-            onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
-            activeOpacity={0.88}
-          >
-            <Ionicons name="log-in-outline" size={18} color="#064E3B" />
-            <Text style={styles.signInCtaText}>Sign In / Register with Mobile</Text>
-          </TouchableOpacity>
-        ) : (
+        {authUser ? (
           <TouchableOpacity
             style={styles.ghostLogoutBtn}
             onPress={() => setIsLogoutSheetOpen(true)}
@@ -657,7 +648,7 @@ export default function ProfileScreen() {
             <Ionicons name="log-out-outline" size={18} color="#EF4444" />
             <Text style={styles.ghostLogoutText}>Log Out</Text>
           </TouchableOpacity>
-        )}
+        ) : null}
       </ScrollView>
 
       {/* ── BOTTOM SHEET: AVATAR ACTIONS ── */}
@@ -1019,7 +1010,7 @@ const styles = StyleSheet.create({
   },
   sectionCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 14,
     marginHorizontal: 16,
@@ -1033,7 +1024,7 @@ const styles = StyleSheet.create({
     borderColor: '#F1F5F9',
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.8,
@@ -1117,9 +1108,10 @@ const styles = StyleSheet.create({
   guestBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    flexWrap: 'wrap',
+    backgroundColor: '#F0F9FF',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#BAE6FD',
     borderRadius: 18,
     marginHorizontal: 16,
     marginBottom: 14,
@@ -1136,26 +1128,31 @@ const styles = StyleSheet.create({
   },
   guestBannerContent: {
     flex: 1,
+    minWidth: 180,
   },
   guestBannerTitle: {
-    fontSize: 13.5,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#0369A1',
   },
   guestBannerSub: {
-    fontSize: 11.5,
+    fontSize: 13,
     color: '#475569',
     marginTop: 2,
-    lineHeight: 15,
+    lineHeight: 19,
   },
   guestBannerBtn: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#0369A1',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingVertical: 12,
+    width: '100%',
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
   },
   guestBannerBtnText: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
   },

@@ -695,7 +695,7 @@ export default function DriverVerificationScreen() {
       {hasDraft && step === 1 && (
         <View style={styles.draftHintBanner}>
           <Ionicons name="information-circle-outline" size={16} color="#0F766E" />
-          <Text style={styles.draftHintText}>Resumed your previously saved draft.</Text>
+          <Text style={styles.draftHintText}>Your saved draft is restored. Review before submitting.</Text>
         </View>
       )}
 
@@ -704,7 +704,7 @@ export default function DriverVerificationScreen() {
         <Ionicons name="sparkles" size={15} color="#059669" />
         <Text style={styles.freeDriverBannerText}>
           {selectedCountry === 'FR'
-            ? 'France • Modèle 10 % Commission / 90 % Conducteur • Acompte & Paiement Intégral'
+            ? 'France • Paiements et versements indisponibles'
             : '100% Free Verification in India • Zero Subscription • 0% Commission'}
         </Text>
       </View>
@@ -1315,18 +1315,18 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#0F172A',
     marginBottom: 4,
   },
   cardSub: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#64748B',
     marginBottom: 16,
-    lineHeight: 18,
+    lineHeight: 21,
   },
   inputLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
     color: '#475569',
     letterSpacing: 0.6,

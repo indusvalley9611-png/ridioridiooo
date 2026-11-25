@@ -71,7 +71,7 @@ export default function CarpoolTicketScreen() {
         Alert.alert('Call Driver', `Driver phone: ${phone}`);
       });
     } else {
-      Alert.alert('Call Driver', 'Driver contact is active via in-app chat.');
+      Alert.alert('Call Driver', 'Driver contact details are not available here.');
     }
   };
 
@@ -110,7 +110,7 @@ export default function CarpoolTicketScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(tabs)/rides')}>
+        <TouchableOpacity style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back to My Rides" onPress={() => router.replace('/(tabs)/rides')}>
           <Ionicons name="close" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Digital Boarding Pass</Text>
@@ -468,8 +468,10 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: typography.fontSizes.md,
-    fontWeight: typography.fontWeights.heavy,
+    fontWeight: typography.fontWeights.semibold,
     color: colors.textPrimary,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   safetyHeaderBtn: {
     flexDirection: 'row',

@@ -136,7 +136,33 @@ function RideCard({ ride, onPress }: RideCardProps) {
   ].filter(Boolean) as Array<{ icon: string; label: string }>;
 
   return (
-    <TouchableOpacity style={cardStyles.card} onPress={onPress} activeOpacity={0.88}>
+    <TouchableOpacity style={cardStyles.card} onPress={onPress} activeOpacity={0.88} accessibilityRole="button" accessibilityLabel={`${ride.origin.city} to ${ride.destination.city}, ${ride.departureTime}, ${ride.availableSeats} seats available`}>
+      {/* Route Timeline */}
+      <View style={cardStyles.routeRow}>
+        <View style={cardStyles.routeEndpoint}>
+          <Text style={cardStyles.routeTime}>{ride.departureTime}</Text>
+          <Text style={cardStyles.routeCity}>{ride.origin.city}</Text>
+          {!!ride.origin.spot && <Text style={cardStyles.routeSpot}>{ride.origin.spot}</Text>}
+        </View>
+
+        <View style={cardStyles.routeMiddle}>
+          <View style={cardStyles.routeLineLeft} />
+          <View style={cardStyles.durationChip}>
+            <Ionicons name="time-outline" size={10} color={colors.textSecondary} />
+            <Text style={cardStyles.durationText}>{ride.duration}</Text>
+          </View>
+          <View style={cardStyles.routeLineRight} />
+          <Ionicons name="arrow-forward" size={14} color={colors.textTertiary} style={cardStyles.arrowIcon} />
+        </View>
+
+        <View style={[cardStyles.routeEndpoint, { alignItems: 'flex-end' }]}>
+          <Text style={cardStyles.routeTime}>{ride.arrivalTime}</Text>
+          <Text style={[cardStyles.routeCity, { textAlign: 'right' }]}>{ride.destination.city}</Text>
+          {!!ride.destination.spot && <Text style={[cardStyles.routeSpot, { textAlign: 'right' }]}>{ride.destination.spot}</Text>}
+        </View>
+      </View>
+
+      <View style={cardStyles.divider} />
       {/* Top Row: Avatar + Driver Info + Price */}
       <View style={cardStyles.topRow}>
         <View style={[cardStyles.avatarCircle, { backgroundColor: avatarColor }]}>
@@ -167,35 +193,9 @@ function RideCard({ ride, onPress }: RideCardProps) {
           <Text style={cardStyles.perSeat}>per seat</Text>
           {(ride.currency === 'EUR' || ride.country === 'FR') && (
             <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, marginTop: 2 }}>
-              <Text style={{ fontSize: 9, fontWeight: '700', color: '#B45309' }}>Paiement indisponible</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309' }}>Paiement indisponible</Text>
             </View>
           )}
-        </View>
-      </View>
-
-      {/* Divider */}
-      <View style={cardStyles.divider} />
-
-      {/* Route Timeline */}
-      <View style={cardStyles.routeRow}>
-        <View style={cardStyles.routeEndpoint}>
-          <Text style={cardStyles.routeTime}>{ride.departureTime}</Text>
-          <Text style={cardStyles.routeCity} numberOfLines={1}>{ride.origin.city}</Text>
-        </View>
-
-        <View style={cardStyles.routeMiddle}>
-          <View style={cardStyles.routeLineLeft} />
-          <View style={cardStyles.durationChip}>
-            <Ionicons name="time-outline" size={10} color={colors.textSecondary} />
-            <Text style={cardStyles.durationText}>{ride.duration}</Text>
-          </View>
-          <View style={cardStyles.routeLineRight} />
-          <Ionicons name="arrow-forward" size={14} color={colors.textTertiary} style={cardStyles.arrowIcon} />
-        </View>
-
-        <View style={[cardStyles.routeEndpoint, { alignItems: 'flex-end' }]}>
-          <Text style={cardStyles.routeTime}>{ride.arrivalTime}</Text>
-          <Text style={cardStyles.routeCity} numberOfLines={1}>{ride.destination.city}</Text>
         </View>
       </View>
 
@@ -255,30 +255,31 @@ const cardStyles = StyleSheet.create({
     paddingHorizontal: 5, paddingVertical: 2,
     borderRadius: borderRadius.pill,
   },
-  verifiedText: { fontSize: 9, fontWeight: typography.fontWeights.semibold, color: '#059669' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  verifiedText: { fontSize: 12, fontWeight: typography.fontWeights.semibold, color: '#059669' },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 3, marginTop: 2 },
   ratingText: { fontSize: typography.fontSizes.xs, fontWeight: typography.fontWeights.bold, color: colors.textPrimary },
   tripCount: { fontSize: typography.fontSizes.xs, color: colors.textTertiary },
   priceBlock: { alignItems: 'flex-end' },
   price: {
     fontSize: typography.fontSizes.xl,
-    fontWeight: typography.fontWeights.heavy,
-    color: colors.accentText,
-    backgroundColor: colors.accent,
+    fontWeight: typography.fontWeights.semibold,
+    color: '#0369A1',
+    backgroundColor: '#F0F9FF',
     paddingHorizontal: 8, paddingVertical: 2,
     borderRadius: borderRadius.sm,
     overflow: 'hidden',
   },
-  perSeat: { fontSize: 9, color: colors.textTertiary, marginTop: 2 },
+  perSeat: { fontSize: 12, color: colors.textTertiary, marginTop: 2 },
   divider: { height: 1, backgroundColor: colors.border, marginBottom: spacing.md },
   routeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
-  routeEndpoint: { flex: 2 },
+  routeEndpoint: { flex: 2, minWidth: 0 },
   routeTime: {
-    fontSize: typography.fontSizes.base,
-    fontWeight: typography.fontWeights.heavy,
+    fontSize: 19,
+    fontWeight: typography.fontWeights.semibold,
     color: colors.textPrimary,
   },
-  routeCity: { fontSize: typography.fontSizes.xs, color: colors.textSecondary, marginTop: 2 },
+  routeCity: { fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginTop: 4 },
+  routeSpot: { fontSize: 13, color: colors.textSecondary, marginTop: 3 },
   routeMiddle: {
     flex: 3,
     flexDirection: 'row',
@@ -296,8 +297,8 @@ const cardStyles = StyleSheet.create({
     borderRadius: borderRadius.pill,
     marginHorizontal: 4,
   },
-  durationText: { fontSize: 9, color: colors.textSecondary, fontWeight: typography.fontWeights.medium },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  durationText: { fontSize: 12, color: colors.textSecondary, fontWeight: typography.fontWeights.medium },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   seatsBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
     backgroundColor: colors.surfaceMuted,
@@ -307,7 +308,7 @@ const cardStyles = StyleSheet.create({
   seatsBadgeLow: { backgroundColor: '#FFFBEB' },
   seatsText: { fontSize: 12, fontWeight: typography.fontWeights.semibold, color: colors.textSecondary },
   seatsTextLow: { color: '#D97706' },
-  amenityScroll: { flex: 1 },
+  amenityScroll: { flex: 1, minWidth: 100 },
   amenityChip: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
     backgroundColor: colors.surfaceMuted,
@@ -316,7 +317,7 @@ const cardStyles = StyleSheet.create({
     marginRight: 4,
   },
   amenityEmoji: { fontSize: 10 },
-  amenityLabel: { fontSize: 9, color: colors.textSecondary, fontWeight: typography.fontWeights.medium },
+  amenityLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: typography.fontWeights.medium },
 });
 
 // ─── Filter Tab definitions ───────────────────────────────────────────────────
@@ -478,6 +479,7 @@ export default function CarpoolResultsScreen() {
               <TouchableOpacity
                 key={opt.iso}
                 style={[styles.dateChip, isSelected && styles.dateChipActive]}
+                accessibilityRole="button" accessibilityState={{ selected: isSelected }}
                 onPress={() => setSelectedDate(opt.iso)}
               >
                 <Text style={[styles.dateChipDay, isSelected && styles.dateChipDayActive]}>
@@ -501,6 +503,7 @@ export default function CarpoolResultsScreen() {
               <TouchableOpacity
                 key={tab.key}
                 style={[styles.filterTab, isActive && styles.filterTabActive]}
+                accessibilityRole="button" accessibilityState={{ selected: isActive }}
                 onPress={() => setSortFilter(tab.key)}
               >
                 <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
@@ -516,7 +519,7 @@ export default function CarpoolResultsScreen() {
       <View style={styles.safetyPill}>
         <Ionicons name="shield-checkmark" size={13} color="#059669" />
         <Text style={styles.safetyText}>
-          Every driver verified • Govt ID • Background check • Zero surge
+          Driver approval required · Check ride details before booking
         </Text>
       </View>
 
@@ -531,12 +534,13 @@ export default function CarpoolResultsScreen() {
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>🚗</Text>
           <Text style={styles.emptyTitle}>No rides found on this route.</Text>
-          <Text style={styles.emptySub}>Try a nearby date.</Text>
+          <Text style={styles.emptySub}>Try a nearby date or change your search.</Text>
           <TouchableOpacity
             style={styles.changeDateBtn}
-            onPress={() => setSelectedDate(dateOptions[1].iso)}
+            onPress={handleBack}
+            accessibilityRole="button"
           >
-            <Text style={styles.changeDateText}>Change Date</Text>
+            <Text style={styles.changeDateText}>Change search</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -601,11 +605,11 @@ const styles = StyleSheet.create({
   },
   dateStripContent: { paddingHorizontal: spacing.lg, gap: spacing.xs },
   dateChip: {
-    paddingHorizontal: 14, paddingVertical: 6,
+    minHeight: 48, paddingHorizontal: 14, paddingVertical: 6,
     borderRadius: borderRadius.lg, alignItems: 'center',
     backgroundColor: colors.surfaceMuted,
   },
-  dateChipActive: { backgroundColor: colors.primary },
+  dateChipActive: { backgroundColor: '#0369A1' },
   dateChipDay: { fontSize: 12, fontWeight: typography.fontWeights.semibold, color: colors.textTertiary },
   dateChipDayActive: { color: colors.accent },
   dateChipNum: {
@@ -621,7 +625,7 @@ const styles = StyleSheet.create({
   },
   filterTabContent: { paddingHorizontal: spacing.lg, gap: spacing.xs },
   filterTab: {
-    paddingHorizontal: 14, paddingVertical: 7,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 7,
     borderRadius: borderRadius.pill,
     backgroundColor: colors.surfaceMuted,
   },
@@ -660,7 +664,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   changeDateBtn: {
-    backgroundColor: colors.accent,
+    backgroundColor: '#0369A1',
+    minHeight: 50, justifyContent: 'center',
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
     borderRadius: borderRadius.pill,
@@ -669,6 +674,6 @@ const styles = StyleSheet.create({
   changeDateText: {
     fontSize: typography.fontSizes.sm,
     fontWeight: typography.fontWeights.bold,
-    color: colors.accentText,
+    color: '#FFFFFF',
   },
 });

@@ -360,6 +360,7 @@ export default function MyRidesScreen() {
             <TouchableOpacity
               key={tab.key}
               style={[styles.tabItem, activeTab === tab.key && styles.tabItemActive]}
+              accessibilityRole="tab" accessibilityState={{ selected: activeTab === tab.key }}
               onPress={() => setActiveTab(tab.key)}
             >
               <Text
@@ -383,7 +384,7 @@ export default function MyRidesScreen() {
           <View style={styles.guestBanner}>
             <Ionicons name="information-circle-outline" size={18} color="#0D9488" />
             <Text style={styles.guestBannerText}>
-              Viewing as Guest. Sign in to view and sync your personal rides.
+              Sign in to view your personal rides and bookings.
             </Text>
             <TouchableOpacity
               onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/rides' } })}
@@ -405,7 +406,7 @@ export default function MyRidesScreen() {
             <EmptyState
               emoji="🚗"
               title="No upcoming rides"
-              subtitle="No upcoming rides. Search for a carpool!"
+              subtitle="Find a shared ride to get started."
               ctaLabel="Find a Ride"
               onCta={() => router.push('/(tabs)')}
             />
@@ -570,9 +571,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   guestBannerBtn: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#0369A1',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 12,
+    minHeight: 44,
     borderRadius: 8,
   },
   guestBannerBtnText: {
