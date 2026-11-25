@@ -9,7 +9,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
 - Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v15.bundle`.
-- The complete local audit branch was pushed to the existing PR branch after network access was authorized; the remote PR branch is now `41ec405`.
+- The complete local audit branch was pushed to the existing PR branch after network access was authorized; the remote PR branch contains the latest pushed India-phase commit.
 
 ## Day 1 findings (2026-11-24)
 
@@ -92,5 +92,13 @@ These are current deployed scores unless stated otherwise. “Source target” m
 
 - `backup/main-20261125` points to `bf14066`.
 - Bundle verification passed for `ridioridiooo-audit-backup-20261125-v15.bundle`; it contains `main`, the local audit branch through the latest recorded audit snapshot, and a named backup ref for the pre-existing PR branch tip (`de3a952`). A prior v4 bundle was restored into a clean clone successfully.
-- GitHub API and `git ls-remote` verification confirm PR #4 branch `codex/launch-hardening-day1` is `41ec405`; `main` remains `bf14066`. No merge or force-push was performed.
+- GitHub API and `git ls-remote` verification confirm PR #4 branch `codex/launch-hardening-day1` contains the latest pushed India-phase commit; `main` remains `bf14066`. No merge or force-push was performed.
+
+## India blocker phase (2026-11-25)
+
+- Linux GitHub Actions backend verification is green: Ruff, Alembic PostgreSQL upgrade/downgrade/upgrade, **86 tests**, and **86.79% coverage** (run 25).
+- A free isolated PostgreSQL smoke database now applies the security migration and verifies RLS, India idempotency, overbooking rejection, cancellation/seat restoration, pending-KYC enforcement, service/admin notification writes and cross-country publishing. Result: **PASS**.
+- Expo SDK 58 was patch-updated from `58.0.19` to `58.0.26`; production audit now has **0 high/critical** findings and 3 moderate `minimatch` findings that require a breaking Expo downgrade to remove. Full frontend CI is green.
+- Windows `TestClient` remains unsupported in this environment, but the production CI path is Linux and now executes the complete backend suite successfully.
+- Supabase hosted project remains read-only; no paid branch or production migration was created.
 
