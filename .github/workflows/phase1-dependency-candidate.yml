@@ -1,0 +1,53 @@
+name: Phase 1 dependency candidate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zod-candidate:
+    if: github.head_ref == 'codex/india-phase1-security' || github.ref == 'refs/heads/codex/india-phase1-security'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Generate scoped lockfile candidate without lifecycle scripts
+        run: |
+          npm update zod --package-lock-only --ignore-scripts --no-audit
+          node <<'NODE'
+          const {execFileSync} = require('node:child_process');
+          const fs = require('node:fs');
+          const before = JSON.parse(execFileSync('git', ['show', 'HEAD:package-lock.json'], {encoding:'utf8'}));
+          const after = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const changed = [...new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])].filter(k=>JSON.stringify(before.packages[k])!==JSON.stringify(after.packages[k]));
+          console.log('Changed lockfile paths:', JSON.stringify(changed));
+          if (changed.some(k=>!/(^|\/)node_modules\/zod$/.test(k))) throw Error('Candidate changes unrelated packages; manual review required.');
+          const versions=Object.entries(after.packages).filter(([k])=>/(^|\/)node_modules\/zod$/.test(k));
+          if (!versions.length || versions.some(([,v])=>!/^4\.[0-9]+\.[0-9]+$/.test(v.version) || (v.version.split('.').map(Number)[1]<6) || (v.version.split('.').map(Number)[1]===6 && v.version.split('.').map(Number)[2]<6))) throw Error('Candidate does not resolve all Zod versions to patched stable versions.');
+          console.log('Reviewed candidate package metadata:', JSON.stringify(versions));
+          NODE
+          git diff --exit-code -- package.json
+          git diff -- package-lock.json
+      - name: Install candidate
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Source tests
+        run: npm test -- --runInBand
+      - name: Web build
+        run: npm run build
+      - name: Full dependency audit
+        run: npm audit --include=dev --audit-level=high
