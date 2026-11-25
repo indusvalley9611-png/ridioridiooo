@@ -24,6 +24,13 @@ register_uuid()
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql"
+FORWARD_MIGRATIONS = (
+    ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql",
+    ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql",
+    ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql",
+    ROOT / "supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql",
+    ROOT / "supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql",
+)
 
 ADMIN_DSN = os.environ.get(
     "SUPABASE_SMOKE_ADMIN_DATABASE_URL",
@@ -80,7 +87,7 @@ grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to public;
 
 create table if not exists public.profiles (
-  id uuid primary key references auth.users(id), country_code text
+  id uuid primary key references auth.users(id), country_code text, full_name text not null default 'Smoke User', contact_phone text
 );
 alter table public.profiles enable row level security;
 grant select, insert, update on public.profiles to authenticated, service_role;
@@ -102,6 +109,7 @@ create policy smoke_storage_owner on storage.objects for all to authenticated
 
 create table if not exists public.driver_profiles (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id),
+  license_number text not null default 'SYNTHETIC-CI',
   country_code text, verification_status text not null default 'pending',
   rating numeric(3,2) default 5.00, trips_completed integer default 0, verified_at timestamptz
 );
@@ -132,6 +140,7 @@ create table if not exists public.driver_consents (
 
 create table if not exists public.rides (
   id uuid primary key default gen_random_uuid(), driver_id uuid references auth.users(id),
+  origin_city text not null default 'Pune', origin_spot text not null default 'Station', destination_city text not null default 'Mumbai', destination_spot text not null default 'Station', departure_date date not null default current_date+1, departure_time text not null default '09:00',
   vehicle_id uuid, country_code text not null, currency text not null,
   status text not null default 'active', available_seats integer not null default 3,
   price_per_seat numeric not null default 100, updated_at timestamptz not null default now()
@@ -170,6 +179,8 @@ create table if not exists public.payments (
 );
 alter table public.payments enable row level security;
 grant select, insert on public.payments to authenticated, service_role;
+create policy "Users can view own payment transactions" on public.payments
+  for select to authenticated using ((select auth.uid())::text = user_id);
 
 create or replace view public.driver_public_profiles as
   select user_id, country_code, verification_status from public.driver_profiles;
@@ -208,14 +219,18 @@ def execute(connection, statement: str, *params):
 
 
 def expect_error(connection, statement: str, *params, code: str = "42501", message: str | None = None) -> None:
+    execute(connection, "SAVEPOINT expected_denial")
     try:
         execute(connection, statement, *params)
     except psycopg2.Error as exc:
-        connection.rollback()
+        execute(connection, "ROLLBACK TO SAVEPOINT expected_denial")
+        execute(connection, "RELEASE SAVEPOINT expected_denial")
         assert exc.pgcode == code, f"Unexpected SQLSTATE {exc.pgcode}; expected {code}"
         if message is not None:
             assert message in str(exc), f"Expected rejection reason: {message}"
         return
+    execute(connection, "ROLLBACK TO SAVEPOINT expected_denial")
+    execute(connection, "RELEASE SAVEPOINT expected_denial")
     raise AssertionError(f"Expected database rejection: {statement}")
 
 
@@ -232,9 +247,8 @@ def main() -> None:
         execute(connection, BASELINE)
         with connection.cursor() as cursor:
             cursor.execute(MIGRATION.read_text(encoding="utf-8"))
-            cursor.execute((ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql").read_text(encoding="utf-8"))
-            cursor.execute((ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql").read_text(encoding="utf-8"))
-            cursor.execute((ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql").read_text(encoding="utf-8"))
+            for migration in FORWARD_MIGRATIONS:
+                cursor.execute(migration.read_text(encoding="utf-8"))
         connection.commit()
 
         driver = uuid.uuid4()
