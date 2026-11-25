@@ -27,6 +27,28 @@ import type {
 const STORAGE_CARPOOL_RIDES = '@nexora_carpool_published_rides_real';
 const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
 const STORAGE_CARPOOL_CHATS = '@nexora_carpool_chats_real';
+const STORAGE_CARPOOL_BOOKING_IDEMPOTENCY = '@nexora_carpool_booking_idempotency_v1';
+
+async function getStableBookingIdempotencyKey(
+  userId: string,
+  rideId: string,
+  seatsCount: number
+): Promise<{ storageKey: string; value: string }> {
+  const storageKey = `${STORAGE_CARPOOL_BOOKING_IDEMPOTENCY}:${userId}:${rideId}:${seatsCount}`;
+  try {
+    const existing = await AsyncStorage.getItem(storageKey);
+    if (existing && existing.length <= 128) {
+      return { storageKey, value: existing };
+    }
+    const value = generateUUID();
+    await AsyncStorage.setItem(storageKey, value);
+    return { storageKey, value };
+  } catch {
+    // Do not silently downgrade to a random key: that would make a network
+    // retry capable of creating a duplicate booking.
+    throw new Error('Booking retry protection is unavailable. Please try again.');
+  }
+}
 
 export class CarpoolService {
   /** Resolves verified auth session token from Supabase Auth or persistent local session */
@@ -477,6 +499,11 @@ export class CarpoolService {
     if (userId && userId !== authenticatedUser.id) {
       throw new Error('Le compte de réservation ne correspond pas à la session active.');
     }
+    const bookingIdempotency = await getStableBookingIdempotencyKey(
+      effectiveUserId,
+      rideId,
+      seatsCount
+    );
     const totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
 
     let advanceAmountPaid = 0;
@@ -513,7 +540,7 @@ export class CarpoolService {
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
-            'Idempotency-Key': generateUUID(),
+            'Idempotency-Key': bookingIdempotency.value,
           },
           body: JSON.stringify({
             ride_id: rideId,
@@ -551,7 +578,7 @@ export class CarpoolService {
         seatsBooked: seatsCount,
         totalAmount,
         status: 'confirmed',
-      });
+      }, bookingIdempotency.value);
       bookingId = persisted.id;
       bookingCode = persisted.bookingCode;
       boardingPin = persisted.boardingPin;
@@ -593,6 +620,10 @@ export class CarpoolService {
     // Store in my tickets cache
     const myTickets = await this.getMyBookings();
     await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets]));
+    // Keep the key while a request is unresolved, including app crashes or
+    // lost responses. Once the ticket is safely cached, a future booking is a
+    // new operation and may receive a new key.
+    await AsyncStorage.removeItem(bookingIdempotency.storageKey);
 
     return ticket;
   }

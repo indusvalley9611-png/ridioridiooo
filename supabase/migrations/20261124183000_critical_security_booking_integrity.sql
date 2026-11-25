@@ -151,6 +151,16 @@ begin
   if not found or v_ride.status <> 'active' or v_ride.country_code <> 'FR' or v_ride.currency <> 'EUR' then
     raise exception 'France ride is unavailable.';
   end if;
+
+  -- A concurrent retry may have passed the first lookup before the original
+  -- transaction committed. Re-check after taking the ride lock so the unique
+  -- idempotency index never becomes the user-visible error path.
+  select * into v_booking from public.carpool_bookings
+  where user_id = p_user_id and idempotency_key = p_idempotency_key;
+  if found then
+    return v_booking;
+  end if;
+
   if v_ride.driver_id = p_user_id or v_ride.available_seats < p_seats then
     raise exception 'France ride cannot be booked.';
   end if;
@@ -256,7 +266,8 @@ create or replace function public.book_india_community_seats(
   p_ride_id uuid,
   p_seats integer,
   p_passenger_name text,
-  p_passenger_phone text
+  p_passenger_phone text,
+  p_idempotency_key text
 )
 returns public.carpool_bookings
 language plpgsql
@@ -268,13 +279,31 @@ declare
   v_ride public.rides%rowtype;
   v_booking public.carpool_bookings%rowtype;
 begin
-  if v_user_id is null or p_seats < 1 or p_seats > 6 then
+  if v_user_id is null or p_seats < 1 or p_seats > 6
+     or p_idempotency_key is null or length(p_idempotency_key) > 128 then
     raise exception 'Invalid booking request.';
   end if;
+
+  select * into v_booking
+  from public.carpool_bookings
+  where user_id = v_user_id and idempotency_key = p_idempotency_key;
+  if found then
+    return v_booking;
+  end if;
+
   select * into v_ride from public.rides where id = p_ride_id for update;
   if not found or v_ride.status <> 'active' or v_ride.country_code <> 'IN' or v_ride.currency <> 'INR' then
     raise exception 'India ride is unavailable.';
   end if;
+
+  -- See the France hold RPC above: re-check after the row lock to make
+  -- simultaneous retries return the original booking instead of conflicting.
+  select * into v_booking from public.carpool_bookings
+  where user_id = v_user_id and idempotency_key = p_idempotency_key;
+  if found then
+    return v_booking;
+  end if;
+
   if v_ride.driver_id = v_user_id or v_ride.available_seats < p_seats then
     raise exception 'India ride cannot be booked.';
   end if;
@@ -282,20 +311,20 @@ begin
   where id = p_ride_id;
   insert into public.carpool_bookings (
     ride_id, user_id, booking_code, boarding_pin, passenger_name, passenger_phone,
-    seats_booked, total_amount, country_code, payment_status, status
+    seats_booked, total_amount, country_code, payment_status, status, idempotency_key
   ) values (
     p_ride_id, v_user_id,
     'IN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
     lpad((floor(random() * 10000))::integer::text, 4, '0'),
     p_passenger_name, p_passenger_phone, p_seats, v_ride.price_per_seat * p_seats,
-    'IN', 'free_community', 'confirmed'
+    'IN', 'free_community', 'confirmed', p_idempotency_key
   ) returning * into v_booking;
   return v_booking;
 end;
 $$;
-revoke all on function public.book_india_community_seats(uuid, integer, text, text)
+revoke all on function public.book_india_community_seats(uuid, integer, text, text, text)
   from public, anon;
-grant execute on function public.book_india_community_seats(uuid, integer, text, text)
+grant execute on function public.book_india_community_seats(uuid, integer, text, text, text)
   to authenticated;
 
 -- India cancellation is also server-authoritative. The caller can cancel only

@@ -135,9 +135,15 @@ class DbService {
   /**
    * Save a confirmed ride booking to Supabase & local storage
    */
-  async createBooking(booking: Omit<DbBooking, 'id' | 'createdAt'>): Promise<DbBooking> {
+  async createBooking(
+    booking: Omit<DbBooking, 'id' | 'createdAt'>,
+    idempotencyKey: string
+  ): Promise<DbBooking> {
     if (!isSupabaseConfigured()) {
       throw new Error('Booking service is not configured. No local booking was created.');
+    }
+    if (!idempotencyKey || idempotencyKey.length > 128) {
+      throw new Error('Booking retry protection is unavailable. Please try again.');
     }
 
     const { data, error } = await supabase.rpc('book_india_community_seats', {
@@ -145,6 +151,7 @@ class DbService {
       p_seats: booking.seatsBooked,
       p_passenger_name: booking.passengerName,
       p_passenger_phone: booking.passengerPhone,
+      p_idempotency_key: idempotencyKey,
     });
 
     if (error || !data) {
