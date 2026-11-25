@@ -270,6 +270,31 @@ def main() -> None:
         )
         connection.commit()
 
+        # Payment ledger writes are privileged; owners alone can read receipts.
+        receipt = uuid.uuid4()
+        execute(connection, "insert into public.payments(id,user_id,amount,currency,status) values (%s,%s,1,'EUR','completed')", receipt, str(passenger))
+        connection.commit()
+        assume(connection, "authenticated", passenger)
+        assert execute(connection, "select id from public.payments where id=%s", receipt) == [(receipt,)]
+        assume(connection, "authenticated", other_passenger)
+        assert execute(connection, "select id from public.payments where id=%s", receipt) == []
+        expect_error(connection, "insert into public.payments(user_id,amount,currency,status) values (%s,1,'EUR','completed')", str(other_passenger))
+        expect_error(connection, "update public.payments set amount=2 where id=%s", receipt)
+        expect_error(connection, "delete from public.payments where id=%s", receipt)
+        assume(connection, "anon")
+        expect_error(connection, "select id from public.payments where id=%s", receipt)
+        assume(connection, "authenticated", passenger)
+        expect_error(connection, "insert into public.carpool_bookings(ride_id,user_id,booking_code,boarding_pin,passenger_name,passenger_phone,seats_booked,total_amount,country_code,payment_status) values (%s,%s,'DIRECT','0000','P','+919999999999',1,100,'IN','unpaid')", ride, passenger)
+        connection.rollback()
+
+        # A driver can edit ordinary ride details but not fare or inventory.
+        assume(connection, "authenticated", driver)
+        for column, value in (("price_per_seat", 101), ("available_seats", 9)):
+            expect_error(connection, f"update public.rides set {column}=%s where id=%s", value, ride,
+                         message="Ride fare and seat inventory are server-managed.")
+        assert execute(connection, "update public.rides set status='in_progress' where id=%s returning id", ride) == [(ride,)]
+        connection.rollback()
+
         # Anonymous callers must not have EXECUTE privileges on protected RPCs.
         for signature in (
             "public.book_india_community_seats(uuid,integer,text,text,text)",
