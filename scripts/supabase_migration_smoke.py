@@ -15,6 +15,9 @@ from pathlib import Path
 
 import psycopg2
 from psycopg2 import sql
+from psycopg2.extras import register_uuid
+
+register_uuid()
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql"
