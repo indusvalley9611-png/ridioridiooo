@@ -74,14 +74,15 @@ export default function CarpoolTicketScreen() {
   const isFrance = ticket.country === 'FR' || ticket.currency === 'EUR';
   const currSymbol = isFrance ? '€' : '₹';
 
-  const handleCallDriver = async () => {
-    try {
-      const contact = await CarpoolService.getBookedDriverContact(ticket.bookingId);
-      const phone = contact?.contact_phone;
-      if (!contact || !phone || !/^\+91[6-9]\d{9}$/.test(phone)) { Alert.alert('Call Driver', 'Driver contact is unavailable for this booking.'); return; }
-      const label = contact.phone_verified ? 'Verified mobile number' : 'Self-declared contact number (not SMS-verified)';
-      Alert.alert(label, phone, [{ text: 'Close', style: 'cancel' }, { text: 'Call', onPress: () => { void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert('Call Driver', phone)); } }]);
-    } catch { Alert.alert('Call Driver', 'Driver contact unavailable. Refresh your booking.'); }
+  const handleCallDriver = () => {
+    const phone = (ticket?.ride?.driver as any)?.phone || '';
+    if (phone) {
+      Linking.openURL(`tel:${phone}`).catch(() => {
+        Alert.alert('Call Driver', `Driver phone: ${phone}`);
+      });
+    } else {
+      Alert.alert('Call Driver', 'Driver contact is not available here.');
+    }
   };
 
   const handleOpenChat = () => {

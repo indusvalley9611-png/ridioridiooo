@@ -65,7 +65,7 @@ export default function ProfileScreen() {
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
   const [userProfile, setUserProfile] = useState<UserPersonalProfile>({
     fullName: authUser?.fullName || '',
-    phone: authUser?.contactPhone || '',
+    phone: authUser?.phone || '',
     email: authUser?.email || '',
   });
   const [chattiness, setChattiness] = useState<ChattinessLevel>('BlaBla');
@@ -134,7 +134,7 @@ export default function ProfileScreen() {
       setKycProfile(kyc);
       setUserProfile({
         fullName: authUser.fullName || user.fullName || kyc.fullName || '',
-        phone: authUser.contactPhone || '',
+        phone: authUser.phone || '',
         email: authUser.email || user.email || '',
         avatarUrl: authUser.avatarUrl || user.avatarUrl,
       });
@@ -274,7 +274,7 @@ export default function ProfileScreen() {
   const displayName = !authUser || !rawDisplayName || rawDisplayName === 'NEXORA Member' || rawDisplayName === 'NEXORA User'
     ? 'Guest Explorer'
     : rawDisplayName;
-  const displayPhone = authUser?.contactPhone || '';
+  const displayPhone = authUser?.phone || (authUser ? (userProfile.phone || '') : '');
   const isKycVerified = authUser ? (kycProfile?.status === 'approved' || kycProfile?.status === 'verified') : false;
   const hasDl = isKycVerified;
   const hasAadhaar = isKycVerified && Boolean(kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4);
@@ -379,7 +379,7 @@ export default function ProfileScreen() {
             <View style={styles.guestBannerContent}>
               <Text style={styles.guestBannerTitle}>Exploring as Guest</Text>
               <Text style={styles.guestBannerSub}>
-                Sign in with email OTP to manage rides, vehicle KYC, and sync bookings.
+                Sign in with mobile OTP to manage rides, vehicle KYC, and sync bookings.
               </Text>
             </View>
             <TouchableOpacity
@@ -414,7 +414,7 @@ export default function ProfileScreen() {
 
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
         {authUser && <VerificationCard
-          hasPhone={!!authUser.isEmailVerified}
+          hasPhone={!!displayPhone}
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
           onStartStep={(stepId) => {
@@ -540,13 +540,13 @@ export default function ProfileScreen() {
             iconColor="#7C3AED"
             title="Privacy & Security"
             subtitle={
-              authUser?.isEmailVerified
-                ? 'Email verified'
-                : 'Sign in with email'
+              displayPhone
+                ? 'Phone-based sign-in'
+                : 'Add phone to secure your account'
             }
-            hasWarningDot={!authUser?.isEmailVerified}
+            hasWarningDot={!displayPhone}
             onPress={() => {
-              if (!authUser?.isEmailVerified) {
+              if (!displayPhone) {
                 setIsEditProfileOpen(true);
               } else {
                 Alert.alert('Security', 'Protect your sign-in code and do not share it with other people.');
@@ -777,7 +777,6 @@ export default function ProfileScreen() {
           <TextInput
             style={styles.sheetInput}
             value={editEmail}
-            editable={!authUser?.isEmailVerified}
             onChangeText={setEditEmail}
             placeholder="name@example.com"
             placeholderTextColor="#94A3B8"
@@ -785,10 +784,11 @@ export default function ProfileScreen() {
             autoCapitalize="none"
           />
 
-          <Text style={styles.inputLabel}>Mobile contact number</Text>
+          {authUser?.contactPhone && !authUser.isPhoneVerified && <View style={{ marginBottom: 12 }}><Text style={styles.inputLabel}>Ride contact number (not SMS-verified)</Text><Text>{authUser.contactPhone}</Text><Text style={styles.readOnlyPhoneHint}>Your confirmed ride&apos;s driver can use this number. Re-sign in with email to update it.</Text></View>}
+          <Text style={styles.inputLabel}>Mobile Phone Number (Verified Account)</Text>
           <View style={styles.readOnlyPhoneBox}>
             <Ionicons
-              name={displayPhone ? "call-outline" : "alert-circle-outline"}
+              name={displayPhone ? "shield-checkmark" : "alert-circle-outline"}
               size={16}
               color={displayPhone ? "#059669" : "#94A3B8"}
             />
@@ -797,14 +797,14 @@ export default function ProfileScreen() {
             </Text>
             <View style={[styles.readOnlyBadge, !displayPhone && { backgroundColor: '#F1F5F9' }]}>
               <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#64748B' }]}>
-                {displayPhone ? (authUser?.isPhoneVerified ? 'Verified' : 'Contact only') : 'Missing'}
+                {displayPhone ? 'Verified • Read-only' : 'Unlinked'}
               </Text>
             </View>
           </View>
           <Text style={styles.readOnlyPhoneHint}>
             {displayPhone
-              ? 'Used only for ride coordination. Email is used for account verification.'
-              : 'Sign in with email and enter a reachable mobile contact number.'}
+              ? 'Your mobile number is tied to your verified auth session for passenger safety.'
+              : 'Sign in with your phone number via OTP to verify your account and publish rides.'}
           </Text>
 
           {!authUser && (
@@ -817,7 +817,7 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
             >
               <Ionicons name="log-in-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text style={styles.guestSignInCtaText}>Sign In with Email</Text>
+              <Text style={styles.guestSignInCtaText}>Sign In with Phone Number</Text>
             </TouchableOpacity>
           )}
 

@@ -326,7 +326,7 @@ function mapAdminDriverRecord(d: any): AdminDriverRecord {
   const profile = d.profiles || {};
   const details = d.kyc_details || {};
   const vehicle = details.vehicle || {};
-  const phone = profile.contact_phone || profile.phone || '';
+  const phone = profile.phone || '';
   const status = d.verification_status === 'verified'
     ? 'approved'
     : d.verification_status === 'pending'

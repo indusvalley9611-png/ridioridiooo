@@ -73,10 +73,10 @@ export default function DriverVerificationScreen() {
   const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [email, setEmail] = useState(authUser?.email || '');
+  const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
-  const [phone, setPhone] = useState(authUser?.contactPhone || '');
+  const [phone, setPhone] = useState(authUser?.phone || '');
 
   // Step 2: Documents
   const [dlNumber, setDlNumber] = useState('');
@@ -124,12 +124,11 @@ export default function DriverVerificationScreen() {
       const p = await kycService.getDriverProfile();
       setProfile(p);
 
-      setPhone(authUser?.contactPhone || '');
-      if (authUser?.email) setEmail(authUser.email);
+      if (authUser?.phone) setPhone(authUser.phone);
 
       if (p.fullName) setFullName(p.fullName);
       if (p.dateOfBirth) setDateOfBirth(p.dateOfBirth);
-      if (p.email && !authUser?.email) setEmail(p.email);
+      if (p.email) setEmail(p.email);
       if (p.address) setAddress(p.address);
       if (p.city) setCity(p.city);
       if (p.drivingLicenseNumber) setDlNumber(p.drivingLicenseNumber);
@@ -629,7 +628,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Mobile contact</Text>
+              <Text style={styles.summaryLabel}>Verified Phone</Text>
               <Text style={styles.summaryValue}>{profile.phone}</Text>
             </View>
 
@@ -761,7 +760,24 @@ export default function DriverVerificationScreen() {
                 </View>
               </TouchableOpacity>
 
-              {/* France onboarding is paused for the India release. */}
+              <TouchableOpacity
+                style={[styles.indiaLockedCard, selectedCountry === 'FR' && { borderColor: '#10B981', backgroundColor: '#F0FDF4' }]}
+                onPress={() => setSelectedCountry('FR')}
+                activeOpacity={0.8}
+              >
+                <View style={styles.indiaLockedHeader}>
+                  <Text style={styles.indiaFlag}>🇫🇷</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.indiaLockedTitle}>France (Covoiturage Intercités)</Text>
+                    <Text style={styles.indiaLockedSub}>
+                      Code des transports Art. L. 3132-1 • 10 % Commission / 90 % Reversement Net
+                    </Text>
+                  </View>
+                  <View style={[styles.indiaFreePill, { backgroundColor: '#E0F2FE' }]}>
+                    <Text style={[styles.indiaFreePillText, { color: '#0284C7' }]}>Modèle 10/90</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
             </View>
 
             {/* Full Name */}
@@ -785,23 +801,23 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Phone (Read-Only from auth) */}
-            <Text style={styles.inputLabel}>MOBILE CONTACT NUMBER (READ-ONLY) *</Text>
+            <Text style={styles.inputLabel}>VERIFIED MOBILE NUMBER (READ-ONLY) *</Text>
             <View style={styles.readOnlyInput}>
               <Ionicons name="lock-closed" size={14} color="#64748B" style={{ marginRight: 6 }} />
-              <Text style={styles.readOnlyText}>{phone || authUser?.contactPhone || 'Contact number missing'}</Text>
+              <Text style={styles.readOnlyText}>{phone || authUser?.phone || '+91 ••••••••••'}</Text>
               <View style={styles.verifiedTag}>
-                <Text style={styles.verifiedTagText}>Contact only</Text>
+                <Ionicons name="checkmark-circle" size={12} color="#059669" />
+                <Text style={styles.verifiedTagText}>Auth Verified</Text>
               </View>
             </View>
 
             {/* Email */}
-            <Text style={styles.inputLabel}>ACCOUNT EMAIL *</Text>
+            <Text style={styles.inputLabel}>CONTACT EMAIL *</Text>
             <TextInput
               style={styles.textInput}
               placeholder="e.g. rahul.sharma@example.com"
               placeholderTextColor="#94A3B8"
               value={email}
-              editable={selectedCountry === 'FR'}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"

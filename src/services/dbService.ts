@@ -14,9 +14,8 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// India always uses Email OTP. Future France SMS is disabled by default.
-export const EMAIL_OTP_ENABLED = true;
-export const FRANCE_SMS_ENABLED = process.env.EXPO_PUBLIC_FRANCE_SMS_ENABLED === 'true';
+// Staged opt-in: enable only after SMTP delivery, OTP templates and review pass.
+export const EMAIL_OTP_ENABLED = process.env.EXPO_PUBLIC_EMAIL_OTP_ENABLED === 'true';
 
 export interface DbUser {
   id: string;
@@ -78,25 +77,24 @@ class DbService {
     const digits = identity.phone?.replace(/\D/g, '') || '';
     const phoneCountry = identity.phone_confirmed_at ? (/^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null) : null;
     const emailVerified = Boolean(identity.email && identity.email_confirmed_at);
-    const existing = await this.getUserProfile(identity.id);
-    const country = existing?.country || profile.country || phoneCountry || 'IN';
-    if (country === 'IN' && !emailVerified) throw new Error('Verified email is required in India.');
-    if (country === 'FR' && (!FRANCE_SMS_ENABLED || phoneCountry !== 'FR')) throw new Error('France authentication is not available.');
+    if (!phoneCountry && !(EMAIL_OTP_ENABLED && emailVerified)) throw new Error('A verified session is required to save your profile.');
+    const existing = phoneCountry ? null : await this.getUserProfile(identity.id);
+    const country = phoneCountry || existing?.country || profile.country;
     if (country !== 'IN' && country !== 'FR') throw new Error('Unsupported account country.');
-    const contactPhone = country === 'FR' ? '+' + digits : profile.contactPhone ?? existing?.contactPhone ?? (phoneCountry === 'IN' ? '+' + digits : undefined);
+    const contactPhone = phoneCountry ? '+' + digits : profile.contactPhone ?? existing?.contactPhone;
     const contactPattern = country === 'IN' ? /^\+91[6-9]\d{9}$/ : /^\+33[67]\d{8}$/;
     if (!contactPhone || !contactPattern.test(contactPhone)) throw new Error('A valid mobile contact number is required.');
     const payload = {
       id: identity.id, phone: phoneCountry ? identity.phone : null, contact_phone: contactPhone, country_code: country,
       ...(profile.fullName !== undefined ? { full_name: profile.fullName.trim() || 'Passenger' } : {}),
-      ...(emailVerified ? { email: identity.email } : {}),
+      ...(emailVerified ? { email: identity.email } : profile.email !== undefined ? { email: profile.email.trim() || null } : {}),
       ...(profile.avatarUrl !== undefined ? { avatar_url: profile.avatarUrl || null } : {}),
       updated_at: new Date().toISOString(),
     };
     const { data, error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' })
       .select('id,phone,contact_phone,full_name,email,avatar_url,country_code,created_at').single();
     if (error || !data || data.id !== identity.id) throw new Error('Profile was not saved by the server.');
-    return { ...this.mapProfile(data), isPhoneVerified: Boolean(phoneCountry && contactPhone === '+' + digits), isEmailVerified: emailVerified };
+    return { ...this.mapProfile(data), isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
   }
 
   /**

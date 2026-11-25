@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  const sendOtp = async (phone: string, countryCode = '+91', channel: OtpChannel = 'email'): Promise<SendOtpResult> => {
+  const sendOtp = async (phone: string, countryCode = '+91', channel: OtpChannel = 'sms'): Promise<SendOtpResult> => {
     return channel === 'email' ? authService.sendEmailOtp(phone) : authService.sendOtp(phone, countryCode);
   };
 
@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     code: string,
     userName?: string,
     countryCode = '+91',
-    channel: OtpChannel = 'email',
+    channel: OtpChannel = 'sms',
     contactPhone?: string
   ): Promise<VerifyOtpResult> => {
     if (verifying.current) return { verified: false, error: 'Verification already in progress.' };
@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isLoading,
-        isAuthenticated: Boolean(user && (user.country === 'IN' ? user.isEmailVerified : user.isPhoneVerified)),
+        isAuthenticated: Boolean(user && (user.isPhoneVerified || user.isEmailVerified)),
         sendOtp,
         verifyOtp,
         signOut,

@@ -204,7 +204,6 @@ def main() -> None:
         with connection.cursor() as cursor:
             cursor.execute(MIGRATION.read_text(encoding="utf-8"))
             cursor.execute((ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql").read_text(encoding="utf-8"))
-            cursor.execute((ROOT / "supabase/migrations/20261125130000_india_email_only_auth.sql").read_text(encoding="utf-8"))
         connection.commit()
 
         driver = uuid.uuid4()
@@ -212,14 +211,12 @@ def main() -> None:
         other_passenger = uuid.uuid4()
         for user_id in (driver, passenger, other_passenger):
             execute(connection, "insert into auth.users (id) values (%s)", user_id)
-        execute(connection, "update auth.users set email='driver@example.invalid', email_confirmed_at=now() where id=%s", driver)
+        execute(connection, "update auth.users set phone='919876543210', phone_confirmed_at=now() where id=%s", driver)
         execute(connection, "update auth.users set email='passenger@example.invalid', email_confirmed_at=now() where id=%s", passenger)
-        execute(connection, "insert into public.profiles (id, country_code, contact_phone) values (%s, 'IN', '+919999999999'), (%s, 'IN', '+919888888888'), (%s, 'IN', '+919876543210')", passenger, other_passenger, driver)
+        execute(connection, "insert into public.profiles (id, country_code, contact_phone) values (%s, 'IN', '+919999999999'), (%s, 'IN', '+919888888888')", passenger, other_passenger)
         driver_profile_id = uuid.uuid4()
         execute(connection, "insert into public.driver_profiles (id, user_id, country_code, verification_status) values (%s, %s, 'IN', 'approved')", driver_profile_id, driver)
         ride = uuid.uuid4()
-        connection.commit()
-        assume(connection, "authenticated", driver)
         execute(
             connection,
             "insert into public.rides (id, driver_id, country_code, currency, available_seats, price_per_seat) values (%s, %s, 'IN', 'INR', 2, 100)",
@@ -248,7 +245,6 @@ def main() -> None:
             ride,
         )[0]
         assert booked == replayed, "idempotent retry created a different booking"
-        assert execute(connection, "select * from public.get_booked_india_driver_contact(%s)", booked[0]) == [("+919876543210", False)]
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(1,)]
         connection.commit()
         assume(connection, "authenticated", driver)
@@ -256,7 +252,6 @@ def main() -> None:
         connection.rollback()
         assume(connection, "authenticated", other_passenger)
         assert execute(connection, "select * from public.get_confirmed_ride_passenger_contacts(%s)", ride) == []
-        assert execute(connection, "select * from public.get_booked_india_driver_contact(%s)", booked[0]) == []
         expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Other', '+919888888888', 'unverified')", ride)
         assume(connection, "authenticated", passenger)
         expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Passenger', '+919777777777', 'wrong-contact')", ride)
@@ -269,7 +264,6 @@ def main() -> None:
         assume(connection, "authenticated", passenger)
         cancelled = execute(connection, "select id, status from public.cancel_india_community_booking(%s)", booked[0])[0]
         assert cancelled[1] == "cancelled"
-        assert execute(connection, "select * from public.get_booked_india_driver_contact(%s)", booked[0]) == []
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(2,)]
         execute(connection, "select * from public.cancel_india_community_booking(%s)", booked[0])
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(2,)]

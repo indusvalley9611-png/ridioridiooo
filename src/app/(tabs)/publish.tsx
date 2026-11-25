@@ -173,7 +173,7 @@ export default function PublishRideScreen() {
           setSelectedCountry(activeCountry);
           setKycProfile(isAuthenticated ? kyc : null);
           setDriverName(authUser?.fullName || (isAuthenticated ? (user.fullName || kyc.fullName || '') : ''));
-          setDriverPhone(authUser?.contactPhone || '');
+          setDriverPhone(authUser?.phone || (isAuthenticated ? (user.phone || kyc.phone || '') : ''));
           setDlNumber(kyc.drivingLicenseNumber || '');
           if (kyc.vehicle?.registrationNumber) {
             setVehicleRegNumber(kyc.vehicle.registrationNumber);
@@ -221,7 +221,7 @@ export default function PublishRideScreen() {
       Alert.alert('Required Field', 'Please provide your Full Legal Name as the driver.');
       return;
     }
-    if (!driverPhone || driverPhone !== authUser?.contactPhone) {
+    if (!driverPhone.trim() || driverPhone.trim().length < (isFrance ? 9 : 10)) {
       Alert.alert('Required Field', `Please provide a valid mobile contact number.`);
       return;
     }
@@ -540,13 +540,13 @@ export default function PublishRideScreen() {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>{t('phone_number')} (Ride contact only) *</Text>
+              <Text style={styles.label}>{t('phone_number')} (For co-travelers OTP & Call) *</Text>
               <View style={styles.inputRow}>
                 <Ionicons name="call-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   value={driverPhone}
-                  editable={false}
+                  onChangeText={setDriverPhone}
                   placeholder="e.g. 9876543210"
                   keyboardType="phone-pad"
                   placeholderTextColor={colors.textTertiary}

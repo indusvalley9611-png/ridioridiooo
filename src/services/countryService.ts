@@ -11,7 +11,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { FRANCE_SMS_ENABLED } from './dbService';
 import type { PlaceSuggestion } from '@/models/types';
 
 export type CountryCode = 'IN' | 'FR';
@@ -177,7 +176,6 @@ class CountryService {
    * Checks explicit setting first, then user profile, then defaults to 'IN'.
    */
   async getActiveCountry(): Promise<CountryCode> {
-    if (!FRANCE_SMS_ENABLED) { this.activeCountry = 'IN'; return 'IN'; }
     try {
       if (isSupabaseConfigured()) {
         const { data } = await supabase.auth.getSession();
@@ -215,15 +213,14 @@ class CountryService {
    * Synchronous cached lookup (falls back to 'IN' if async haven't resolved yet)
    */
   getActiveCountrySync(): CountryCode {
-    return FRANCE_SMS_ENABLED ? this.activeCountry || 'IN' : 'IN';
+    return this.activeCountry || 'IN';
   }
 
   /**
    * Update active operating country and persist across all storage layers
    */
   async setActiveCountry(country: CountryCode): Promise<void> {
-    if (!FRANCE_SMS_ENABLED) country = 'IN';
-    if (FRANCE_SMS_ENABLED && isSupabaseConfigured()) {
+    if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
       const phone = user?.phone_confirmed_at ? user.phone?.replace(/\D/g, '') || '' : '';
