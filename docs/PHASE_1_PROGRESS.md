@@ -107,6 +107,14 @@ Phase 1 incomplete. No production database writes, migrations, merges, deploymen
 - Source comparison found the earlier staging `fn_rides_guard_update` protects ownership, country and currency, but the reviewed forward-only production migration did not. Added `20261126110000_guard_ride_market_ownership.sql` to install those checks in the canonical forward sequence. The isolated rollback-only recovered-production rehearsal passed after adding this file and the receipt migration; baseline remained 11 public tables, 25 policies and 2 history rows. Production remains unchanged.
 - Next: wait for the exact Backend CI result for `a0b3a58`, inspect logs and correct failures; push the new market guard and smoke assertions; verify both checks on the new commit. Hosted staging RPC tests, canonical fresh-install, authenticated application E2E, legal and operational release gates remain outstanding.
 
+### Verified follow-up on PR #6
+
+- Backend CI at `a0b3a58` failed because its reduced `rides` fixture omitted `total_seats`; the production trigger correctly referenced that column. Commit `b099aa9` added the fixture column. Its Backend CI then found a real ride visibility regression: an owner could not update a ride to `in_progress` because the prior hardening migration removed the owner SELECT policy required for UPDATE.
+- Commit `70adb64` restored a narrowly scoped driver-or-booked-passenger SELECT policy. Both Backend CI and Frontend CI completed successfully on that exact commit. The isolated Backend CI includes the existing two-session final-seat race, booking/cancellation RLS, new payment receipt ownership/write-denial checks and protected ride mutation checks. This is an isolated fixture result, not hosted end-to-end verification.
+- The rollback-only recovery rehearsal passed with both new forward migrations and the receipt correction; recovered baseline remained 11 public tables, 25 public policies and 2 migration-history rows.
+- Applied `guard_ride_market_ownership` and `restore_participant_ride_visibility` to staging only. The migration API recorded versions `20261125203716` and `20261125203723`. Catalog verification confirmed the guard body includes country change denial, the participant policy exists, authenticated receipt SELECT is present and authenticated payment UPDATE remains denied. Production remains unchanged.
+- Next executable work: persistent hosted staging transaction tests with dedicated synthetic accounts, authenticated frontend/backend E2E, canonical fresh-install verification beyond the reduced CI fixture, advisor/performance follow-up and release gates. Do not infer these from green CI or catalog presence.
+
 References: [backup and restore](https://supabase.com/docs/guides/platform/backups), [security advisor](https://supabase.com/docs/guides/database/database-linter).
 
 ## Continuation: authorization test hardening and schema reconciliation
