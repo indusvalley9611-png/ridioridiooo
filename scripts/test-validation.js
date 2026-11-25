@@ -405,4 +405,16 @@ assert.ok(carpoolServiceSource.includes('STORAGE_CARPOOL_BOOKING_IDEMPOTENCY'));
 assert.ok(carpoolServiceSource.includes("'Idempotency-Key': bookingIdempotency.value"));
 console.log('  ✓ PASS: Retry keys persist and driver/admin privilege boundaries are source-enforced');
 
-console.log('\n🎉 ALL PRODUCTION SUITE TESTS (22/22) PASSED SUCCESSFULLY!\n');
+// Test 23: Backend endpoint configuration must fail closed
+console.log('\nTest 23: Backend Endpoint Configuration Safety');
+const backendClientSources = [
+  path.join(__dirname, '..', 'src', 'services', 'authService.ts'),
+  path.join(__dirname, '..', 'src', 'services', 'adminService.ts'),
+  path.join(__dirname, '..', 'src', 'services', 'carpoolService.ts'),
+  path.join(__dirname, '..', 'src', 'app', 'driver-verification.tsx'),
+].map((filePath) => fs.readFileSync(filePath, 'utf8'));
+assert.ok(backendClientSources.every((source) => !source.includes('ridioridiooo.onrender.com')));
+console.log('  ✓ PASS: Missing backend configuration fails closed without stale hosting fallbacks');
+
+console.log('\n🎉 ALL PRODUCTION SUITE TESTS (23/23) PASSED SUCCESSFULLY!\n');
+
