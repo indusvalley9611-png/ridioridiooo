@@ -188,8 +188,9 @@ class CountryService {
         if (user?.email_confirmed_at) {
           const { data: profile } = await supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle();
           if (profile?.country_code === 'IN' || profile?.country_code === 'FR') {
-            this.activeCountry = profile.country_code;
-            return this.activeCountry;
+            const country: CountryCode = profile.country_code === 'FR' ? 'FR' : 'IN';
+            this.activeCountry = country;
+            return country;
           }
         }
       }
