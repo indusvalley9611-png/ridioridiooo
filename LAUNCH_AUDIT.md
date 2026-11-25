@@ -132,3 +132,6 @@ These are current deployed scores unless stated otherwise. “Source target” m
 - render.yaml now requires a PostgreSQL DATABASE_URL and required secrets via sync: false, sets an exact Render host allow-list, and explicitly keeps France payments and Connect payouts disabled.
 - Added render.staging.yaml for the PR branch on Render's free plan. It requires a dedicated staging Supabase URL, service-role key, JWT secret, PostgreSQL URL and Twilio credentials; it accepts the exact current Vercel preview origin and contains no production/customer-data fallback.
 - Both YAML files parse successfully locally. No Render deployment was claimed: no Render connector/authorization is available and the existing onrender.com health URL does not resolve. The Linux GitHub Actions Uvicorn/PostgreSQL smoke remains the strongest free isolated verification and is not equivalent to hosted staging.
+
+
+- `INDIA_RELEASE_RUNBOOK.md` now records owner-gated staging prerequisites, backup/PITR and logical-dump verification, migration sequencing, rollback criteria, health/RLS smoke checks and monitoring/incident requirements. It is preparation only; no production migration or restore was executed.
