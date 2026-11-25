@@ -8,7 +8,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
-- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v4.bundle`.
+- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v7.bundle`.
 - Shell push to the existing PR branch was attempted and blocked by DNS/proxy resolution; the remote PR branch remains at `de3a952`.
 
 ## Day 1 findings (2026-11-24)
@@ -40,6 +40,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 8. Changed rate-limit bucketing to avoid trusting unverified JWT claims; CORS no longer enables credentials when only bearer authentication is used.
 9. Added persistent client idempotency keys for India and France booking retries, server-side idempotency rechecks after ride locks, and an India RPC idempotency parameter.
 10. Added mandatory frontend CI for lint, typecheck, source validation, and web export.
+11. Added persisted operating-country columns and prevented driver self-approval or cross-country ride publishing through authored RLS policies.
 
 ## Verification record
 
@@ -48,7 +49,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 | `npx tsc --noEmit` | Passed after repairing an existing Expo Router tuple indexing error. |
 | Targeted ESLint over changed client files | Passed. |
 | `py -3.12 -m compileall -q backend/app` | Passed (syntax compilation only). |
-| `npm test` | Passed: 21/21 existing JavaScript validation checks. These are source-level validation checks, not integration or end-to-end tests. |
+| `npm test` | Passed: 22/22 JavaScript validation checks, including source assertions for booking idempotency and KYC/notification RLS boundaries. These are source-level validation checks, not integration or end-to-end tests. |
 | `npm run build` | Passed: Expo web static export completed. |
 | `npm run lint` | Failed: 50 errors and 56 warnings across existing UI/components, primarily React hook/ref rules. This is a release blocker. |
 | `git diff --check` | Passed at the recorded checkpoint. |
@@ -90,6 +91,6 @@ These are current deployed scores unless stated otherwise. “Source target” m
 ## Backup and remote verification (2026-11-25)
 
 - `backup/main-20261125` points to `bf14066`.
-- Bundle verification and clone-restore checks passed for `ridioridiooo-audit-backup-20261125-v4.bundle`; it contains `main`, the local audit branch through `c7cabd2`, and a named backup ref for the existing PR branch tip.
+- Bundle verification and clone-restore checks passed for `ridioridiooo-audit-backup-20261125-v7.bundle`; it contains `main`, the local audit branch through `434cc47`, and a named backup ref for the existing PR branch tip.
 - GitHub API verification confirms PR #4 branch `codex/launch-hardening-day1` remains at `de3a952`; no merge or force-push was performed.
 
