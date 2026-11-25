@@ -290,7 +290,7 @@ export default function CarpoolDetailScreen() {
                 </View>
               </View>
               <Text style={styles.driverSub}>
-                Member since {ride.driver.memberSince} • {ride.driver.tripsCompleted || 40} trips
+                Member since {ride.driver.memberSince} • {ride.driver.tripsCompleted ?? 0} trips
               </Text>
               <View style={styles.driverRatingRow}>
                 <Ionicons name="star" size={14} color="#F59E0B" />
@@ -335,20 +335,10 @@ export default function CarpoolDetailScreen() {
             </Text>
           </View>
 
-          {/* Verified Badges */}
           <View style={styles.verificationRow}>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Govt ID Verified</Text>
-            </View>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Phone & Email Verified</Text>
-            </View>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Police Checked</Text>
-            </View>
+            {ride.driver.isIdVerified && <View style={styles.verifBadge}><Text style={styles.verifText}>Driver ID reviewed</Text></View>}
+            {ride.driver.isPhoneVerified && <View style={styles.verifBadge}><Text style={styles.verifText}>Phone verified</Text></View>}
+            {ride.driver.isEmailVerified && <View style={styles.verifBadge}><Text style={styles.verifText}>Email verified</Text></View>}
           </View>
 
           {/* Driver Bio */}
@@ -361,7 +351,7 @@ export default function CarpoolDetailScreen() {
           {/* Message Driver Button */}
           <TouchableOpacity style={styles.askDriverBtn} onPress={handleOpenChat}>
             <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
-            <Text style={styles.askDriverBtnText}>Have a question? Message {ride.driver.name}</Text>
+            <Text style={styles.askDriverBtnText}>Messaging availability</Text>
           </TouchableOpacity>
         </View>
 
@@ -491,16 +481,12 @@ export default function CarpoolDetailScreen() {
           ) : (
             <>
               <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Fuel Contribution Share</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.fuelShare || 360}</Text>
+                <Text style={styles.costItemName}>Driver cost contribution</Text>
+                <Text style={styles.costItemValue}>₹{ride.pricePerSeat}</Text>
               </View>
               <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Highway Fastag Toll Share</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.tollShare || 70}</Text>
-              </View>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Nexora 24x7 Safety & Insurance</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.platformSafetyFee || 20}</Text>
+                <Text style={styles.costItemName}>Platform fee</Text>
+                <Text style={styles.costItemValue}>₹0</Text>
               </View>
               <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
                 <Text style={styles.costTotalName}>Price Per Passenger Seat</Text>
@@ -528,7 +514,7 @@ export default function CarpoolDetailScreen() {
                       <Text style={styles.advanceBadgeText}>Frais de service</Text>
                     </View>
                   </View>
-                  <Text style={styles.paymentOptionAmount}>€{advanceAmount.toFixed(2)} maintenant</Text>
+                  <Text style={styles.paymentOptionAmount}>Paiement en ligne indisponible</Text>
                   <Text style={styles.paymentOptionRemaining}>
                     Montant à régler directement au conducteur : €{driverPayout.toFixed(2)}
                   </Text>
@@ -539,7 +525,7 @@ export default function CarpoolDetailScreen() {
               <View style={styles.protectionPill}>
                 <Ionicons name="information-circle" size={14} color="#059669" />
                 <Text style={styles.protectionText}>
-                  Annulation gratuite jusqu'à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
+                  Les paiements ne sont pas activés.
                 </Text>
               </View>
             </View>
@@ -591,18 +577,20 @@ export default function CarpoolDetailScreen() {
         <View style={styles.bottomPriceCol}>
           <Text style={styles.totalLabel}>
             {isFrance
-              ? `Acompte 10 % (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
+              ? 'Paiement indisponible'
               : `Total Price (${selectedSeats} seats)`}
           </Text>
           <Text style={styles.totalPriceText}>
-            {currSymbol}{finalPayableNow.toFixed(2)}
+            {isFrance ? '—' : `${currSymbol}${finalPayableNow.toFixed(2)}`}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.bookBtn, isBooking && styles.bookBtnDisabled]}
+          style={[styles.bookBtn, (isBooking || isFrance || ride.availableSeats < selectedSeats) && styles.bookBtnDisabled]}
           onPress={handleBookSeat}
-          disabled={isBooking}
+          disabled={isBooking || isFrance || ride.availableSeats < selectedSeats}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isBooking || isFrance || ride.availableSeats < selectedSeats, busy: isBooking }}
           activeOpacity={0.88}
         >
           {isBooking ? (
@@ -612,7 +600,7 @@ export default function CarpoolDetailScreen() {
               <Ionicons name="flash" size={18} color={colors.accentText} />
               <Text style={styles.bookBtnText}>
                 {isFrance
-                  ? `Payer l'acompte (${currSymbol}${finalPayableNow.toFixed(2)})`
+                  ? 'Réservation indisponible'
                   : `Instant Book (${selectedSeats} ${selectedSeats === 1 ? 'Seat' : 'Seats'})`}
               </Text>
             </>
@@ -670,7 +658,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 800, alignSelf: 'center',
     padding: spacing.lg,
     paddingBottom: 110,
   },

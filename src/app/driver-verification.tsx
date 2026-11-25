@@ -407,7 +407,7 @@ export default function DriverVerificationScreen() {
         triggerHaptic.success();
         Alert.alert(
           '🎉 Application Submitted!',
-          'Your documents and legal consents have been recorded. Our safety compliance team will review your application within 24-48 hours.'
+          'Application status has been updated. Review is required before publishing rides.'
         );
       } else {
         Alert.alert('Submission Error', res.error || 'Failed to submit application. Please check your data.');
@@ -550,7 +550,7 @@ export default function DriverVerificationScreen() {
                 ? 'Your Government Driving License and private vehicle RC have been approved. You are licensed to offer empty carpool seats.'
                 : profile.status === 'rejected'
                 ? profile.rejectionReason || 'Please review your uploaded documents and resubmit.'
-                : 'Our safety compliance team is verifying your Driving Licence with RTO registries. Estimated turnaround: 24-48 hours.'}
+                : 'Your application is pending review. No guaranteed review time is available.'}
             </Text>
 
             {/* Stepper progress for under_review */}
@@ -639,8 +639,8 @@ export default function DriverVerificationScreen() {
           {/* Privacy & Data Rights Links */}
           <View style={styles.privacyLinkRow}>
             {profile.status === 'approved' && profile.countryCode === 'FR' && (
-              <TouchableOpacity disabled={openingStripe} onPress={openDriverOnboarding} style={styles.privacyLinkBtn}>
-                <Text>{openingStripe ? 'Ouverture de Stripe…' : 'Configurer mes versements Stripe'}</Text>
+              <TouchableOpacity disabled={true} onPress={openDriverOnboarding} style={styles.privacyLinkBtn}>
+                <Text>{openingStripe ? 'Ouverture de Stripe…' : 'Versements indisponibles'}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity onPress={handleExportData} style={styles.privacyLinkBtn}>
@@ -1299,7 +1299,7 @@ const styles = StyleSheet.create({
     color: '#0F766E',
     fontWeight: '600',
   },
-  formScroll: {
+  formScroll: { width: '100%', maxWidth: 760, alignSelf: 'center',
     padding: 16,
     paddingBottom: 40,
   },
@@ -1801,7 +1801,7 @@ const styles = StyleSheet.create({
   },
   stepperLabelPending: {
     fontSize: 12.5,
-    color: '#94A3B8',
+    color: '#64748B',
   },
   actionPrimaryBtn: {
     flexDirection: 'row',

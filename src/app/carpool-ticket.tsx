@@ -117,7 +117,7 @@ export default function CarpoolTicketScreen() {
         <TouchableOpacity
           style={styles.safetyHeaderBtn}
           onPress={() => setIsSafetyVisible(true)}
-          accessibilityLabel="Open 24x7 Safety Hub"
+          accessibilityLabel="Open travel safety"
         >
           <Ionicons name="shield-checkmark" size={18} color="#059669" />
           <Text style={styles.safetyHeaderBtnText}>Safety</Text>
@@ -227,7 +227,7 @@ export default function CarpoolTicketScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.pinSmallLabel}>SECURE BOARDING PIN</Text>
-              <Text style={styles.pinNumber}>{ticket.boardingPin || '4821'}</Text>
+              <Text style={styles.pinNumber}>{ticket.boardingPin || 'Unavailable'}</Text>
             </View>
             <View style={styles.pinShieldPill}>
               <Ionicons name="shield-checkmark" size={12} color="#059669" />
@@ -399,9 +399,9 @@ export default function CarpoolTicketScreen() {
             <Ionicons name="shield-checkmark" size={22} color="#059669" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.safetyTitle}>Nexora 24x7 Safety Protection</Text>
+            <Text style={styles.safetyTitle}>Travel safety</Text>
             <Text style={styles.safetySub}>
-              Share live trip, trigger emergency SOS, or record audio shield anytime.
+              Share your itinerary or contact emergency services.
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#059669" />
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
     fontWeight: typography.fontWeights.bold,
     color: '#059669',
   },
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 720, alignSelf: 'center',
     padding: spacing.lg,
     paddingBottom: spacing.huge,
   },

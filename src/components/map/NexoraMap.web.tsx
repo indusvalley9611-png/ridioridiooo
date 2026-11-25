@@ -149,14 +149,15 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
     var countryBounds = L.latLngBounds(${boundsJson});
     var map = L.map('map', {
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
       minZoom: ${minZoom},
       maxBounds: countryBounds,
       maxBoundsViscosity: 0.8
     }).setView([${centerLat}, ${centerLng}], ${zoom});
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
     L.control.zoom({ position: 'topright' }).addTo(map);

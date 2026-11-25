@@ -441,7 +441,7 @@ export default function LocationSearchScreen() {
                   ? 'Départ (ex. Paris, Lyon, 05350 Saint-Véran...)'
                   : 'Pickup location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={pickupText}
               onChangeText={handlePickupChange}
               onFocus={() => {
@@ -503,7 +503,7 @@ export default function LocationSearchScreen() {
                   ? 'Destination (ex. Marseille, Nice, Chamonix...)'
                   : 'Drop location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={dropText}
               onChangeText={handleDropChange}
               onFocus={() => {
@@ -894,7 +894,7 @@ const styles = StyleSheet.create({
   },
 
   /* Location FlatList */
-  listContent: {
+  listContent: { width: '100%', maxWidth: 800, alignSelf: 'center',
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl,
   },
@@ -939,7 +939,7 @@ const styles = StyleSheet.create({
     borderColor: '#DBEAFE',
   },
   districtBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: '#2563EB',
   },

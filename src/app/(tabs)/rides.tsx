@@ -417,7 +417,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>
@@ -448,7 +448,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   },
 
   // ── Scroll ──
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 800, alignSelf: 'center',
     padding: spacing.lg,
     paddingBottom: spacing.huge,
     flexGrow: 1,
@@ -699,7 +699,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   carInfo: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textTertiary,
     marginTop: 1,
   },
@@ -712,7 +712,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   bookingCode: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.semibold,
     color: colors.info,
     marginTop: 2,

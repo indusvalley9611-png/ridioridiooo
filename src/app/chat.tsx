@@ -24,7 +24,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
 import type { ChatMessage, CarpoolRide } from '@/models/carpool';
-import { triggerHaptic } from '@/utils/haptics';
 
 // ─── Quick Reply Chips ────────────────────────────────────────────────────────
 const QUICK_CHIPS = [
@@ -68,19 +67,19 @@ function groupMessagesByTime(messages: ChatMessage[]): MessageGroup[] {
 export default function ChatScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ rideId?: string }>();
-  const rideId = params.rideId || 'cpr-001';
+  const rideId = params.rideId || '';
 
   const [ride, setRide] = useState<CarpoolRide | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
-  const [isSending, setIsSending] = useState(false);
+  const isSending = false;
   const scrollRef = useRef<any>(null);
 
   useEffect(() => {
     let isMounted = true;
     (async () => {
       const rideData = await CarpoolService.getRideById(rideId);
-      const chatHistory = await CarpoolService.getChatMessages(rideId);
+      const chatHistory: ChatMessage[] = []; // Messaging service not verified.
       if (isMounted) {
         setRide(rideData);
         setMessages(chatHistory);
@@ -94,27 +93,8 @@ export default function ChatScreen() {
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
     if (!text || isSending) return;
+    Alert.alert('Messaging unavailable', 'Driver messaging is not available yet. No message was sent.');
 
-    triggerHaptic.impactLight();
-    setInputText('');
-    setIsSending(true);
-
-    try {
-      const { userMessage, replyMessage } = await CarpoolService.sendMessage(rideId, text);
-      setMessages((prev) => [...prev, userMessage]);
-
-      if (replyMessage) {
-        setTimeout(() => {
-          setMessages((prev) => [...prev, replyMessage]);
-          scrollRef.current?.scrollToEnd({ animated: true });
-        }, 1200);
-      }
-    } finally {
-      setIsSending(false);
-      setTimeout(() => {
-        scrollRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    }
   };
 
   const handleCall = () => {
@@ -124,7 +104,7 @@ export default function ChatScreen() {
         Alert.alert('Host Phone', `Call ${driverName} at ${phone}`);
       });
     } else {
-      Alert.alert('Host Phone', 'Host phone contact is shared upon booking confirmation.');
+      Alert.alert('Host Phone', 'Driver contact is not available here.');
     }
   };
 
@@ -166,7 +146,7 @@ export default function ChatScreen() {
           <Text style={styles.driverNameText}>{driverName}</Text>
           <View style={styles.onlineRow}>
             <View style={styles.onlineDot} />
-            <Text style={styles.onlineText}>Online</Text>
+            <Text style={styles.onlineText}>Messaging unavailable</Text>
             <Text style={styles.carInfoText} numberOfLines={1}>
               {' · '}
               {carInfo}
@@ -196,7 +176,7 @@ export default function ChatScreen() {
           <View style={styles.safetyNotice}>
             <Ionicons name="lock-closed" size={12} color={colors.success} />
             <Text style={styles.safetyNoticeText}>
-              End-to-end encrypted carpool chat. Never share private bank OTPs.
+              Driver messaging is not available yet. Never share private bank OTPs.
             </Text>
           </View>
 
@@ -269,6 +249,7 @@ export default function ChatScreen() {
               <TouchableOpacity
                 key={idx}
                 style={styles.chip}
+                disabled
                 onPress={() => handleSend(chip)}
                 activeOpacity={0.75}
               >
@@ -284,7 +265,8 @@ export default function ChatScreen() {
             style={styles.input}
             value={inputText}
             onChangeText={setInputText}
-            placeholder={`Message ${driverName}...`}
+            placeholder="Messaging unavailable"
+            editable={false}
             placeholderTextColor={colors.textTertiary}
             multiline
             maxLength={300}
@@ -292,7 +274,7 @@ export default function ChatScreen() {
           <TouchableOpacity
             style={[styles.sendBtn, !inputText.trim() && styles.sendBtnDisabled]}
             onPress={() => handleSend()}
-            disabled={!inputText.trim() || isSending}
+            disabled
           >
             <Ionicons name="arrow-up" size={20} color={colors.accentText} />
           </TouchableOpacity>

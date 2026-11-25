@@ -167,7 +167,7 @@ function RideCard({ ride, onPress }: RideCardProps) {
           <Text style={cardStyles.perSeat}>per seat</Text>
           {(ride.currency === 'EUR' || ride.country === 'FR') && (
             <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, marginTop: 2 }}>
-              <Text style={{ fontSize: 9, fontWeight: '700', color: '#B45309' }}>10 % Acompte</Text>
+              <Text style={{ fontSize: 9, fontWeight: '700', color: '#B45309' }}>Paiement indisponible</Text>
             </View>
           )}
         </View>
@@ -305,7 +305,7 @@ const cardStyles = StyleSheet.create({
     borderRadius: borderRadius.pill,
   },
   seatsBadgeLow: { backgroundColor: '#FFFBEB' },
-  seatsText: { fontSize: 10, fontWeight: typography.fontWeights.semibold, color: colors.textSecondary },
+  seatsText: { fontSize: 12, fontWeight: typography.fontWeights.semibold, color: colors.textSecondary },
   seatsTextLow: { color: '#D97706' },
   amenityScroll: { flex: 1 },
   amenityChip: {
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   dateChipActive: { backgroundColor: colors.primary },
-  dateChipDay: { fontSize: 10, fontWeight: typography.fontWeights.semibold, color: colors.textTertiary },
+  dateChipDay: { fontSize: 12, fontWeight: typography.fontWeights.semibold, color: colors.textTertiary },
   dateChipDayActive: { color: colors.accent },
   dateChipNum: {
     fontSize: typography.fontSizes.xs, fontWeight: typography.fontWeights.heavy,
@@ -639,8 +639,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: 5,
     borderRadius: borderRadius.pill,
   },
-  safetyText: { fontSize: 10, color: '#065F46', fontWeight: typography.fontWeights.medium, flex: 1 },
-  listContent: { padding: spacing.lg, paddingBottom: spacing.huge },
+  safetyText: { fontSize: 12, color: '#065F46', fontWeight: typography.fontWeights.medium, flex: 1 },
+  listContent: { width: '100%', maxWidth: 850, alignSelf: 'center', padding: spacing.lg, paddingBottom: spacing.huge },
   emptyContainer: {
     flex: 1, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: spacing.xxl,

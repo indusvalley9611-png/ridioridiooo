@@ -243,7 +243,7 @@ export default function AdminDriversScreen() {
                   <Text style={{ fontSize: 20, fontWeight: '800', color: '#059669', marginTop: 4 }}>
                     €{financeStats?.total_advances_collected?.toFixed(2) || '0.00'}
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Frais Nexora perçus</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Frais Nexora perçus</Text>
                 </View>
 
                 <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
@@ -251,7 +251,7 @@ export default function AdminDriversScreen() {
                   <Text style={{ fontSize: 20, fontWeight: '800', color: '#DC2626', marginTop: 4 }}>
                     €{financeStats?.total_refunds_processed?.toFixed(2) || '0.00'}
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Annulations &gt;= 24h</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Annulations &gt;= 24h</Text>
                 </View>
               </View>
 
@@ -261,7 +261,7 @@ export default function AdminDriversScreen() {
                   <Text style={{ fontSize: 20, fontWeight: '800', color: '#0284C7', marginTop: 4 }}>
                     €{financeStats?.net_platform_fees?.toFixed(2) || '0.00'}
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Revenu net conservé</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Revenu net conservé</Text>
                 </View>
 
                 <View style={[styles.statBox, { flex: 1, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' }]}>
@@ -269,7 +269,7 @@ export default function AdminDriversScreen() {
                   <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A', marginTop: 4 }}>
                     {financeStats?.total_confirmed_bookings || 0}
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>Trajets confirmés</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>Trajets confirmés</Text>
                 </View>
               </View>
 
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   headerSubtitle: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
     color: '#0D9488',
     letterSpacing: 0.6,
@@ -603,7 +603,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 4,
   },
-  listContent: {
+  listContent: { width: '100%', maxWidth: 1120, alignSelf: 'center',
     padding: 16,
     gap: 14,
     paddingBottom: 40,
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E0F2FE',
   },
   statusBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     color: '#475569',
   },
