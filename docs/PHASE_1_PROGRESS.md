@@ -92,6 +92,14 @@ Production advisor: driver_public_profiles security-definer view; six mutable se
 
 Phase 1 incomplete. No production database writes, migrations, merges, deployments or local OS changes performed in this continuation. Next safe work: validate existing branch CI, prepare and verify isolated backup/restore and migration reconciliation, and recover local Codex status. Do not release to production until gates pass.
 
+## Owner-scoped payment receipt correction — 26 November 2026
+
+- Staging catalog review found that `payments` still has the intended `authenticated` owner-only SELECT policy (`auth.uid()::text = user_id`), but the table-level SELECT grant had been removed incidentally by the direct-write hardening migration. France payments remain feature-gated; this correction restores receipt/history visibility only for a legitimate owner.
+- Added forward migration `20261126103000_restore_owner_scoped_payment_receipts.sql`: it grants authenticated SELECT and explicitly revokes INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER. It was applied to isolated staging only; production is unchanged.
+- A rollback-only staged synthetic probe confirmed the authenticated owner saw one of its own receipts, saw zero receipts owned by a second identity, and had no payment INSERT/UPDATE/DELETE privilege. The test transaction rolled back.
+- The recovery rehearsal was rerun because this forward migration was added. It passed with the isolated recovered production baseline unchanged: 11 public tables, 25 public policies and 2 migration-history rows.
+- Legacy `public.bookings` was also rechecked in staging: authenticated has SELECT only, with the `Participants can read legacy bookings` policy restricting rows to the passenger or the ride driver. No authenticated INSERT, UPDATE or DELETE table privilege is present. Runtime adversarial participant tests remain a required staging gate.
+
 References: [backup and restore](https://supabase.com/docs/guides/platform/backups), [security advisor](https://supabase.com/docs/guides/database/database-linter).
 
 ## Continuation: authorization test hardening and schema reconciliation
