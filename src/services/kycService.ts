@@ -438,7 +438,10 @@ class KycService {
             user_id: merged.userId,
             license_number: merged.drivingLicenseNumber || 'DRAFT',
             license_doc_url: null,
-            verification_status: 'draft',
+            country_code: merged.countryCode,
+            // The live schema only permits pending/verified/rejected. Draft
+            // is a device-local workflow state, never a database status.
+            verification_status: 'pending',
             updated_at: new Date().toISOString(),
           });
         } catch {
@@ -756,7 +759,8 @@ class KycService {
           user_id: userId,
           license_number: newProfile.drivingLicenseNumber,
           license_doc_url: licensePath || null,
-          verification_status: 'under_review',
+          country_code: data.countryCode,
+          verification_status: 'pending',
           rating: 0,
           trips_completed: 0,
         });

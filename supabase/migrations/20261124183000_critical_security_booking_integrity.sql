@@ -3,6 +3,15 @@
 
 begin;
 
+-- Persist the selected operating market so server policies can prevent a
+-- verified driver from publishing rides in the other country.
+alter table public.profiles
+  add column if not exists country_code text check (country_code in ('IN', 'FR'));
+alter table public.driver_profiles
+  add column if not exists country_code text check (country_code in ('IN', 'FR'));
+create index if not exists driver_profiles_country_code_idx
+  on public.driver_profiles (country_code);
+
 -- Durable, replay-safe identifiers for payment and booking operations.
 alter table public.carpool_bookings
   add column if not exists idempotency_key text;
@@ -412,6 +421,7 @@ create policy "Verified drivers can publish rides"
       select 1 from public.driver_profiles dp
       where dp.user_id = (select auth.uid())
         and dp.verification_status in ('approved', 'verified')
+        and dp.country_code = public.rides.country_code
     )
   );
 drop policy if exists "Drivers can update own rides" on public.rides;

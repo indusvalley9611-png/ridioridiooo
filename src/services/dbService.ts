@@ -63,7 +63,7 @@ class DbService {
             fullName: data.full_name || '',
             email: data.email || '',
             avatarUrl: data.avatar_url || '',
-            country: data.country || 'IN',
+            country: data.country_code || 'IN',
             isPhoneVerified: true,
             createdAt: data.created_at,
           };
@@ -122,6 +122,7 @@ class DbService {
           full_name: profile.fullName || 'Passenger',
           email: profile.email || null,
           avatar_url: profile.avatarUrl || null,
+          country_code: profile.country || 'IN',
           updated_at: new Date().toISOString(),
         });
       } catch {
