@@ -68,9 +68,13 @@ export const Input: React.FC<InputProps> = ({
             onBlur?.(e);
           }}
           {...props}
+          accessibilityLabel={props.accessibilityLabel || label || props.placeholder}
+          accessibilityHint={error || helperText || props.accessibilityHint}
         />
         {value && onClear ? (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={label ? `Clear ${label}` : 'Clear input'}
             onPress={onClear}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.clearButton}
@@ -81,7 +85,7 @@ export const Input: React.FC<InputProps> = ({
         {rightIcon ? <View style={styles.rightIconContainer}>{rightIcon}</View> : null}
       </View>
       {error ? (
-        <Text style={styles.errorText}>{error}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
       ) : helperText ? (
         <Text style={styles.helperText}>{helperText}</Text>
       ) : null}
@@ -105,7 +109,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: borderRadius.lg,
     paddingHorizontal: spacing.md,
   },
@@ -137,7 +141,8 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
+    minWidth: 0,
     fontSize: typography.fontSizes.base,
     color: colors.textPrimary,
     paddingVertical: 0,

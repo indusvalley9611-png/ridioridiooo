@@ -62,7 +62,7 @@ export default function RootLayout() {
         meta.name = 'viewport';
         document.head.appendChild(meta);
       }
-      meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+      meta.content = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
 
       const styleId = 'nexora-global-mobile-viewport-reset';
       let styleTag = document.getElementById(styleId) as HTMLStyleElement | null;
@@ -72,6 +72,10 @@ export default function RootLayout() {
         styleTag.textContent = `
           :root {
             --app-height: 100dvh;
+          }
+          :focus-visible { outline: 3px solid #047857; outline-offset: 2px; }
+          @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
           }
           html {
             height: 100%;
