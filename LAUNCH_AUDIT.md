@@ -135,3 +135,5 @@ These are current deployed scores unless stated otherwise. “Source target” m
 
 
 - `INDIA_RELEASE_RUNBOOK.md` now records owner-gated staging prerequisites, backup/PITR and logical-dump verification, migration sequencing, rollback criteria, health/RLS smoke checks and monitoring/incident requirements. It is preparation only; no production migration or restore was executed.
+
+- Backend CI run #52 also built the root `Dockerfile` on Linux without publishing it; the container build passed before the 88-test, HTTP smoke and isolated migration/RLS checks.
