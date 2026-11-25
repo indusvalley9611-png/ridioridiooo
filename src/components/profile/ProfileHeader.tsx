@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,7 @@ interface ProfileHeaderProps {
   avatarUrl?: string;
   isVerified: boolean;
   memberSince?: string;
-  tripsCount?: number;
+  tripsCount?: number | null;
   rating?: number | null;
   onAvatarPress: () => void;
   onSaveName: (name: string) => Promise<boolean>;
@@ -31,8 +31,8 @@ export function ProfileHeader({
   displayPhone,
   avatarUrl,
   isVerified,
-  memberSince = 'Nov 2026',
-  tripsCount = 0,
+  memberSince = '—',
+  tripsCount = null,
   rating = null,
   onAvatarPress,
   onSaveName,
@@ -44,10 +44,10 @@ export function ProfileHeader({
   const [isSaving, setIsSaving] = useState(false);
 
   // Animations
-  const animatedProgress = useRef(new Animated.Value(0)).current;
+  const [animatedProgress] = useState(() => new Animated.Value(0));
   const [strokeOffset, setStrokeOffset] = useState(276); // 2 * PI * 44 = 276.46
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const statsScale = useRef(new Animated.Value(0.95)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [statsScale] = useState(() => new Animated.Value(0.95));
 
   // Calculate profile completion percentage
   let completionScore = 20; // Base account
@@ -62,8 +62,11 @@ export function ProfileHeader({
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
   useEffect(() => {
-    setNameInput(displayName);
-  }, [displayName]);
+    if (!isEditingName) {
+      const timer = setTimeout(() => setNameInput(displayName), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [displayName, isEditingName]);
 
   useEffect(() => {
     Animated.parallel([
@@ -94,7 +97,7 @@ export function ProfileHeader({
     return () => {
       animatedProgress.removeListener(id);
     };
-  }, [completionScore]);
+  }, [completionScore, CIRCUMFERENCE, animatedProgress, fadeAnim, statsScale]);
 
   const handleSaveInlineName = async () => {
     if (!nameInput.trim()) return;
@@ -278,7 +281,7 @@ export function ProfileHeader({
         {completionScore < 100 && (
           <Text style={styles.completionHint}>
             {!avatarUrl
-              ? 'Add a photo to get 3x more ride requests'
+              ? 'Add a photo to personalize your profile'
               : !isVerified
               ? 'Verify your ID to unlock instant bookings'
               : 'Your profile is nearly complete!'}
@@ -289,7 +292,7 @@ export function ProfileHeader({
       {/* ── 3 EVENLY SPACED STAT TILES ── */}
       <Animated.View style={[styles.statsRow, { transform: [{ scale: statsScale }] }]}>
         <View style={styles.statTile}>
-          <Text style={styles.statTileNumber}>{tripsCount}</Text>
+          <Text style={styles.statTileNumber}>{tripsCount ?? '—'}</Text>
           <Text style={styles.statTileLabel}>Trips</Text>
         </View>
 
@@ -508,7 +511,7 @@ const styles = StyleSheet.create({
   },
   completionHint: {
     fontSize: 11.5,
-    color: '#94A3B8',
+    color: '#64748B',
     marginTop: 6,
     textAlign: 'center',
   },

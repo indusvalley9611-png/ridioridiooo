@@ -13,6 +13,9 @@ export default function TabLayout() {
   const desktop = Platform.OS === 'web' && width >= 1024;
 
   const tabBarStyle = useMemo(() => {
+    if (desktop) {
+      return [styles.tabBar, { width: 192, paddingTop: 24, paddingBottom: 16, borderRightWidth: 1, borderRightColor: colors.border }];
+    }
     if (Platform.OS === 'web') {
       return [
         styles.tabBar,
@@ -32,7 +35,7 @@ export default function TabLayout() {
         paddingBottom: safeBottom,
       },
     ];
-  }, [insets.bottom]);
+  }, [insets.bottom, desktop]);
 
   return (
     <Tabs

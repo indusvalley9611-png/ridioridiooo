@@ -312,7 +312,7 @@ export default function WelcomeScreen() {
               <>
                 {/* Title */}
                 <View style={styles.titleSection}>
-                  <Text style={styles.headline}>One last thing</Text>
+                  <Text style={styles.headline}>Welcome to NEXORA</Text>
                   <Text style={styles.subheadline}>
                     Verify your phone number to book and offer rides
                   </Text>
@@ -337,7 +337,7 @@ export default function WelcomeScreen() {
                     <TextInput
                       style={styles.textInput}
                       placeholder={selectedCountryCode === 'FR' ? 'ex. Jean Dupont' : 'e.g. Rahul Sharma'}
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={fullName}
                       onChangeText={(t) => {
                         setFullName(t);
@@ -445,7 +445,7 @@ export default function WelcomeScreen() {
                     <TextInput
                       style={styles.phoneTextInput}
                       placeholder={selectedCountryCode === 'FR' ? '6 12 34 56 78' : '98765 43210'}
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={phoneNumber}
                       onChangeText={handlePhoneChange}
                       onFocus={() => setFocusedField('phone')}
@@ -468,7 +468,7 @@ export default function WelcomeScreen() {
                     <TextInput
                       style={styles.textInput}
                       placeholder="If a friend invited you"
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={inviteCode}
                       onChangeText={setInviteCode}
                       onFocus={() => setFocusedField('invite')}
@@ -555,6 +555,7 @@ export default function WelcomeScreen() {
                       value={digit}
                       onChangeText={(text) => handleOtpChange(text, index)}
                       onKeyPress={(e) => handleOtpKeyPress(e, index)}
+                      accessibilityLabel={`Verification digit ${index + 1} of 6`}
                       keyboardType="number-pad"
                       maxLength={6}
                       textAlign="center"
@@ -660,7 +661,7 @@ const styles = StyleSheet.create({
   },
   mainCard: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 480,
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingHorizontal: 20,
@@ -700,7 +701,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   errorBannerText: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: '#DC2626',
     fontWeight: '500',
     flex: 1,
@@ -886,8 +887,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   privacyNote: {
-    fontSize: 11.5,
-    color: '#94A3B8',
+    fontSize: 13,
+    color: '#64748B',
     textAlign: 'center',
     lineHeight: 16,
     marginTop: 14,
@@ -929,10 +930,13 @@ const styles = StyleSheet.create({
   otpRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 6,
     marginVertical: 18,
   },
   otpBox: {
-    width: 44,
+    flex: 1,
+    minWidth: 0,
+    maxWidth: 52,
     height: 52,
     borderRadius: 12,
     borderWidth: 1.5,
@@ -958,7 +962,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
   otpError: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: '#DC2626',
     textAlign: 'center',
     marginBottom: 12,
@@ -977,6 +981,6 @@ const styles = StyleSheet.create({
   resendTimer: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#64748B',
   },
 });

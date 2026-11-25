@@ -353,7 +353,7 @@ export default function PublishRideScreen() {
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.headerSubtitle}>SHARE EMPTY CAR SEATS • EARN CASH</Text>
+              <Text style={styles.headerSubtitle}>SHARE YOUR JOURNEY • SPLIT TRAVEL COSTS</Text>
               <Text style={styles.headerTitle}>{t('publish_ride')}</Text>
             </View>
             <View style={styles.iconCircle}>
@@ -870,7 +870,7 @@ export default function PublishRideScreen() {
             <View style={styles.switchRow}>
               <View>
                 <Text style={styles.switchLabel}>{t('max_two_back')}</Text>
-                <Text style={styles.switchDesc}>Guarantees extra elbow room</Text>
+                <Text style={styles.switchDesc}>Share your seating preference</Text>
               </View>
               <Switch value={maxTwoInBack} onValueChange={setMaxTwoInBack} trackColor={{ true: colors.primary }} />
             </View>
@@ -924,7 +924,7 @@ const styles = StyleSheet.create({
   keyboardView: {
     flex: 1,
   },
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 800, alignSelf: 'center',
     padding: spacing.lg,
     paddingBottom: spacing.huge,
   },
@@ -935,7 +935,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   headerSubtitle: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.heavy,
     color: colors.textSecondary,
     letterSpacing: 1,
@@ -986,12 +986,12 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.pill,
   },
   complianceChipText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: '#059669',
   },
   hintBadge: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: colors.textSecondary,
     backgroundColor: colors.surfaceMuted,
@@ -1009,7 +1009,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   subtext: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textSecondary,
     marginTop: 4,
   },
@@ -1180,7 +1180,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   switchDesc: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textSecondary,
   },
 
@@ -1281,7 +1281,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.pill,
   },
   gateStatusBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: typography.fontWeights.bold,
     color: '#0284C7',
   },
@@ -1360,7 +1360,7 @@ const styles = StyleSheet.create({
     color: '#065F46',
   },
   countryToggleSub: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textTertiary,
     marginTop: 1,
   },
