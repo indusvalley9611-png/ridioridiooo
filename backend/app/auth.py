@@ -13,6 +13,7 @@ Cryptographically verifies Supabase JWTs:
 import logging
 from typing import Any
 
+import httpx
 import jwt
 from fastapi import Depends, Header, HTTPException, status
 from jwt import PyJWKClient, PyJWKClientError, PyJWTError
@@ -226,6 +227,34 @@ def verify_supabase_jwt(token: str) -> dict[str, Any]:
     return payload
 
 
+def require_hosted_verified_email(token: str, subject: str) -> dict[str, Any]:
+    """Confirm the identity with hosted Auth; never trust editable profile metadata."""
+    key = settings.SUPABASE_SERVICE_ROLE_KEY
+    if not key:
+        raise HTTPException(status_code=503, detail="Identity verification unavailable.")
+    try:
+        response = httpx.get(
+            f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
+            headers={"apikey": key.get_secret_value(), "Authorization": f"Bearer {token}"},
+            timeout=5.0,
+        )
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=401, detail="Session is no longer valid.")
+        response.raise_for_status()
+        identity = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Identity verification unavailable.") from exc
+    if (
+        not isinstance(identity, dict)
+        or identity.get("id") != subject
+        or identity.get("is_anonymous")
+        or not identity.get("email")
+        or not identity.get("email_confirmed_at")
+    ):
+        raise HTTPException(status_code=403, detail="Verified email is required for India access.")
+    return identity
+
+
 def get_current_user(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> AuthenticatedUser:
@@ -249,11 +278,17 @@ def get_current_user(
     payload = verify_supabase_jwt(token)
 
     sub = str(payload["sub"]).strip()
-    phone = payload.get("phone") or payload.get("user_metadata", {}).get("phone")
-    email = payload.get("email") or payload.get("user_metadata", {}).get("email")
+    phone = payload.get("phone")
+    email = payload.get("email")
     role = payload.get("role", "authenticated")
     app_metadata = payload.get("app_metadata", {})
     user_metadata = payload.get("user_metadata", {})
+    if settings.ENVIRONMENT in {"staging", "production"}:
+        identity = require_hosted_verified_email(token, sub)
+        phone = identity.get("phone") if identity.get("phone_confirmed_at") else None
+        email = identity["email"]
+        app_metadata = identity.get("app_metadata") or {}
+        user_metadata = identity.get("user_metadata") or {}
 
     return AuthenticatedUser(
         user_id=sub,

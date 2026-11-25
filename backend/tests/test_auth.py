@@ -1,7 +1,11 @@
 """Tests for Supabase JWT verification, algorithm confusion defense, and /auth/me."""
 
+import httpx
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.app.auth import require_hosted_verified_email
 from backend.tests.conftest import create_test_token
 
 
@@ -120,3 +124,22 @@ def test_admin_role_enforcement(client: TestClient, auth_headers, admin_headers)
     # Admin
     res_ok = client.get("/api/v1/admin/analytics", headers=admin_headers)
     assert res_ok.status_code == 200
+
+
+def test_hosted_email_only_identity(monkeypatch):
+    """An email-only account must work without a confirmed phone."""
+    identity = {"id": "driver", "email": "driver@example.invalid", "email_confirmed_at": "2026-11-25T00:00:00Z"}
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: httpx.Response(200, json=identity, request=httpx.Request("GET", "https://test.supabase.co/auth/v1/user")))
+    assert require_hosted_verified_email("test-token", "driver") == identity
+
+
+@pytest.mark.parametrize("identity", [
+    {"id": "driver", "phone": "+919876543210", "phone_confirmed_at": "2026-11-25T00:00:00Z"},
+    {"id": "driver", "email": "driver@example.invalid", "user_metadata": {"email_confirmed_at": "fake"}},
+    {"id": "different", "email": "driver@example.invalid", "email_confirmed_at": "2026-11-25T00:00:00Z"},
+])
+def test_hosted_rejects_phone_only_or_unverified_identity(monkeypatch, identity):
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: httpx.Response(200, json=identity, request=httpx.Request("GET", "https://test.supabase.co/auth/v1/user")))
+    with pytest.raises(HTTPException) as exc:
+        require_hosted_verified_email("test-token", "driver")
+    assert exc.value.status_code == 403
