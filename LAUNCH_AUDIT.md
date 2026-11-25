@@ -8,6 +8,8 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
+- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v2.bundle`.
+- Shell push to the existing PR branch was attempted and blocked by DNS/proxy resolution; the remote PR branch remains at `de3a952`.
 
 ## Day 1 findings (2026-11-24)
 
@@ -36,6 +38,8 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 6. Removed application fallbacks that could create synthetic users, rides, bookings or payment confirmation after failed server writes.
 7. Removed hard-coded client fallback credentials and the external QR credential leak.
 8. Changed rate-limit bucketing to avoid trusting unverified JWT claims; CORS no longer enables credentials when only bearer authentication is used.
+9. Added persistent client idempotency keys for India and France booking retries, server-side idempotency rechecks after ride locks, and an India RPC idempotency parameter.
+10. Added mandatory frontend CI for lint, typecheck, source validation, and web export.
 
 ## Verification record
 
@@ -49,7 +53,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 | `npm run lint` | Failed: 50 errors and 56 warnings across existing UI/components, primarily React hook/ref rules. This is a release blocker. |
 | `git diff --check` | Passed at the recorded checkpoint. |
 | Supabase schema/function/policy inspection | Completed read-only against project `lfwxqepehebkzsnrdfkw`; no duplicate payment transaction IDs or duplicate booking PaymentIntent IDs were found. |
-| Python backend tests | Not run: the isolated dependency installation did not materialize in the workspace and the generated partial virtual environment was removed. This must be resolved before merge. |
+| Python backend tests | Previously passed: 86 tests. A later local rerun intermittently hung in TestClient before request completion; no backend Python source changed in the idempotency batch. Investigate before merge. |
 | Full Expo lint/build | Build passed; lint remains failing as described above. |
 | Database migration on branch | Not yet run. Branch creation incurs cost and requires explicit confirmation. |
 | Stripe sandbox payment flow | Not run; payment feature intentionally disabled. |
@@ -82,4 +86,10 @@ These are current deployed scores unless stated otherwise. “Source target” m
 5. Add server-enforced operating-country claims/profile data before releasing cross-market search.
 6. Fix Expo-compatible dependency advisories; run full frontend/backend test, accessibility, mobile, load and deployment checks.
 7. Obtain qualified legal/privacy/financial review. This repository audit does not establish compliance with GDPR, Indian privacy law, transport rules, payment rules or consumer-protection requirements.
+
+## Backup and remote verification (2026-11-25)
+
+- `backup/main-20261125` points to `bf14066`.
+- Bundle verification passed for `ridioridiooo-audit-backup-20261125-v2.bundle`; it contains `main`, the local audit branch through `72440ce`, and the existing PR branch tip.
+- GitHub API verification confirms PR #4 branch `codex/launch-hardening-day1` remains at `de3a952`; no merge or force-push was performed.
 
