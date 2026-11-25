@@ -111,4 +111,16 @@ These are current deployed scores unless stated otherwise. “Source target” m
 - No hosted Supabase staging project exists under the current free-plan project cap. The production project remains unchanged; the migration has not been applied. Live advisor findings and leaked-password-protection configuration therefore remain launch blockers.
 - Authenticated passenger, driver, booking, cancellation and admin E2E against a real backend were not claimed: no staging backend URL/test accounts are connected, and the Vercel deployment is frontend-only. The CI suite and isolated database smoke cover server invariants but do not replace authenticated production-like E2E.
 
+## India release gate re-check (2026-11-25)
+
+- PR #4 head is `dbb787eeb4a1a515b2565d59d3625161a0dac075`. GitHub Actions run #43 (`Backend CI`) and run #28 (`Frontend CI`) both completed successfully; their names exactly match the active `Protect main` ruleset required checks. Main remains unchanged at `bf14066`.
+- Backend CI now includes an actual Linux Uvicorn HTTP smoke using test JWTs: readiness/health, unauthenticated rejection, passenger booking and retry idempotency, ownership isolation, cancellation/duplicate cancellation, India geofence, and admin authorization all passed. The isolated PostgreSQL smoke also passed migration upgrade/downgrade/upgrade, RLS, KYC, overbooking and seat restoration checks. This is isolated CI, not hosted staging.
+- Vercel deployment `dpl_87fHDZXNKQanYZH7LGSDZJ4NALWr` is `READY` at `https://ridioridiooo-4gz921d86-indusvalley9611-png.vercel.app/` and reports the exact PR SHA above. Root fetch returned HTTP 200 and the Expo web export title. The project is frontend-only; `/health` and `/admin` are static fallback pages, not backend/admin APIs.
+- The server now rejects India rides when either pickup or destination is outside India. Regression tests cover a Bengaluru-to-Paris destination and a non-India pickup. Client service fallbacks to the dead `onrender.com` backend were removed; missing backend configuration now fails closed.
+- Supabase project `lfwxqepehebkzsnrdfkw` still has no hosted branches; project cost is $0/month but the free plan provides no isolated branch here. The hardening migration remains unapplied to production. Security advisors still report the security-definer view, mutable search paths, executable security-definer functions, no policy on the France Stripe table, and leaked-password protection disabled. No production data or schema was changed.
+- No persistent backend preview is available through the connected Vercel project; `https://ridioridiooo.onrender.com/health` does not resolve and no Render authorization is connected. Hosted authenticated passenger/driver/admin E2E therefore remains an explicit blocker.
+- India legal/privacy/safety/operating questions are recorded in `INDIA_LEGAL_REVIEW.md` for qualified counsel. They are not claimed as resolved.
+
+**Decision:** India remains **NO-GO** for public commercial launch until a hosted staging Supabase/backend is authorized, the migration is applied and verified there, authenticated hosted E2E and backup/rollback/monitoring drills pass, and legal/privacy/operations owners sign off. PR #4 is **not yet technically safe to merge** despite green CI because these environment and operational gates remain open. France payments remain disabled.
+
 
