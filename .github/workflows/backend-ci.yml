@@ -51,6 +51,9 @@ jobs:
         run: |
           ruff check backend
 
+      - name: Build backend container (no push)
+        run: docker build --file Dockerfile --tag nexora-ride-ci:${{ github.sha }} .
+
       - name: Run Alembic migrations on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg2://nexora:nexora_ci_password@localhost:5432/nexora_test
