@@ -36,8 +36,8 @@ export function VerificationCard({
   const steps: StepItem[] = [
     {
       id: 'phone',
-      title: 'Phone Number',
-      reason: 'Used for phone sign-in',
+      title: 'Email verification',
+      reason: 'Used for secure account sign-in',
       status: hasPhone ? 'done' : 'pending',
     },
     {

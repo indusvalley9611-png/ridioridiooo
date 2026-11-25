@@ -9,8 +9,8 @@
  * 5. Optional invite code
  * 6. Send OTP with 30s resend timer
  * 7. 6 auto-advancing OTP digit boxes
- * 8. Real verification via Supabase / Twilio
- * 9. Persistent authenticated user session with verified phone number
+ * 8. Real email verification via Supabase / Brevo
+ * 9. Persistent authenticated user session with verified email and contact number
  * 10. 100% Free — Zero Subscription — No Hidden Fees
  */
 
@@ -36,7 +36,7 @@ import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
-import { EMAIL_OTP_ENABLED } from '@/services/dbService';
+import { FRANCE_SMS_ENABLED } from '@/services/dbService';
 import type { OtpChannel } from '@/services/authService';
 import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
@@ -94,7 +94,7 @@ export default function WelcomeScreen() {
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
-  const [channel, setChannel] = useState<OtpChannel>(EMAIL_OTP_ENABLED ? 'email' : 'sms');
+  const channel: OtpChannel = FRANCE_SMS_ENABLED && selectedCountryCode === 'FR' ? 'sms' : 'email';
   const [inviteCode, setInviteCode] = useState('');
 
   const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'email' | 'invite' | null>(null);
@@ -254,7 +254,7 @@ export default function WelcomeScreen() {
       try {
         await kycService.saveUserProfile({
           fullName: res.user?.fullName || '',
-          phone: res.user?.phone || '',
+          phone: res.user?.contactPhone || '',
           email: res.user?.email || '',
           country: res.user?.country === 'FR' ? 'FR' : 'IN',
         });
@@ -320,7 +320,7 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>One last thing</Text>
                   <Text style={styles.subheadline}>
-                    {EMAIL_OTP_ENABLED ? 'Verify your email or mobile number to sign in' : 'Verify your phone number to book and offer rides'}
+                    {channel === 'email' ? 'Verify your email to book and offer rides' : 'Verify your mobile number to sign in'}
                   </Text>
                 </View>
 
@@ -399,7 +399,7 @@ export default function WelcomeScreen() {
                       </View>
 
                       <View style={styles.modalList}>
-                        {COUNTRIES.map((c) => {
+                        {COUNTRIES.filter(c => c.code === 'IN' || FRANCE_SMS_ENABLED).map((c) => {
                           const isSelected = c.code === selectedCountryCode;
                           return (
                             <TouchableOpacity
@@ -436,18 +436,13 @@ export default function WelcomeScreen() {
                   </TouchableOpacity>
                 </Modal>
 
-                {EMAIL_OTP_ENABLED && <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
-                  {(['email', 'sms'] as const).map(method => <TouchableOpacity key={method} disabled={isLoading} accessibilityRole="button" accessibilityState={{ selected: channel === method }} onPress={() => { setChannel(method); setError(null); }} style={{ flex: 1, padding: 12, borderWidth: 1, borderColor: channel === method ? '#0284C7' : '#CBD5E1', borderRadius: 12 }}>
-                    <Text style={{ color: '#0F172A', textAlign: 'center', fontWeight: channel === method ? '700' : '400' }}>{method === 'email' ? 'Email OTP' : 'Mobile OTP'}</Text>
-                  </TouchableOpacity>)}
-                </View>}
                 {channel === 'email' ? (
                   <View style={styles.fieldGroup}>
                     <Text style={styles.fieldLabel}>Email address *</Text>
                     <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
                       <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
                     </View>
-                    <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
+                    <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers require document review and administrator approval.</Text>
                   </View>
                 ) : null}
                 <View style={styles.fieldGroup}>

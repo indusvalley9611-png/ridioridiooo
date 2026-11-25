@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
 import { legalService } from './legalService';
+import { authService } from './authService';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'FR';
@@ -465,22 +466,23 @@ class KycService {
     const empty: DriverKycProfile = { ...INITIAL_EMPTY_KYC, vehicle: { ...INITIAL_EMPTY_KYC.vehicle } };
     if (!isSupabaseConfigured()) return empty;
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      const identity = auth.user;
-      if (authError || !identity?.phone_confirmed_at || !identity.phone || identity.is_anonymous) return empty;
-      const country = identity.phone.replace(/\D/g, '').startsWith('33') ? 'FR' : 'IN';
+      const identity = await authService.getCurrentUser();
+      if (!identity || !identity.contactPhone || (identity.country !== 'IN' && identity.country !== 'FR')) return empty;
+      const country: CountryCode = identity.country;
+      const contact = identity.contactPhone;
       const { data, error } = await supabase.from('driver_profiles').select('*').eq('user_id', identity.id).maybeSingle();
       if (error) return empty;
       if (!data) {
         const draft = await this.getDraft();
-        return draft?.userId === identity.id ? { ...draft, status: 'draft' } : { ...empty, userId: identity.id, phone: identity.phone, countryCode: country };
+        return { ...(draft?.userId === identity.id ? draft : empty), userId: identity.id, phone: contact, email: identity.email || '', countryCode: country, status: 'draft' };
       }
       const details = data.kyc_details || {};
       const profile: DriverKycProfile = {
         ...empty,
         ...details,
         userId: identity.id,
-        phone: identity.phone,
+        phone: contact,
+        email: identity.email || '',
         countryCode: country,
         status: data.verification_status === 'pending' ? 'under_review' : data.verification_status === 'verified' ? 'approved' : data.verification_status,
         drivingLicenseNumber: data.license_number || '',
@@ -540,13 +542,13 @@ class KycService {
   }): Promise<{ success: boolean; profile?: DriverKycProfile; error?: string }> {
     const validationNotes: string[] = [];
     if (!isSupabaseConfigured()) return { success: false, error: 'Driver verification service is not configured.' };
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    const identity = auth.user;
-    if (authError || !identity?.phone_confirmed_at || !identity.phone || identity.is_anonymous || data.userId !== identity.id) {
-      return { success: false, error: 'Sign in with your verified phone before submitting.' };
+    const identity = await authService.getCurrentUser();
+    if (!identity || !identity.contactPhone || data.userId !== identity.id) {
+      return { success: false, error: 'Sign in and save your contact number before submitting.' };
     }
-    const digits = identity.phone.replace(/\D/g, '');
-    const accountCountry = digits.startsWith('33') ? 'FR' : digits.startsWith('91') ? 'IN' : null;
+    const accountCountry = identity.country;
+    const contact = identity.contactPhone;
+    if (accountCountry === 'IN' && (!identity.isEmailVerified || !identity.email || !/^\+91[6-9]\d{9}$/.test(contact))) return { success: false, error: 'Verified email and a valid contact number are required.' };
     if (accountCountry !== data.countryCode) return { success: false, error: 'Your account country does not match the application.' };
     if (!data.licenseDocBlob || !data.identityDocBlob || !data.rcDocBlob || !data.insuranceDocBlob || !data.selfieBlob) {
       return { success: false, error: 'Attach your licence, identity, registration, insurance and selfie files.' };
@@ -580,10 +582,10 @@ class KycService {
     }
     validationNotes.push(`Driver age validated: ${dobRes.age} years old (18+ requirement met)`);
 
-    if (!data.phone.trim() || data.phone.trim().length < 8) {
+    if (data.phone.trim() !== contact) {
       return { success: false, error: 'Valid mobile contact number is required.' };
     }
-    if (!data.email.trim() || !data.email.includes('@')) {
+    if (!data.email.trim() || !data.email.includes('@') || (accountCountry === 'IN' && data.email.trim().toLowerCase() !== identity.email?.toLowerCase())) {
       return { success: false, error: 'Valid contact email address is required.' };
     }
     if (!data.address.trim() || data.address.trim().length < 5) {
@@ -709,10 +711,10 @@ class KycService {
       userId,
       fullName: data.fullName.trim(),
       dateOfBirth: data.dateOfBirth,
-      email: data.email.trim(),
+      email: identity.email || data.email.trim(),
       address: data.address.trim(),
       city: data.city.trim(),
-      phone: identity.phone,
+      phone: contact,
       countryCode: data.countryCode,
       status: 'under_review',
       drivingLicenseNumber: dlResult.normalized,
@@ -775,8 +777,8 @@ class KycService {
 
     await this.saveUserProfile({
       fullName: data.fullName.trim(),
-      phone: data.phone.trim(),
-      email: data.email.trim(),
+      phone: contact,
+      email: identity.email || data.email.trim(),
     });
 
     return { success: true, profile: newProfile };

@@ -1,17 +1,17 @@
 /**
  * NEXORA RIDE — Real Production Authentication Service (Zero Demo Data)
  *
- * Implements real Phone OTP authentication using Supabase Auth & Twilio Verify:
- * - Real SMS OTP dispatch & verification
+ * Implements India email OTP via Supabase Auth and optional future France SMS:
+ * - Real email OTP dispatch & verification
  * - +91 default Indian phone validation & E.164 formatting
  * - Zero hardcoded demo bypasses (123456 / 999999 removed)
  * - Session restoration via Supabase + AsyncStorage
- * - Real user profile persistence with verified phone number
+ * - Real user profile persistence with verified email and separate contact number
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { dbService, DbUser, EMAIL_OTP_ENABLED } from './dbService';
+import { dbService, DbUser, FRANCE_SMS_ENABLED } from './dbService';
 
 export type OtpChannel = 'sms' | 'email';
 
@@ -47,7 +47,7 @@ class AuthService {
 
   async sendEmailOtp(rawEmail: string): Promise<SendOtpResult> {
     const email = rawEmail.trim().toLowerCase();
-    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    if (!isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       return { success: false, message: 'Email verification is unavailable or the email address is invalid.' };
     }
     try {
@@ -62,7 +62,7 @@ class AuthService {
 
   async verifyEmailOtp(rawEmail: string, enteredCode: string, userName?: string, countryCode = '+91', rawContactPhone = ''): Promise<VerifyOtpResult> {
     const email = rawEmail.trim().toLowerCase();
-    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(enteredCode.trim())) {
+    if (countryCode !== '+91' || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(enteredCode.trim())) {
       return { verified: false, error: 'Enter a valid email address and verification code.' };
     }
     let verifiedSession = false;
@@ -75,9 +75,10 @@ class AuthService {
       if (data.user.email?.toLowerCase() !== email) throw new Error('Email mismatch');
       const existing = await dbService.getUserProfile(data.user.id);
       const fullName = existing?.fullName && existing.fullName !== 'Passenger' ? existing.fullName : userName?.trim() || 'Passenger';
-      const country = existing?.country || (countryCode === '+33' ? 'FR' : 'IN');
-      const contactPhone = this.formatPhone(rawContactPhone, country === 'FR' ? '+33' : '+91');
-      if (!/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(contactPhone)) throw new Error('Valid contact number required');
+      if (existing?.country && existing.country !== 'IN') throw new Error('Account market does not match India.');
+      const country = 'IN';
+      const contactPhone = this.formatPhone(rawContactPhone, '+91');
+      if (!/^\+91[6-9]\d{9}$/.test(contactPhone)) throw new Error('Valid contact number required');
       const user = await dbService.upsertUserProfile({ id: data.user.id, phone: '', contactPhone, email, country, fullName });
       return { verified: true, user, token: data.session.access_token };
     } catch {
@@ -90,7 +91,7 @@ class AuthService {
 
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
     const phone = this.formatPhone(rawPhone, countryCode);
-    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone)) {
+    if (!FRANCE_SMS_ENABLED || countryCode !== '+33' || !isSupabaseConfigured() || !/^\+33[67]\d{8}$/.test(phone)) {
       return { success: false, message: 'Phone verification is unavailable or the mobile number is invalid.' };
     }
     try {
@@ -104,7 +105,7 @@ class AuthService {
 
   async verifyOtp(rawPhone: string, enteredCode: string, userName?: string, countryCode = '+91'): Promise<VerifyOtpResult> {
     const phone = this.formatPhone(rawPhone, countryCode);
-    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone) || !/^\d{6}$/.test(enteredCode.trim())) {
+    if (!FRANCE_SMS_ENABLED || countryCode !== '+33' || !isSupabaseConfigured() || !/^\+33[67]\d{8}$/.test(phone) || !/^\d{6}$/.test(enteredCode.trim())) {
       return { verified: false, error: 'Enter a valid mobile number and SMS verification code.' };
     }
     let verifiedSession = false;
@@ -139,11 +140,13 @@ class AuthService {
       const digits = identity.phone?.replace(/\D/g, '') || '';
       const phoneCountry = identity.phone_confirmed_at ? (/^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null) : null;
       const emailVerified = Boolean(identity.email && identity.email_confirmed_at);
-      if (!phoneCountry && !(EMAIL_OTP_ENABLED && emailVerified)) return null;
       const profile = await dbService.getUserProfile(identity.id);
-      const country = phoneCountry || profile?.country;
+      const country = profile?.country || phoneCountry;
       if (!profile || (country !== 'IN' && country !== 'FR')) return null;
-      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', contactPhone: phoneCountry ? '+' + digits : profile.contactPhone, email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
+      if (country === 'IN' && (!emailVerified || !/^\+91[6-9]\d{9}$/.test(profile.contactPhone || ''))) return null;
+      if (country === 'FR' && (!FRANCE_SMS_ENABLED || phoneCountry !== 'FR')) return null;
+      const contactPhone = country === 'FR' ? '+' + digits : profile.contactPhone;
+      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', contactPhone, email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry && contactPhone === '+' + digits), isEmailVerified: emailVerified };
     } catch {
       return null;
     }
