@@ -2,6 +2,23 @@
 
 This checkpoint resumes the interrupted Codex work, preserving [INDIA_PHASE1_AUDIT.md](INDIA_PHASE1_AUDIT.md). It is a read-only verification report for the connected databases, not a production release approval.
 
+## Recovery migration rehearsal — 26 November 2026
+
+- Repaired the local WSL installation using the Microsoft-signed 3.0.5 installer after Windows Installer error 1719. WSL Service and Virtual Machine Compute are now running; Ubuntu is registered as WSL2 and Docker Desktop's WSL distribution is running. No distribution, volume, source file or production system was deleted.
+- Preserved the original RAPIDRI checkout on `main` with its pre-existing editor/Supabase changes. Created a separate clean worktree on `codex/india-phase1-security` at `2e429fc3977071b6534d536837a9064783211702` for this checkpoint.
+- Added `scripts/rehearse-recovery-migrations.ps1`. It refuses any run unless the recovery container has its exact name, is running, has no attached Docker networks, has no reachable host TCP listener, PostgreSQL has TCP listening disabled, the Unix socket works, the protected backup checksum manifest verifies, and required candidate files exist.
+- The container's Docker health status is `unhealthy` because its inherited health check probes `127.0.0.1:5432`; PostgreSQL is deliberately socket-only and accepts internal socket checks. The host probe to published port 55432 failed, PostgreSQL `listen_addresses` is empty, and no Docker networks are attached. The published mapping should still be removed when the recovery environment is rebuilt so the topology itself matches the socket-only policy.
+- The guarded rehearsal applied the five reviewed candidate migration files only inside one outer transaction, ran catalog-level security/compatibility assertions, and rolled back. It passed with the recovered baseline unchanged: 11 public tables, 25 public policies and 2 migration-history rows. Assertions covered country/idempotency schema, booking RPC and metadata trigger creation, RLS on rides/driver profiles, public/anonymous execute denial, authenticated booking execute, private helper execution/search path, invoker trigger function and preserved non-null `rides.driver_id`.
+- The first script invocation exposed a PowerShell parsing error in boolean assertion handling. It did not commit any change; socket-only baseline counts remained 11/25/2. The parser was corrected and the strengthened rehearsal passed.
+- Backup checksum verification passed for roles, schema, data, history, Auth, Storage and full-schema-review exports. File hashes and database rows were not printed to the report.
+
+### Remaining Phase 1 gates
+
+1. Reconcile canonical hosted migration history and validate this exact sequence in Supabase staging; do not substitute the reconstructed local history.
+2. Adversarially test the three intentionally authenticated `SECURITY DEFINER` RPCs in staging and resolve or formally accept their Security Advisor warnings. Enable leaked-password protection only after the Auth owner approves the configuration change.
+3. Rebuild the recovery container without a published host port, complete catalog/data parity and encrypted second-copy verification, then repeat the rehearsal.
+4. Complete real-device OTP/account-recovery tests, hosted backend/frontend E2E, legal document review and formal release approval. No production migration, deployment or merge is authorized by this checkpoint.
+
 ## Repository state before this checkpoint
 
 - Main baseline: `f8711dbaf852e64eb170b227ffe5008f4a4058ef`.
