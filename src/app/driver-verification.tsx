@@ -428,7 +428,8 @@ export default function DriverVerificationScreen() {
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) throw new Error('Veuillez vous reconnecter.');
-      const base = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const base = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+      if (!base) throw new Error('Backend service is not configured.');
       const response = await fetch(base + '/api/v1/france/driver/payout-onboarding', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + data.session.access_token },
@@ -1904,3 +1905,4 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 });
+
