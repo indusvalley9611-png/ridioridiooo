@@ -17,6 +17,7 @@ import {
   Alert,
   TextInput,
   Modal,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -24,6 +25,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { adminService, AdminDriverRecord } from '@/services/adminService';
 import { authService } from '@/services/authService';
+import { storageService } from '@/services/storageService';
 import { triggerHaptic } from '@/utils/haptics';
 
 export default function AdminDriversScreen() {
@@ -96,7 +98,7 @@ export default function AdminDriversScreen() {
   const handleApprove = async (driverId: string) => {
     Alert.alert(
       'Confirm Driver Approval',
-      'Are you sure you want to approve this driver? This will unlock their carpool publishing studio and mark them as verified.',
+      'Confirm that you personally reviewed all five required documents, their validity and identity match before approving. This unlocks publishing.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -413,7 +415,7 @@ export default function AdminDriversScreen() {
                 <View style={styles.gridItem}>
                   <Text style={styles.gridLabel}>Vehicle</Text>
                   <Text style={styles.gridValue}>
-                    {app.vehicle?.make} {app.vehicle?.model} ({app.vehicle?.year || '2022'})
+                    {app.vehicle?.make || 'Unknown'} {app.vehicle?.model || ''} ({app.vehicle?.year || '—'})
                   </Text>
                 </View>
 
@@ -423,6 +425,25 @@ export default function AdminDriversScreen() {
                 </View>
               </View>
 
+              <View style={{ gap: 8, paddingVertical: 12 }}>
+                <Text style={styles.gridLabel}>Private documents — review each before approval</Text>
+                {[
+                  ['Driving licence', app.licenseDocPath], ['Identity', app.identityDocPath],
+                  ['Vehicle registration', app.vehicle?.rcDocPath], ['Insurance', app.vehicle?.insuranceDocPath],
+                  ['Selfie', app.selfieDocPath],
+                ].map(([label, path]) => (
+                  <TouchableOpacity key={label} disabled={!path} accessibilityRole="button" accessibilityLabel={`Review ${label}`} onPress={async () => {
+                    if (!path) return;
+                    try {
+                      const url = await storageService.getDocumentSignedUrl(path, 120);
+                      if (!url) throw new Error('Document unavailable');
+                      await Linking.openURL(url);
+                    } catch { Alert.alert('Unable to open document', 'Check your authorization and try again.'); }
+                  }} style={{ padding: 10, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8 }}>
+                    <Text style={{ color: path ? '#0369A1' : '#64748B' }}>{label}: {path ? 'Open securely' : 'Missing'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
               {/* Rejection reason if present */}
               {app.rejectionReason && (
                 <View style={styles.rejectionNoticeBox}>
@@ -433,7 +454,7 @@ export default function AdminDriversScreen() {
 
               {/* Action Buttons */}
               <View style={styles.cardActionsRow}>
-                {app.status !== 'approved' && (
+                {app.status === 'under_review' && (
                   <TouchableOpacity
                     style={styles.approveBtn}
                     onPress={() => handleApprove(app.id || app.userId)}

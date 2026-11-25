@@ -107,16 +107,7 @@ class AdminService {
       }
     }
 
-    // Local mock update
-    await this.updateLocalApplicationStatus(driverId, 'approved', undefined, trustScore);
-    await this.createNotification({
-      userId: driverId,
-      title: '🎉 Driver Verification Approved!',
-      message: 'Congratulations! Your Driving License and Vehicle RC have been verified. You can now publish carpool rides and accept passengers.',
-      type: 'kyc_approved',
-    });
-
-    return { success: true };
+    return { success: false, error: 'Administrator service is unavailable.' };
   }
 
   /**
@@ -141,16 +132,7 @@ class AdminService {
       }
     }
 
-    // Local update
-    await this.updateLocalApplicationStatus(driverId, 'rejected', reason.trim());
-    await this.createNotification({
-      userId: driverId,
-      title: '⚠️ Driver Verification Action Required',
-      message: `Your driver verification was not approved: "${reason.trim()}". Please review your details and resubmit.`,
-      type: 'kyc_rejected',
-    });
-
-    return { success: true };
+    return { success: false, error: 'Administrator service is unavailable.' };
   }
 
   /**
@@ -342,6 +324,8 @@ class AdminService {
 
 function mapAdminDriverRecord(d: any): AdminDriverRecord {
   const profile = d.profiles || {};
+  const details = d.kyc_details || {};
+  const vehicle = details.vehicle || {};
   const phone = profile.phone || '';
   const status = d.verification_status === 'verified'
     ? 'approved'
@@ -351,32 +335,40 @@ function mapAdminDriverRecord(d: any): AdminDriverRecord {
   return {
     id: d.id,
     userId: d.user_id || d.id,
-    fullName: profile.full_name || '',
+    fullName: details.fullName || profile.full_name || '',
+    city: details.city || '',
+    dateOfBirth: details.dateOfBirth,
     email: profile.email || '',
     phone,
-    countryCode: phone.startsWith('+33') ? 'FR' : 'IN',
+    countryCode: d.country_code === 'FR' ? 'FR' : 'IN',
     status,
     drivingLicenseNumber: d.license_number || '',
-    drivingLicenseExpiry: '',
+    drivingLicenseExpiry: details.drivingLicenseExpiry || '',
     licenseDocPath: d.license_doc_url,
-    nationalIdType: phone.startsWith('+33') ? 'cni' : 'aadhaar',
+    identityDocPath: details.identityDocPath,
+    selfieDocPath: details.selfieDocPath,
+    nationalIdType: details.nationalIdType || (d.country_code === 'FR' ? 'cni' : 'aadhaar'),
     nationalIdMasked: d.aadhaar_masked || '',
     vehicle: {
-      registrationNumber: '',
-      make: '',
-      model: '',
-      year: 2022,
-      color: 'White',
-      fuelType: 'petrol',
-      insuranceValidUntil: '',
-      seatingCapacity: 3,
-      isCommercial: false,
+      registrationNumber: vehicle.registrationNumber || '',
+      make: vehicle.make || '',
+      model: vehicle.model || '',
+      year: vehicle.year,
+      color: vehicle.color || '',
+      fuelType: vehicle.fuelType || 'petrol',
+      rcDocPath: vehicle.rcDocPath,
+      insuranceDocPath: vehicle.insuranceDocPath,
+      insuranceValidUntil: vehicle.insuranceValidUntil || '',
+      vehiclePhotoPath: vehicle.vehiclePhotoPath,
+      seatingCapacity: vehicle.seatingCapacity || 0,
+      isCommercial: Boolean(vehicle.isCommercial),
     },
     submittedAt: d.created_at,
     verifiedAt: d.verified_at,
     trustScore: d.rating ? Math.round(Number(d.rating) * 20) : 40,
     isOnline: false,
-    declarationsConfirmed: false,
+    declarationsConfirmed: details.declarationsConfirmed === true,
+    termsVersionAccepted: details.termsVersionAccepted,
     validationNotes: [],
   };
 }

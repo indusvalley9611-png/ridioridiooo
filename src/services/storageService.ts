@@ -25,7 +25,7 @@ export interface UploadResult {
   error?: string;
 }
 
-export type DocumentType = 'license' | 'rc' | 'aadhaar' | 'selfie';
+export type DocumentType = 'license' | 'rc' | 'aadhaar' | 'selfie' | 'insurance' | 'vehicle_photo';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -111,11 +111,13 @@ class StorageService {
     }
 
     try {
-      const filePath = `${userId}/${docType}_${Date.now()}.${fileExt}`;
+      const extension = fileExt.toLowerCase();
+      if (!['jpg', 'jpeg', 'png', 'pdf'].includes(extension) || size === 0) return { success: false, error: 'Unsupported or empty document.' };
+      const filePath = `${userId}/${docType}_${Date.now()}.${extension}`;
       const contentType =
-        fileExt === 'pdf'
+        extension === 'pdf'
           ? 'application/pdf'
-          : fileExt === 'png'
+          : extension === 'png'
           ? 'image/png'
           : 'image/jpeg';
 
@@ -123,7 +125,7 @@ class StorageService {
         .from(this.DOCUMENTS_BUCKET)
         .upload(filePath, fileBody, {
           contentType,
-          upsert: true,
+          upsert: false,
         });
 
       if (error) {

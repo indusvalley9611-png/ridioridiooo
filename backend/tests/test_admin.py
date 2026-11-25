@@ -142,7 +142,7 @@ def test_admin_approve_driver_flow(client: TestClient, admin_headers, db_session
     """Admin approves driver: updates PostgREST, inserts notification, writes audit log."""
     mock_get = MagicMock()
     mock_get.status_code = 200
-    mock_get.json.return_value = [{"id": "drv_101", "verification_status": "submitted"}]
+    mock_get.json.return_value = [{"id": "drv_101", "user_id": "owner_101", "verification_status": "pending", "updated_at": "2026-01-01T00:00:00Z", "license_doc_url": "owner_101/license_1.jpg", "kyc_details": {"declarationsConfirmed": True, "termsVersionAccepted": "1", "drivingLicenseExpiry": "2099-01-01", "identityDocPath": "owner_101/aadhaar_1.jpg", "selfieDocPath": "owner_101/selfie_1.jpg", "vehicle": {"rcDocPath": "owner_101/rc_1.jpg", "insuranceDocPath": "owner_101/insurance_1.jpg", "insuranceValidUntil": "2099-01-01"}}}]
 
     mock_patch = MagicMock()
     mock_patch.status_code = 200
@@ -150,7 +150,8 @@ def test_admin_approve_driver_flow(client: TestClient, admin_headers, db_session
 
     mock_post = MagicMock()
     mock_post.status_code = 201
-    mock_post.json.return_value = [{"id": "notif_001"}]
+    mock_post.json.return_value = {"signedURL": "/object/sign/temporary"}
+    mock_post.status_code = 200
 
     with patch("backend.app.routers.admin.httpx.Client") as mock_client_cls:
         instance = MagicMock()
@@ -176,6 +177,17 @@ def test_admin_approve_driver_flow(client: TestClient, admin_headers, db_session
         )
         assert audit is not None
         assert audit.admin_id == "admin_test_001"
+
+
+def test_admin_approval_rejects_incomplete_application(client: TestClient, admin_headers):
+    with patch("backend.app.routers.admin.httpx.Client") as mock_client_cls:
+        instance = MagicMock()
+        mock_client_cls.return_value.__enter__.return_value = instance
+        instance.get.return_value.status_code = 200
+        instance.get.return_value.json.return_value = [{"id": "drv_incomplete", "verification_status": "pending", "user_id": "owner", "kyc_details": {}}]
+        response = client.post("/api/v1/admin/kyc-approve/drv_incomplete", headers=admin_headers)
+        assert response.status_code == 409
+        instance.patch.assert_not_called()
 
 
 def test_admin_reject_driver_flow(client: TestClient, admin_headers, db_session):

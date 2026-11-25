@@ -461,53 +461,40 @@ class KycService {
   }
 
   async getDriverProfile(): Promise<DriverKycProfile> {
-    let currentProfile: DriverKycProfile | null = null;
-
+    // The server is authoritative, even on a new device or after logout.
+    const empty: DriverKycProfile = { ...INITIAL_EMPTY_KYC, vehicle: { ...INITIAL_EMPTY_KYC.vehicle } };
+    if (!isSupabaseConfigured()) return empty;
     try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY_DRIVER_KYC);
-      if (stored) {
-        currentProfile = JSON.parse(stored);
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const identity = auth.user;
+      if (authError || !identity?.phone_confirmed_at || !identity.phone || identity.is_anonymous) return empty;
+      const country = identity.phone.replace(/\D/g, '').startsWith('33') ? 'FR' : 'IN';
+      const { data, error } = await supabase.from('driver_profiles').select('*').eq('user_id', identity.id).maybeSingle();
+      if (error) return empty;
+      if (!data) {
+        const draft = await this.getDraft();
+        return draft?.userId === identity.id ? { ...draft, status: 'draft' } : { ...empty, userId: identity.id, phone: identity.phone, countryCode: country };
       }
+      const details = data.kyc_details || {};
+      const profile: DriverKycProfile = {
+        ...empty,
+        ...details,
+        userId: identity.id,
+        phone: identity.phone,
+        countryCode: country,
+        status: data.verification_status === 'pending' ? 'under_review' : data.verification_status === 'verified' ? 'approved' : data.verification_status,
+        drivingLicenseNumber: data.license_number || '',
+        licenseDocPath: data.license_doc_url || '',
+        nationalIdMasked: data.aadhaar_masked || '',
+        verifiedAt: data.verified_at || undefined,
+        vehicle: { ...empty.vehicle, ...details.vehicle },
+      };
+      this.cachedProfile = profile;
+      return profile;
     } catch {
-      // Ignore
+      // Offline or failed queries must not unlock driver publishing.
+      return empty;
     }
-
-    if (!currentProfile) {
-      const draft = await this.getDraft();
-      if (draft) {
-        currentProfile = draft;
-      } else {
-        const user = await this.getUserProfile();
-        currentProfile = {
-          ...INITIAL_EMPTY_KYC,
-          fullName: user.fullName || '',
-          phone: user.phone || '',
-          avatarUrl: user.avatarUrl || '',
-        };
-      }
-    }
-
-    // Live Sync with Supabase
-    if (isSupabaseConfigured() && currentProfile.userId) {
-      try {
-        const { data } = await supabase
-          .from('driver_profiles')
-          .select('*')
-          .eq('user_id', currentProfile.userId)
-          .maybeSingle();
-
-        if (data && data.verification_status) {
-          currentProfile.status = data.verification_status;
-          currentProfile.drivingLicenseNumber = data.license_number || currentProfile.drivingLicenseNumber;
-          await this.saveProfile(currentProfile);
-        }
-      } catch {
-        // Fallback silently if offline
-      }
-    }
-
-    this.cachedProfile = currentProfile;
-    return currentProfile;
   }
 
   /**
@@ -662,7 +649,7 @@ class KycService {
       rcPath = res.path;
     }
     if (data.insuranceDocBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'rc', data.insuranceDocBlob, data.insuranceDocExt || 'jpg');
+      const res = await storageService.uploadDriverDocument(userId, 'insurance', data.insuranceDocBlob, data.insuranceDocExt || 'jpg');
       if (!res.success || !res.path) return { success: false, error: 'Insurance upload failed. Please retry.' };
       insurancePath = res.path;
     }
@@ -672,7 +659,7 @@ class KycService {
       selfiePath = res.path;
     }
     if (data.vehiclePhotoBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'rc', data.vehiclePhotoBlob, data.vehiclePhotoExt || 'jpg');
+      const res = await storageService.uploadDriverDocument(userId, 'vehicle_photo', data.vehiclePhotoBlob, data.vehiclePhotoExt || 'jpg');
       if (!res.success || !res.path) return { success: false, error: 'Vehicle photo upload failed. Please retry.' };
       vehiclePhotoPath = res.path;
     }
@@ -725,7 +712,7 @@ class KycService {
       email: data.email.trim(),
       address: data.address.trim(),
       city: data.city.trim(),
-      phone: data.phone.trim(),
+      phone: identity.phone,
       countryCode: data.countryCode,
       status: 'under_review',
       drivingLicenseNumber: dlResult.normalized,
@@ -758,14 +745,26 @@ class KycService {
 
     // 10. Require server acknowledgement; a local draft is not a submitted KYC.
     try {
-      const { error } = await supabase.from('driver_profiles').upsert({
+      const { data: saved, error } = await supabase.from('driver_profiles').upsert({
         user_id: userId,
         license_number: newProfile.drivingLicenseNumber,
         license_doc_url: licensePath,
         country_code: data.countryCode,
         verification_status: 'pending',
-      }, { onConflict: 'user_id' });
-      if (error) return { success: false, error: 'The server did not accept the driver application.' };
+        aadhaar_masked: newProfile.nationalIdMasked,
+        updated_at: new Date().toISOString(),
+        kyc_details: {
+          fullName: newProfile.fullName, dateOfBirth: newProfile.dateOfBirth,
+          city: newProfile.city, email: newProfile.email,
+          drivingLicenseExpiry: newProfile.drivingLicenseExpiry,
+          nationalIdType: newProfile.nationalIdType,
+          identityDocPath: newProfile.identityDocPath, selfieDocPath: newProfile.selfieDocPath,
+          vehicle: newProfile.vehicle, submittedAt: newProfile.submittedAt,
+          declarationsConfirmed: newProfile.declarationsConfirmed,
+          termsVersionAccepted: newProfile.termsVersionAccepted,
+        },
+      }, { onConflict: 'user_id' }).select('user_id').single();
+      if (error || saved?.user_id !== userId) return { success: false, error: 'The server did not accept the driver application.' };
     } catch {
       return { success: false, error: 'Unable to reach the driver verification service.' };
     }
