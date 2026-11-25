@@ -233,6 +233,7 @@ def main() -> None:
         )[0]
         assert booked == replayed, "idempotent retry created a different booking"
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(1,)]
+        connection.commit()
         expect_error(
             connection,
             "select * from public.book_india_community_seats(%s, 2, 'Passenger', '+919999999999', 'overbook-key')",
