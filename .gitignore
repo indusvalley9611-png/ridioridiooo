@@ -62,3 +62,12 @@ example
 # generated native folders
 /ios
 /android
+
+# Private configuration and certificate files
+**/.env
+**/.env.*
+!**/.env.example
+*.pfx
+*.crt.key
+*.keystore
+*.secrets.json

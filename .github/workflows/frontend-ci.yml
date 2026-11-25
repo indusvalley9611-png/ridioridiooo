@@ -3,25 +3,12 @@ name: Frontend CI
 on:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'scripts/**'
-      - 'app.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/frontend-ci.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'scripts/**'
-      - 'app.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/frontend-ci.yml'
 
 jobs:
   lint-typecheck-test-build:
+    name: Frontend CI
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -34,6 +21,9 @@ jobs:
         with:
           node-version: '20'
           cache: npm
+
+      - name: Reject committed secrets and unsafe public environment variables
+        run: node scripts/security-check.js --source --client-env
 
       - name: Install dependencies
         run: npm ci

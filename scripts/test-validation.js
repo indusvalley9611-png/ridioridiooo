@@ -458,5 +458,11 @@ assert.ok(dbSrc.includes('contact_phone: contactPhone'));
 assert.ok(carpoolServiceSource.includes('get_confirmed_ride_passenger_contacts'));
 assert.ok(authSrc.includes('contactPhone, email, country, fullName'));
 console.log('  ✓ PASS: Email OTP source guards and separate phone verification');
-console.log('\nALL SOURCE VALIDATION TESTS (27/27) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 28: No fabricated legacy city bookings or unscoped local booking cache');
+const legacyRideSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/rideService.ts'), 'utf8');
+assert.ok(!legacyRideSrc.includes('createLocalDemoBooking'));
+assert.ok(!legacyRideSrc.includes('AsyncStorage'));
+assert.ok(legacyRideSrc.includes('Cancellation not confirmed by the server.'));
+console.log('  ✓ PASS: Legacy ride operations require server acknowledgement');
+console.log('\nALL SOURCE VALIDATION TESTS (28/28) PASSED. Hosted E2E is separate.\n');
 

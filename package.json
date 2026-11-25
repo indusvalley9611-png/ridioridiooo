@@ -45,12 +45,13 @@
   },
   "scripts": {
     "start": "expo start",
-    "build": "expo export -p web",
+    "build": "node scripts/security-check.js --client-env && expo export -p web",
     "test": "node ./scripts/test-validation.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "security:check": "node scripts/security-check.js --source --client-env"
   },
   "private": true
 }

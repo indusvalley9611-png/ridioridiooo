@@ -25,3 +25,11 @@ assets/
 src/
 *.md
 *.lock
+
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.secrets.json

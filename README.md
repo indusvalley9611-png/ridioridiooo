@@ -1,56 +1,22 @@
-# Welcome to your Expo app 👋
+# NEXORA RIDE
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+India and France carpool application. Expo/React Native frontend, Supabase authentication and database, and FastAPI backend.
 
-## Get started
+## Local development
 
-1. Install dependencies
+- Install frontend dependencies: `npm ci`.
+- Copy `.env.example` to `.env` and configure your own development or staging project. Only client-public values belong in Expo public variables.
+- Start the frontend: `npm start`.
+- Run frontend tests: `npm test`; lint: `npm run lint`; web build: `npm run build`.
+- Backend setup: see [backend README](backend/README.md).
 
-   ```bash
-   npm install
-   ```
+## Security and deployment
 
-2. Start the app
+Do not place service-role keys, SMTP credentials, Stripe secret keys, database passwords, or bearer tokens in source files, Expo public variables, logs, or chat messages. Keep secrets in the relevant hosted service or private local environment. Use staging for tests; never run test writes against real passenger accounts.
 
-   ```bash
-   npx expo start
-   ```
+- Secret-pattern and public-environment checks: `npm run security:check`.
+- [India release runbook](INDIA_RELEASE_RUNBOOK.md)
+- [Email OTP staging](docs/EMAIL_OTP_STAGING.md)
+- [Deployment notes](DEPLOY.md)
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Production deployment is held until the live schema and required service configuration are verified. Passing CI is not proof of a successful live booking or a complete security audit.
