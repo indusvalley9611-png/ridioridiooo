@@ -77,7 +77,7 @@ class AuthService {
     }
 
     // A device-local OTP must never authenticate a customer outside local development/testing.
-    if (!canUseLocalOtpFallback) {
+    if (!canUseLocalOtpFallback || isSupabaseConfigured()) {
       return {
         success: false,
         message: 'Unable to send a verification code. Please try again later.',
@@ -125,11 +125,13 @@ class AuthService {
           type: 'sms',
         });
 
-        if (!error && data.session && data.user) {
-          const resolvedCountry = countryCode === '+33' ? 'FR' : 'IN';
+        if (!error && data.session && data.user?.phone_confirmed_at && data.user.phone && !data.user.is_anonymous) {
+          const digits = data.user.phone.replace(/\D/g, '');
+          const resolvedCountry = digits.startsWith('33') ? 'FR' : digits.startsWith('91') ? 'IN' : null;
+          if (!resolvedCountry) return { verified: false, error: 'Unsupported account country.' };
           const user = await dbService.upsertUserProfile({
             id: data.user.id,
-            phone: formattedPhone,
+            phone: data.user.phone,
             fullName: userName || data.user.user_metadata?.full_name || 'Passenger',
             country: resolvedCountry,
           });
@@ -148,7 +150,7 @@ class AuthService {
       }
     }
 
-    if (!canUseLocalOtpFallback) {
+    if (!canUseLocalOtpFallback || isSupabaseConfigured()) {
       return {
         verified: false,
         error: 'Invalid or expired verification code. Please request a new SMS code.',
@@ -197,36 +199,38 @@ class AuthService {
    * Get the current authenticated user (with verified phone number)
    */
   async getCurrentUser(): Promise<DbUser | null> {
-    try {
-      const stored = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
-      if (stored) {
-        return JSON.parse(stored) as DbUser;
-      }
-    } catch {
-      // Ignore
-    }
-
+    // Never accept device-cached identity as proof of a hosted session.
     if (isSupabaseConfigured()) {
       try {
-        const { data } = await supabase.auth.getUser();
-        if (data && data.user) {
-          const profile = await dbService.getUserProfile(data.user.id);
-          if (profile) return profile;
-          if (data.user.phone) {
-            return {
-              id: data.user.id,
-              phone: data.user.phone,
-              fullName: data.user.user_metadata?.full_name || 'User',
-              isPhoneVerified: true,
-            };
-          }
-        }
+        const { data, error } = await supabase.auth.getUser();
+        const identity = data?.user;
+        if (error || !identity?.phone || identity.is_anonymous || !identity.phone_confirmed_at) return null;
+        const digits = identity.phone.replace(/\D/g, '');
+        const country = digits.startsWith('91') ? 'IN' : digits.startsWith('33') ? 'FR' : null;
+        if (!country) return null;
+        const profile = await dbService.getUserProfile(identity.id);
+        return {
+          id: identity.id,
+          fullName: profile?.fullName || identity.user_metadata?.full_name || 'Passenger',
+          email: profile?.email,
+          avatarUrl: profile?.avatarUrl,
+          createdAt: identity.created_at,
+          phone: identity.phone,
+          country,
+          isPhoneVerified: true,
+        };
       } catch {
-        // Ignore
+        return null;
       }
     }
-
-    return null;
+    if (!canUseLocalOtpFallback) return null;
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
+      const user = stored ? JSON.parse(stored) as DbUser : null;
+      return user?.id?.startsWith('local-') ? user : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -260,6 +264,9 @@ class AuthService {
       '@nexora_user_personal_profile_real',
       '@nexora_driver_kyc_profile_real',
       '@nexora_driver_kyc_draft',
+      '@nexora_active_operating_country',
+      '@nexora_carpool_tickets_real',
+      '@nexora_driver_consents_history',
     ]);
     await dbService.clearSessionData();
   }

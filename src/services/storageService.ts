@@ -51,11 +51,7 @@ class StorageService {
     fileExt = 'jpg'
   ): Promise<UploadResult> {
     if (!isSupabaseConfigured()) {
-      return {
-        success: true,
-        url: `https://ui-avatars.com/api/?name=User&background=6C63FF&color=fff&size=400`,
-        path: `${userId}/avatar.${fileExt}`,
-      };
+      return { success: false, error: 'Avatar storage is not configured.' };
     }
 
     // Validate file size before uploading
@@ -105,10 +101,7 @@ class StorageService {
     fileExt = 'jpg'
   ): Promise<UploadResult> {
     if (!isSupabaseConfigured()) {
-      return {
-        success: true,
-        path: `${userId}/${docType}_${Date.now()}.${fileExt}`,
-      };
+      return { success: false, error: 'Private document storage is not configured.' };
     }
 
     // Validate file size before uploading

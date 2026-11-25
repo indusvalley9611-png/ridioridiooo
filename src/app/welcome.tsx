@@ -249,12 +249,14 @@ export default function WelcomeScreen() {
 
     if (res.verified) {
       triggerHaptic.success();
+      // Resolve the map market from the verified session, not a stale guest choice.
+      await countryService.setActiveCountry(res.user?.country === 'FR' ? 'FR' : 'IN');
       // Sync local personal profile
       try {
         await kycService.saveUserProfile({
           fullName: fullName.trim(),
-          phone: `${selectedCountry.phoneCode} ${phoneNumber.trim()}`,
-          country: selectedCountryCode,
+          phone: res.user?.phone || '',
+          country: res.user?.country === 'FR' ? 'FR' : 'IN',
         });
       } catch {
         // Non-blocking

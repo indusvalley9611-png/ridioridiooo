@@ -317,8 +317,8 @@ console.log('  ✓ PASS: Secure 4-digit driver-boarding PIN verified');
 console.log('\nTest 16: Highway Stopovers & Fair Cost Breakdown');
 const sampleBreakdown = {
   fuelShare: 360,
-  tollShare: 70,
-  platformSafetyFee: 20,
+  tollShare: 90,
+  platformSafetyFee: 0,
 };
 const calculatedTotal = sampleBreakdown.fuelShare + sampleBreakdown.tollShare + sampleBreakdown.platformSafetyFee;
 assert.strictEqual(calculatedTotal, 450);
@@ -416,5 +416,26 @@ const backendClientSources = [
 assert.ok(backendClientSources.every((source) => !source.includes('ridioridiooo.onrender.com')));
 console.log('  ✓ PASS: Missing backend configuration fails closed without stale hosting fallbacks');
 
-console.log('\n🎉 ALL PRODUCTION SUITE TESTS (23/23) PASSED SUCCESSFULLY!\n');
+// These are source-level regression checks, not authenticated E2E tests.
+console.log('\nTest 24: Hosted identity and owner-scoped cache guards');
+const authSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/authService.ts'), 'utf8');
+const dbSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/dbService.ts'), 'utf8');
+assert.ok(authSrc.includes('identity.phone_confirmed_at'));
+assert.ok(authSrc.includes('if (!canUseLocalOtpFallback || isSupabaseConfigured())'));
+assert.ok(dbSrc.includes('cached?.id === userId'));
+assert.ok(carpoolServiceSource.includes('t.passengerId === user.id'));
+assert.ok(carpoolServiceSource.includes('if (isSupabaseConfigured()) return [];'));
+console.log('  ✓ PASS: Hosted identity, owner cache and live inventory source guards present');
+console.log('\nTest 25: No simulated driver messaging or successful unconfigured uploads');
+const storageSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/storageService.ts'), 'utf8');
+const kycSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/kycService.ts'), 'utf8');
+const kycScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/driver-verification.tsx'), 'utf8');
+assert.ok(!carpoolServiceSource.includes('msg-rep-'));
+assert.ok(carpoolServiceSource.includes('No message was sent.'));
+assert.ok(storageSrc.includes("success: false, error: 'Private document storage is not configured.'"));
+assert.ok(kycSrc.includes('consentResults.some'));
+assert.ok(kycSrc.includes('The server did not accept the driver application.'));
+assert.ok(kycScreenSrc.includes('readDocument(dlFile)'));
+console.log('  ✓ PASS: No fabricated messaging or document success; KYC guards present');
+console.log('\nALL SOURCE VALIDATION TESTS (25/25) PASSED. Hosted E2E is separate.\n');
 

@@ -26,7 +26,6 @@ import type {
 
 const STORAGE_CARPOOL_RIDES = '@nexora_carpool_published_rides_real';
 const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
-const STORAGE_CARPOOL_CHATS = '@nexora_carpool_chats_real';
 const STORAGE_CARPOOL_BOOKING_IDEMPOTENCY = '@nexora_carpool_booking_idempotency_v1';
 
 async function getStableBookingIdempotencyKey(
@@ -56,8 +55,9 @@ export class CarpoolService {
     try {
       if (isSupabaseConfigured()) {
         const { data } = await supabase.auth.getSession();
-        if (data.session?.access_token) return data.session.access_token;
+        return data.session?.access_token;
       }
+      if (process.env.EXPO_PUBLIC_APP_ENV !== 'development' && process.env.EXPO_PUBLIC_APP_ENV !== 'test') return undefined;
       const localToken = await AsyncStorage.getItem('@nexora_auth_session_token');
       return localToken || undefined;
     } catch {
@@ -195,19 +195,23 @@ export class CarpoolService {
             ridesMap.set(ride.id, ride);
           }
 
+          // An empty successful server response is authoritative too.
           // Cache fresh rides in AsyncStorage
           await AsyncStorage.setItem(
             STORAGE_CARPOOL_RIDES,
             JSON.stringify(Array.from(ridesMap.values()))
           );
+          return Array.from(ridesMap.values());
         }
       } catch {
         // Fallback to local storage if network is offline
       }
     }
 
-    // 2. Read from offline AsyncStorage cache if Supabase didn't return items
-    if (ridesMap.size === 0) {
+    // Do not show stale inventory as currently bookable after a hosted query failure.
+    if (isSupabaseConfigured()) return [];
+    // Local cache is only available for explicit development/test builds.
+    if (ridesMap.size === 0 && (process.env.EXPO_PUBLIC_APP_ENV === 'development' || process.env.EXPO_PUBLIC_APP_ENV === 'test')) {
       try {
         const stored = await AsyncStorage.getItem(STORAGE_CARPOOL_RIDES);
         if (stored) {
@@ -619,7 +623,7 @@ export class CarpoolService {
 
     // Store in my tickets cache
     const myTickets = await this.getMyBookings();
-    await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets]));
+    await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets.filter((t) => t.bookingId !== ticket.bookingId)]));
     // Keep the key while a request is unresolved, including app crashes or
     // lost responses. Once the ticket is safely cached, a future booking is a
     // new operation and may receive a new key.
@@ -630,10 +634,13 @@ export class CarpoolService {
 
   /** Get all booked tickets for current user */
   static async getMyBookings(): Promise<CarpoolTicket[]> {
+    const user = await authService.getCurrentUser();
+    if (!user) return [];
     try {
       const stored = await AsyncStorage.getItem(STORAGE_CARPOOL_TICKETS);
       if (stored) {
-        return JSON.parse(stored) as CarpoolTicket[];
+        const tickets = JSON.parse(stored) as CarpoolTicket[];
+        return Array.isArray(tickets) ? tickets.filter((t) => t.passengerId === user.id && (!user.country || t.country === user.country)) : [];
       }
     } catch {
       // Ignore
@@ -741,57 +748,16 @@ export class CarpoolService {
     }
   }
 
-  /** In-App Chat: Get conversation messages between passenger and driver */
-  static async getChatMessages(rideId: string): Promise<ChatMessage[]> {
-    try {
-      const key = `${STORAGE_CARPOOL_CHATS}_${rideId}`;
-      const stored = await AsyncStorage.getItem(key);
-      if (stored) {
-        return JSON.parse(stored) as ChatMessage[];
-      }
-    } catch {
-      // Fallback
-    }
-
-    return [
-      {
-        id: 'msg-init-1',
-        sender: 'driver',
-        text: 'Bonjour ! Merci pour votre réservation. N\'hésitez pas si vous avez des questions sur le point de rendez-vous.',
-        timestamp: 'Just now',
-        status: 'read',
-      },
-    ];
+  /** Messaging has no authenticated server implementation yet. */
+  static async getChatMessages(_rideId: string): Promise<ChatMessage[]> {
+    return [];
   }
 
-  /** In-App Chat: Send a message */
   static async sendMessage(
-    rideId: string,
-    text: string
+    _rideId: string,
+    _text: string
   ): Promise<{ userMessage: ChatMessage; replyMessage?: ChatMessage }> {
-    const current = await this.getChatMessages(rideId);
-
-    const userMessage: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      sender: 'passenger',
-      text,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'delivered',
-    };
-
-    const replyMessage: ChatMessage = {
-      id: `msg-rep-${Date.now() + 1}`,
-      sender: 'driver',
-      text: 'Bien reçu ! À très bientôt au point de départ.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'read',
-    };
-
-    const updated = [...current, userMessage, replyMessage];
-    const key = `${STORAGE_CARPOOL_CHATS}_${rideId}`;
-    await AsyncStorage.setItem(key, JSON.stringify(updated));
-
-    return { userMessage, replyMessage };
+    throw new Error('Driver messaging is not available yet. No message was sent.');
   }
 }
 

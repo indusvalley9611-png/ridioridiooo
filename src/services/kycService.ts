@@ -15,7 +15,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
 import { legalService } from './legalService';
-import { generateUUID } from '../utils/validation';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'FR';
@@ -431,23 +430,7 @@ class KycService {
       };
       await AsyncStorage.setItem(STORAGE_KEY_DRIVER_DRAFT, JSON.stringify(merged));
 
-      // Also sync to Supabase if authenticated
-      if (isSupabaseConfigured() && merged.userId) {
-        try {
-          await supabase.from('driver_profiles').upsert({
-            user_id: merged.userId,
-            license_number: merged.drivingLicenseNumber || 'DRAFT',
-            license_doc_url: null,
-            country_code: merged.countryCode,
-            // The live schema only permits pending/verified/rejected. Draft
-            // is a device-local workflow state, never a database status.
-            verification_status: 'pending',
-            updated_at: new Date().toISOString(),
-          });
-        } catch {
-          // Ignore
-        }
-      }
+      // Drafts stay local; an unfinished draft must not appear in the admin review queue.
     } catch {
       // Ignore
     }
@@ -569,6 +552,18 @@ class KycService {
     declarationLicenceInsurance: boolean;
   }): Promise<{ success: boolean; profile?: DriverKycProfile; error?: string }> {
     const validationNotes: string[] = [];
+    if (!isSupabaseConfigured()) return { success: false, error: 'Driver verification service is not configured.' };
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const identity = auth.user;
+    if (authError || !identity?.phone_confirmed_at || !identity.phone || identity.is_anonymous || data.userId !== identity.id) {
+      return { success: false, error: 'Sign in with your verified phone before submitting.' };
+    }
+    const digits = identity.phone.replace(/\D/g, '');
+    const accountCountry = digits.startsWith('33') ? 'FR' : digits.startsWith('91') ? 'IN' : null;
+    if (accountCountry !== data.countryCode) return { success: false, error: 'Your account country does not match the application.' };
+    if (!data.licenseDocBlob || !data.identityDocBlob || !data.rcDocBlob || !data.insuranceDocBlob || !data.selfieBlob) {
+      return { success: false, error: 'Attach your licence, identity, registration, insurance and selfie files.' };
+    }
 
     // 0. Country Terms Check (BLOCK if no active terms exist)
     const isSupported = await legalService.isCountrySupported(data.countryCode);
@@ -642,7 +637,7 @@ class KycService {
       return { success: false, error: idResult.error };
     }
 
-    const userId = data.userId || generateUUID();
+    const userId = identity.id;
     let licensePath = '';
     let identityPath = '';
     let rcPath = '';
@@ -653,34 +648,41 @@ class KycService {
     // 7. Secure Upload of Document Files to Supabase Private Bucket `driver-documents`
     if (data.licenseDocBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'license', data.licenseDocBlob, data.licenseDocExt || 'jpg');
-      if (res.success && res.path) licensePath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Driving licence upload failed. Please retry.' };
+      licensePath = res.path;
     }
     if (data.identityDocBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'aadhaar', data.identityDocBlob, data.identityDocExt || 'jpg');
-      if (res.success && res.path) identityPath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Identity upload failed. Please retry.' };
+      identityPath = res.path;
     }
     if (data.rcDocBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'rc', data.rcDocBlob, data.rcDocExt || 'jpg');
-      if (res.success && res.path) rcPath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Vehicle registration upload failed. Please retry.' };
+      rcPath = res.path;
     }
     if (data.insuranceDocBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'rc', data.insuranceDocBlob, data.insuranceDocExt || 'jpg');
-      if (res.success && res.path) insurancePath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Insurance upload failed. Please retry.' };
+      insurancePath = res.path;
     }
     if (data.selfieBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'selfie', data.selfieBlob, data.selfieExt || 'jpg');
-      if (res.success && res.path) selfiePath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Selfie upload failed. Please retry.' };
+      selfiePath = res.path;
     }
     if (data.vehiclePhotoBlob) {
       const res = await storageService.uploadDriverDocument(userId, 'rc', data.vehiclePhotoBlob, data.vehiclePhotoExt || 'jpg');
-      if (res.success && res.path) vehiclePhotoPath = res.path;
+      if (!res.success || !res.path) return { success: false, error: 'Vehicle photo upload failed. Please retry.' };
+      vehiclePhotoPath = res.path;
     }
 
     // 8. Record Legal Consents (Audit Proof)
     const activeTerms = await legalService.getActiveDocument(data.countryCode, 'driver_terms');
     const activePrivacy = await legalService.getActiveDocument(data.countryCode, 'privacy_policy');
 
-    await Promise.all([
+    if (!activeTerms || !activePrivacy) return { success: false, error: 'Current server legal documents are unavailable.' };
+    const consentResults = await Promise.all([
       legalService.recordConsent({
         driverId: userId,
         documentId: activeTerms?.id,
@@ -712,6 +714,8 @@ class KycService {
         checkboxTextShown: `I confirm I hold a valid driving licence and valid vehicle insurance as required by the laws of ${data.countryCode}.`,
       }),
     ]);
+
+    if (consentResults.some((result) => !result.success)) return { success: false, error: 'The server did not confirm all legal consents.' };
 
     // 9. Construct Final Under-Review Profile
     const newProfile: DriverKycProfile = {
@@ -752,21 +756,18 @@ class KycService {
       validationNotes,
     };
 
-    // 10. Sync to Supabase PostgreSQL Database
-    if (isSupabaseConfigured()) {
-      try {
-        await supabase.from('driver_profiles').upsert({
-          user_id: userId,
-          license_number: newProfile.drivingLicenseNumber,
-          license_doc_url: licensePath || null,
-          country_code: data.countryCode,
-          verification_status: 'pending',
-          rating: 0,
-          trips_completed: 0,
-        });
-      } catch {
-        // Fallback preserved
-      }
+    // 10. Require server acknowledgement; a local draft is not a submitted KYC.
+    try {
+      const { error } = await supabase.from('driver_profiles').upsert({
+        user_id: userId,
+        license_number: newProfile.drivingLicenseNumber,
+        license_doc_url: licensePath,
+        country_code: data.countryCode,
+        verification_status: 'pending',
+      }, { onConflict: 'user_id' });
+      if (error) return { success: false, error: 'The server did not accept the driver application.' };
+    } catch {
+      return { success: false, error: 'Unable to reach the driver verification service.' };
     }
 
     // 11. Clear draft & persist under-review profile locally

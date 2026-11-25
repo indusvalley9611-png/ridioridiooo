@@ -79,7 +79,8 @@ class DbService {
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
       if (stored) {
-        return JSON.parse(stored) as DbUser;
+        const cached = JSON.parse(stored) as DbUser;
+        return cached?.id === userId ? cached : null;
       }
     } catch {
       // Ignore
@@ -171,7 +172,7 @@ class DbService {
 
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_BOOKINGS);
-      const list: DbBooking[] = stored ? JSON.parse(stored) : [];
+      const list: DbBooking[] = stored ? (JSON.parse(stored) as DbBooking[]).filter((b) => b.userId === booking.userId && b.id !== fullBooking.id) : [];
       list.unshift(fullBooking);
       await AsyncStorage.setItem(STORAGE_KEY_USER_BOOKINGS, JSON.stringify(list));
     } catch {
@@ -216,35 +217,7 @@ class DbService {
       };
     }
 
-    // Backward-compatible path for a database that has not applied the new
-    // RPC yet. Never treat a failed write as a successful cancellation.
-    const fallback = await supabase
-      .from('carpool_bookings')
-      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-      .eq('id', bookingId)
-      .eq('user_id', userId)
-      .neq('status', 'cancelled')
-      .neq('status', 'completed')
-      .select('*')
-      .maybeSingle();
-
-    if (fallback.error || !fallback.data) {
-      throw new Error(fallback.error?.message || error?.message || 'Booking cancellation was not confirmed by the server.');
-    }
-
-    return {
-      id: fallback.data.id,
-      rideId: fallback.data.ride_id,
-      userId: fallback.data.user_id,
-      bookingCode: fallback.data.booking_code,
-      boardingPin: fallback.data.boarding_pin,
-      passengerName: fallback.data.passenger_name || '',
-      passengerPhone: fallback.data.passenger_phone || '',
-      seatsBooked: fallback.data.seats_booked,
-      totalAmount: Number(fallback.data.total_amount || 0),
-      status: fallback.data.status,
-      createdAt: fallback.data.created_at,
-    };
+    throw new Error(error?.message || 'Booking cancellation was not confirmed by the server.');
   }
 
   /**
@@ -282,7 +255,8 @@ class DbService {
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_USER_BOOKINGS);
       if (stored) {
-        return JSON.parse(stored) as DbBooking[];
+        const cached = JSON.parse(stored) as DbBooking[];
+        return Array.isArray(cached) ? cached.filter((b) => b.userId === userId) : [];
       }
     } catch {
       // Ignore

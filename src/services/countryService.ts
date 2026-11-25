@@ -10,6 +10,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, isSupabaseConfigured } from './supabaseClient';
 import type { PlaceSuggestion } from '@/models/types';
 
 export type CountryCode = 'IN' | 'FR';
@@ -43,7 +44,7 @@ export interface CountryConfig {
 
 export const STORAGE_KEY_ACTIVE_COUNTRY = '@nexora_active_operating_country';
 const STORAGE_KEY_USER_PROFILE = '@nexora_user_personal_profile_real';
-const STORAGE_CURRENT_USER = '@nexora_auth_current_user_real';
+const STORAGE_CURRENT_USER = '@nexora_auth_current_user';
 
 export const INDIA_CONFIG: CountryConfig = {
   code: 'IN',
@@ -175,42 +176,13 @@ class CountryService {
    * Checks explicit setting first, then user profile, then defaults to 'IN'.
    */
   async getActiveCountry(): Promise<CountryCode> {
-    if (this.activeCountry) {
-      return this.activeCountry;
-    }
-
     try {
-      // 1. Check verified phone number and profile (+33 is France, +91 is India)
-      const userJson = await AsyncStorage.getItem(STORAGE_CURRENT_USER);
-      if (userJson) {
-        const user = JSON.parse(userJson);
-        const phone = String(user.phone || '');
-        if (phone.startsWith('+33') || phone.startsWith('33')) {
-          this.activeCountry = 'FR';
-          return 'FR';
-        }
-        if (phone.startsWith('+91') || phone.startsWith('91')) {
-          this.activeCountry = 'IN';
-          return 'IN';
-        }
-        if (user.country === 'FR' || user.country === 'IN') {
-          this.activeCountry = user.country;
-          return user.country;
-        }
-      }
-
-      // 2. Personal profile
-      const profileJson = await AsyncStorage.getItem(STORAGE_KEY_USER_PROFILE);
-      if (profileJson) {
-        const profile = JSON.parse(profileJson);
-        const phone = String(profile.phone || '');
-        if (phone.startsWith('+33') || phone.startsWith('33') || profile.country === 'FR') {
-          this.activeCountry = 'FR';
-          return 'FR';
-        }
-        if (phone.startsWith('+91') || phone.startsWith('91') || profile.country === 'IN') {
-          this.activeCountry = 'IN';
-          return 'IN';
+      if (isSupabaseConfigured()) {
+        const { data } = await supabase.auth.getSession();
+        const phone = data.session?.user?.phone?.replace(/\D/g, '') || '';
+        if (phone.startsWith('33') || phone.startsWith('91')) {
+          this.activeCountry = phone.startsWith('33') ? 'FR' : 'IN';
+          return this.activeCountry;
         }
       }
 
@@ -239,6 +211,12 @@ class CountryService {
    * Update active operating country and persist across all storage layers
    */
   async setActiveCountry(country: CountryCode): Promise<void> {
+    if (isSupabaseConfigured()) {
+      const { data } = await supabase.auth.getSession();
+      const phone = data.session?.user?.phone?.replace(/\D/g, '') || '';
+      if (phone.startsWith('33')) country = 'FR';
+      else if (phone.startsWith('91')) country = 'IN';
+    }
     this.activeCountry = country;
     try {
       await AsyncStorage.setItem(STORAGE_KEY_ACTIVE_COUNTRY, country);
