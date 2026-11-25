@@ -143,7 +143,8 @@ create table if not exists public.rides (
   id uuid primary key default gen_random_uuid(), driver_id uuid references auth.users(id),
   origin_city text not null default 'Pune', origin_spot text not null default 'Station', destination_city text not null default 'Mumbai', destination_spot text not null default 'Station', departure_date date not null default current_date+1, departure_time text not null default '09:00',
   vehicle_id uuid, country_code text not null, currency text not null,
-  status text not null default 'active', available_seats integer not null default 3,
+  status text not null default 'active', total_seats integer not null default 3,
+  available_seats integer not null default 3,
   price_per_seat numeric not null default 100, updated_at timestamptz not null default now()
 );
 alter table public.rides enable row level security;
