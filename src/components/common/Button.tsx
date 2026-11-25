@@ -41,7 +41,8 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      {...props}
+      activeOpacity={0.85}
       disabled={disabled || loading}
       style={[
         styles.base,
@@ -50,12 +51,12 @@ export const Button: React.FC<ButtonProps> = ({
         isSecondary && styles.secondaryButton,
         isOutline && styles.outlineButton,
         isGhost && styles.ghostButton,
-        disabled && styles.disabledButton,
+        (disabled || loading) && styles.disabledButton,
         style,
       ]}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || loading }}
-      {...props}
+      accessibilityLabel={props.accessibilityLabel || title}
+      accessibilityState={{ ...props.accessibilityState, disabled: disabled || loading, busy: loading }}
     >
       {loading ? (
         <ActivityIndicator
@@ -89,7 +90,8 @@ export const Button: React.FC<ButtonProps> = ({
 
 const styles = StyleSheet.create({
   base: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -122,6 +124,7 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSizes.base,
     fontWeight: typography.fontWeights.semibold,
     textAlign: 'center',
+    flexShrink: 1,
   },
   primaryText: {
     color: colors.textInverse,

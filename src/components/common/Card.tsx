@@ -29,6 +29,7 @@ export const Card: React.FC<CardProps> = ({
   if (onPress) {
     return (
       <TouchableOpacity
+        accessibilityRole="button"
         onPress={onPress}
         activeOpacity={activeOpacity}
         style={cardStyle}
@@ -48,7 +49,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   elevated: {
-    ...shadows.md,
+    ...shadows.sm,
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.7)',
   },

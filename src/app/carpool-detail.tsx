@@ -569,6 +569,7 @@ export default function CarpoolDetailScreen() {
             <View style={styles.counterRow}>
               <TouchableOpacity
                 style={[styles.counterBtn, selectedSeats <= 1 && styles.counterBtnDisabled]}
+                accessibilityRole="button" accessibilityLabel="Decrease passenger seats"
                 onPress={() => setSelectedSeats((s) => Math.max(1, s - 1))}
                 disabled={selectedSeats <= 1}
               >
@@ -582,6 +583,7 @@ export default function CarpoolDetailScreen() {
                   styles.counterBtn,
                   selectedSeats >= ride.availableSeats && styles.counterBtnDisabled,
                 ]}
+                accessibilityRole="button" accessibilityLabel="Increase passenger seats"
                 onPress={() => setSelectedSeats((s) => Math.min(ride.availableSeats, s + 1))}
                 disabled={selectedSeats >= ride.availableSeats}
               >
@@ -597,29 +599,31 @@ export default function CarpoolDetailScreen() {
         <View style={styles.bottomPriceCol}>
           <Text style={styles.totalLabel}>
             {isFrance
-              ? `Acompte 10 % (${selectedSeats} place${selectedSeats > 1 ? 's' : ''})`
+              ? 'Paiement indisponible'
               : `Total Price (${selectedSeats} seats)`}
           </Text>
           <Text style={styles.totalPriceText}>
-            {currSymbol}{finalPayableNow.toFixed(2)}
+            {isFrance ? '—' : `${currSymbol}${finalPayableNow.toFixed(2)}`}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.bookBtn, isBooking && styles.bookBtnDisabled]}
+          style={[styles.bookBtn, (isBooking || isFrance || ride.availableSeats < selectedSeats) && styles.bookBtnDisabled]}
           onPress={handleBookSeat}
-          disabled={isBooking}
+          disabled={isBooking || isFrance || ride.availableSeats < selectedSeats}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isBooking || isFrance || ride.availableSeats < selectedSeats, busy: isBooking }}
           activeOpacity={0.88}
         >
           {isBooking ? (
-            <ActivityIndicator size="small" color={colors.accentText} />
+            <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <>
-              <Ionicons name="flash" size={18} color={colors.accentText} />
+              <Ionicons name="ticket-outline" size={18} color="#FFFFFF" />
               <Text style={styles.bookBtnText}>
                 {isFrance
-                  ? `Payer l'acompte (${currSymbol}${finalPayableNow.toFixed(2)})`
-                  : `Instant Book (${selectedSeats} ${selectedSeats === 1 ? 'Seat' : 'Seats'})`}
+                  ? 'Réservation indisponible'
+                  : ride.availableSeats < selectedSeats ? 'Not enough seats' : `Book ${selectedSeats} ${selectedSeats === 1 ? 'seat' : 'seats'}`}
               </Text>
             </>
           )}
@@ -678,7 +682,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: spacing.lg,
-    paddingBottom: 110,
+    paddingBottom: spacing.xl,
   },
   bannerRow: {
     flexDirection: 'row',
@@ -725,7 +729,7 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     fontSize: typography.fontSizes.base,
-    fontWeight: typography.fontWeights.heavy,
+    fontWeight: typography.fontWeights.semibold,
     color: colors.textPrimary,
     marginBottom: spacing.md,
   },
@@ -1132,9 +1136,9 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   counterBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1152,10 +1156,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    width: '100%',
+    maxWidth: 800,
+    alignSelf: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -1179,13 +1184,15 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   bookBtn: {
-    backgroundColor: colors.accent,
+    backgroundColor: '#0369A1',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.lg,
-    height: 50,
-    borderRadius: borderRadius.pill,
+    minHeight: 50,
+    justifyContent: 'center',
+    flexShrink: 1,
+    borderRadius: borderRadius.lg,
     ...shadows.sm,
   },
   bookBtnDisabled: {
@@ -1194,7 +1201,7 @@ const styles = StyleSheet.create({
   bookBtnText: {
     fontSize: typography.fontSizes.sm,
     fontWeight: typography.fontWeights.bold,
-    color: colors.accentText,
+    color: '#FFFFFF',
   },
   creditBanner: {
     flexDirection: 'row',

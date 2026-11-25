@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, Edge } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { colors } from '@/theme/tokens';
+import { colors, layout } from '@/theme/tokens';
 
 interface ScreenContainerProps {
   children: React.ReactNode;
@@ -65,8 +65,14 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: layout.readingWidth,
+    alignSelf: 'center',
   },
   staticContent: {
     flex: 1,
+    width: '100%',
+    maxWidth: layout.readingWidth,
+    alignSelf: 'center',
   },
 });

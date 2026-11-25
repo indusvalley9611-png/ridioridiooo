@@ -30,7 +30,7 @@ export const colors = {
   // Typography
   textPrimary: '#0F172A',   // Dark charcoal
   textSecondary: '#64748B', // Muted cool grey
-  textTertiary: '#94A3B8',  // Light grey
+  textTertiary: '#64748B',  // Readable muted text
   textInverse: '#FFFFFF',   // White text on dark
   textInverseMuted: '#94A3B8',
 
@@ -40,13 +40,13 @@ export const colors = {
   borderDark: '#334155',
 
   // Status & Semantic
-  success: '#10B981',
+  success: '#047857',
   successSoft: '#ECFDF5',
-  warning: '#F59E0B',
+  warning: '#92400E',
   warningSoft: '#FFFBEB',
-  error: '#EF4444',
+  error: '#B91C1C',
   errorSoft: '#FEF2F2',
-  info: '#3B82F6',
+  info: '#1D4ED8',
   infoSoft: '#EFF6FF',
 } as const;
 
@@ -74,9 +74,9 @@ export const borderRadius = {
 
 export const typography = {
   fontSizes: {
-    xs: 11,
-    sm: 13,
-    base: 15,
+    xs: 12,
+    sm: 14,
+    base: 16,
     md: 17,
     lg: 20,
     xl: 24,
@@ -122,13 +122,16 @@ export const shadows = {
   glowLime: {
     shadowColor: '#C7F36B',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 6,
   },
 } as const;
 
+export const layout = { readingWidth: 720, formWidth: 560, wideWidth: 1120, touchTarget: 48 } as const;
+
 export const theme = {
+  layout,
   colors,
   spacing,
   borderRadius,

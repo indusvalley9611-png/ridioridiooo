@@ -55,7 +55,7 @@ export function SettingsRow({
               styles.title,
               isDestructive && { color: '#EF4444' },
             ]}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {title}
           </Text>
@@ -66,7 +66,7 @@ export function SettingsRow({
               styles.subtitle,
               isDestructive && { color: '#F87171' },
             ]}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {subtitle}
           </Text>
@@ -80,6 +80,7 @@ export function SettingsRow({
         {hasSwitch && (
           <Switch
             value={switchValue}
+            accessibilityLabel={title}
             onValueChange={onSwitchChange}
             trackColor={{ false: '#E2E8F0', true: '#14B8A6' }}
             thumbColor="#FFFFFF"
@@ -87,7 +88,7 @@ export function SettingsRow({
           />
         )}
 
-        {showChevron && !hasSwitch && (
+        {showChevron && !hasSwitch && !!onPress && (
           <Ionicons name="chevron-forward" size={17} color="#94A3B8" />
         )}
       </View>
@@ -100,6 +101,9 @@ export function SettingsRow({
 
   return (
     <TouchableOpacity
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       onPress={onPress}
       activeOpacity={0.7}
       style={styles.touchableWrapper}
@@ -142,6 +146,7 @@ const styles = StyleSheet.create({
   },
   textContainer: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   titleRow: {
@@ -150,13 +155,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '600',
     color: '#0F172A',
     letterSpacing: -0.15,
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#64748B',
     marginTop: 2,
   },
