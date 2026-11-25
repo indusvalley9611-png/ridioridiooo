@@ -102,7 +102,8 @@ create policy smoke_storage_owner on storage.objects for all to authenticated
 
 create table if not exists public.driver_profiles (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id),
-  country_code text, verification_status text not null default 'pending'
+  country_code text, verification_status text not null default 'pending',
+  rating numeric(3,2) default 5.00, trips_completed integer default 0, verified_at timestamptz
 );
 alter table public.driver_profiles enable row level security;
 grant select, insert, update on public.driver_profiles to authenticated, service_role;
@@ -233,6 +234,7 @@ def main() -> None:
             cursor.execute(MIGRATION.read_text(encoding="utf-8"))
             cursor.execute((ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql").read_text(encoding="utf-8"))
             cursor.execute((ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql").read_text(encoding="utf-8"))
+            cursor.execute((ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql").read_text(encoding="utf-8"))
         connection.commit()
 
         driver = uuid.uuid4()
@@ -355,6 +357,30 @@ def main() -> None:
             driver,
         )
         connection.rollback()
+
+        # A fresh, phone-verified applicant cannot forge trust metadata on insert or update.
+        execute(connection, "reset role")
+        applicant = uuid.uuid4()
+        execute(connection, "insert into auth.users (id, phone, phone_confirmed_at) values (%s, %s, now())", applicant, "919876543219")
+        connection.commit()
+        for column, value in (("rating", "4.99"), ("trips_completed", "99"), ("verified_at", "now()")):
+            assume(connection, "authenticated", applicant)
+            expect_error(connection, f"insert into public.driver_profiles (user_id,country_code,{column}) values (%s,'IN',{value})", applicant, message="Driver review metadata is server-managed.")
+        assume(connection, "authenticated", applicant)
+        applicant_profile = execute(connection, "insert into public.driver_profiles (user_id,country_code) values (%s,'IN') returning id", applicant)[0][0]
+        execute(connection, "reset role")
+        connection.commit()
+        for column, value in (("rating", "4.99"), ("trips_completed", "99"), ("verified_at", "now()")):
+            assume(connection, "authenticated", applicant)
+            expect_error(connection, f"update public.driver_profiles set {column}={value} where id=%s", applicant_profile, message="Driver review metadata is server-managed.")
+        assume(connection, "authenticated", applicant)
+        assert execute(connection, "update public.driver_profiles set verification_status='pending' where id=%s returning id", applicant_profile) == [(applicant_profile,)]
+        connection.rollback()
+        execute(connection, "reset role")
+        execute(connection, "set role service_role")
+        assert execute(connection, "update public.driver_profiles set rating=4.50,trips_completed=1,verified_at=now() where id=%s returning id", applicant_profile) == [(applicant_profile,)]
+        connection.rollback()
+        execute(connection, "reset role")
 
         # Actual parallel sessions compete for the final seat, using separate
         # synthetic email-verified accounts and distinct idempotency keys.
