@@ -31,6 +31,7 @@ FORWARD_MIGRATIONS = (
     ROOT / "supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql",
     ROOT / "supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql",
     ROOT / "supabase/migrations/20261126110000_guard_ride_market_ownership.sql",
+    ROOT / "supabase/migrations/20261126113000_restore_participant_ride_visibility.sql",
 )
 
 ADMIN_DSN = os.environ.get(
