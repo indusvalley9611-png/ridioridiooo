@@ -86,6 +86,15 @@ create policy "Drivers can submit/update own KYC"
 create policy "Drivers can view own KYC details"
   on public.driver_profiles for select to authenticated using (true);
 
+create table if not exists public.france_driver_stripe_accounts (
+  driver_profile_id uuid not null references public.driver_profiles(id),
+  livemode boolean not null,
+  stripe_account_id text not null,
+  primary key (driver_profile_id, livemode),
+  unique (livemode, stripe_account_id)
+);
+alter table public.france_driver_stripe_accounts enable row level security;
+
 create table if not exists public.vehicles (id uuid primary key default gen_random_uuid(), driver_id uuid);
 create table if not exists public.bookings (id uuid primary key default gen_random_uuid(), passenger_id uuid, ride_id uuid);
 create table if not exists public.reviews (
@@ -202,7 +211,8 @@ def main() -> None:
         for user_id in (driver, passenger, other_passenger):
             execute(connection, "insert into auth.users (id) values (%s)", user_id)
         execute(connection, "insert into public.profiles (id, country_code) values (%s, 'IN'), (%s, 'IN')", passenger, other_passenger)
-        execute(connection, "insert into public.driver_profiles (user_id, country_code, verification_status) values (%s, 'IN', 'approved')", driver)
+        driver_profile_id = uuid.uuid4()
+        execute(connection, "insert into public.driver_profiles (id, user_id, country_code, verification_status) values (%s, %s, 'IN', 'approved')", driver_profile_id, driver)
         ride = uuid.uuid4()
         execute(
             connection,
@@ -266,6 +276,21 @@ def main() -> None:
         )
         connection.rollback()
 
+        # France Connect credentials remain inaccessible to ordinary users;
+        # only the privileged backend can manage them.
+        assume(connection, "authenticated", passenger)
+        expect_error(
+            connection,
+            "select * from public.france_driver_stripe_accounts",
+        )
+        assume(connection, "service_role")
+        execute(
+            connection,
+            "insert into public.france_driver_stripe_accounts (driver_profile_id, livemode, stripe_account_id) values (%s, false, 'acct_smoke')",
+            driver_profile_id,
+        )
+        connection.commit()
+
         # The service/admin role can write moderation notifications.
         assume(connection, "service_role")
         execute(connection, "insert into public.notifications (user_id, title, message, type) values (%s, 'KYC', 'reviewed', 'kyc')", driver)
@@ -276,3 +301,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
