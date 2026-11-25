@@ -423,7 +423,7 @@ const dbSrc = fs.readFileSync(path.join(__dirname, '..', 'src/services/dbService
 assert.ok(authSrc.includes('identity.phone_confirmed_at'));
 assert.ok(authSrc.includes('if (!canUseLocalOtpFallback || isSupabaseConfigured())'));
 assert.ok(dbSrc.includes('cached?.id === userId'));
-assert.ok(carpoolServiceSource.includes('t.passengerId === user.id'));
+assert.ok(carpoolServiceSource.includes(".eq('user_id', user.id)"));
 assert.ok(carpoolServiceSource.includes('if (isSupabaseConfigured()) return [];'));
 console.log('  ✓ PASS: Hosted identity, owner cache and live inventory source guards present');
 console.log('\nTest 25: No simulated driver messaging or successful unconfigured uploads');
@@ -437,5 +437,13 @@ assert.ok(kycSrc.includes('consentResults.some'));
 assert.ok(kycSrc.includes('The server did not accept the driver application.'));
 assert.ok(kycScreenSrc.includes('readDocument(dlFile)'));
 console.log('  ✓ PASS: No fabricated messaging or document success; KYC guards present');
-console.log('\nALL SOURCE VALIDATION TESTS (25/25) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 26: Authoritative history and ticket navigation');
+const ridesScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/(tabs)/rides.tsx'), 'utf8');
+assert.ok(carpoolServiceSource.includes('rides!carpool_bookings_ride_id_fkey(*)'));
+assert.ok(carpoolServiceSource.includes('totalAmount = persisted.totalAmount'));
+assert.ok(!carpoolServiceSource.includes('drivers:driver_id('));
+assert.ok(ridesScreenSrc.includes('params: { bookingId: ticket.bookingId }'));
+assert.ok(!ridesScreenSrc.includes('params: { bookingCode: ticket.bookingCode }'));
+console.log('  ✓ PASS: Server-owned history and correct ticket identifiers');
+console.log('\nALL SOURCE VALIDATION TESTS (26/26) PASSED. Hosted E2E is separate.\n');
 

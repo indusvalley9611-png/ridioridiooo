@@ -272,7 +272,7 @@ function EmptyState({ emoji, title, subtitle, ctaLabel, onCta }: EmptyStateProps
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function MyRidesScreen() {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabView>('upcoming');
 
   // Carpool State
@@ -284,50 +284,51 @@ export default function MyRidesScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    setLoadError(false);
     try {
-      await CarpoolService.init();
       const [tickets, pubRides, cityRes] = await Promise.all([
-        CarpoolService.getMyBookings(),
-        CarpoolService.getMyPublishedRides(),
-        rideService.listBookings(),
+        CarpoolService.getMyBookings(), CarpoolService.getMyPublishedRides(), rideService.listBookings(),
       ]);
       setCarpoolTickets(tickets);
       setPublishedRides(pubRides);
-      if (cityRes.data) {
-        setCityBookings(cityRes.data);
-      }
+      setCityBookings(cityRes.data || []);
     } catch {
-      // Handle gracefully
-    } finally {
-      setIsRefreshing(false);
-    }
+      setCarpoolTickets([]);
+      setPublishedRides([]);
+      setCityBookings([]);
+      setLoadError(true);
+    } finally { setIsRefreshing(false); }
   }, []);
 
   useEffect(() => {
     let isMounted = true;
+    setIsLoading(true);
+    setLoadError(false);
+    setCarpoolTickets([]);
+    setPublishedRides([]);
+    setCityBookings([]);
     (async () => {
-      await CarpoolService.init();
-      const [tickets, pubRides, cityRes] = await Promise.all([
-        CarpoolService.getMyBookings(),
-        CarpoolService.getMyPublishedRides(),
-        rideService.listBookings(),
-      ]);
-      if (isMounted) {
-        setCarpoolTickets(tickets);
-        setPublishedRides(pubRides);
-        if (cityRes.data) {
-          setCityBookings(cityRes.data);
+      try {
+        const [tickets, pubRides, cityRes] = await Promise.all([
+          CarpoolService.getMyBookings(), CarpoolService.getMyPublishedRides(), rideService.listBookings(),
+        ]);
+        if (isMounted) {
+          setCarpoolTickets(tickets);
+          setPublishedRides(pubRides);
+          setCityBookings(cityRes.data || []);
         }
-        setIsLoading(false);
+      } catch {
+        if (isMounted) setLoadError(true);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    return () => { isMounted = false; };
+  }, [user?.id]);
 
   // Split tickets by status
   const upcomingTickets = carpoolTickets.filter(
@@ -399,6 +400,8 @@ export default function MyRidesScreen() {
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.loadingText}>Loading your journeys...</Text>
           </View>
+        ) : loadError ? (
+          <EmptyState emoji="⚠️" title="Unable to load rides" subtitle="Your booking status could not be verified. Try again." ctaLabel="Retry" onCta={handleRefresh} />
         ) : activeTab === 'upcoming' ? (
           /* ─── TAB 1: UPCOMING RIDES ─── */
           upcomingTickets.length === 0 ? (
@@ -417,7 +420,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>
@@ -448,7 +451,7 @@ export default function MyRidesScreen() {
                 onViewTicket={() =>
                   router.push({
                     pathname: '/carpool-ticket' as any,
-                    params: { bookingCode: ticket.bookingCode },
+                    params: { bookingId: ticket.bookingId },
                   })
                 }
                 onChat={() =>

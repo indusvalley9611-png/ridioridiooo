@@ -37,13 +37,15 @@ export default function CarpoolTicketScreen() {
   useEffect(() => {
     let isMounted = true;
     (async () => {
-      if (!bookingId) return;
-      setIsLoading(true);
-      const tickets = await CarpoolService.getMyBookings();
-      const found = tickets.find((t) => t.bookingId === bookingId);
-      if (isMounted) {
-        setTicket(found || null);
-        setIsLoading(false);
+      try {
+        if (!bookingId) return;
+        setIsLoading(true);
+        const tickets = await CarpoolService.getMyBookings();
+        if (isMounted) setTicket(tickets.find((t) => t.bookingId === bookingId) || null);
+      } catch {
+        if (isMounted) setTicket(null);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     })();
     return () => {
@@ -51,11 +53,20 @@ export default function CarpoolTicketScreen() {
     };
   }, [bookingId]);
 
-  if (isLoading || !ticket) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading your booking pass...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <SafeAreaView style={styles.centerContainer}>
+        <Text style={styles.loadingText}>Booking unavailable or not accessible. Return to My Rides and refresh.</Text>
+        <TouchableOpacity onPress={() => router.replace('/(tabs)/rides')}><Text>Back to My Rides</Text></TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -70,7 +81,7 @@ export default function CarpoolTicketScreen() {
         Alert.alert('Call Driver', `Driver phone: ${phone}`);
       });
     } else {
-      Alert.alert('Call Driver', 'Driver contact is active via in-app chat.');
+      Alert.alert('Call Driver', 'Driver contact is not available here.');
     }
   };
 

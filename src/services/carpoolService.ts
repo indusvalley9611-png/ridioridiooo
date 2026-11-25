@@ -25,7 +25,6 @@ import type {
 } from '@/models/carpool';
 
 const STORAGE_CARPOOL_RIDES = '@nexora_carpool_published_rides_real';
-const STORAGE_CARPOOL_TICKETS = '@nexora_carpool_tickets_real';
 const STORAGE_CARPOOL_BOOKING_IDEMPOTENCY = '@nexora_carpool_booking_idempotency_v1';
 
 async function getStableBookingIdempotencyKey(
@@ -82,116 +81,14 @@ export class CarpoolService {
       try {
         const { data: supaRides, error } = await supabase
           .from('rides')
-          .select('*, drivers:driver_id(full_name, country_code, verification_status, vehicle_make, vehicle_model, vehicle_color, vehicle_year)')
+          .select('*')
           .eq('status', 'active')
           .eq('country_code', activeCountry)
           .order('created_at', { ascending: false });
 
         if (!error && Array.isArray(supaRides)) {
           for (const raw of supaRides) {
-            const price = Number(raw.price_per_seat) || 0;
-            const countryCode = (raw.country_code || (raw.currency === 'EUR' ? 'FR' : 'IN')) as 'IN' | 'FR';
-            const isFrance = countryCode === 'FR' || raw.currency === 'EUR';
-            const currency = isFrance ? 'EUR' : 'INR';
-
-            const distanceKm = Number(raw.distance_km) || (isFrance ? 120 : 250);
-            const durationMin = Number(raw.duration_min) || Math.round((distanceKm / 75) * 60);
-            const hours = Math.floor(durationMin / 60);
-            const mins = durationMin % 60;
-            const duration = hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
-
-            let fuelShare = 0;
-            let tollShare = 0;
-            let platformSafetyFee = 0;
-            let platformCommission: number | undefined;
-            let driverPayout: number | undefined;
-
-            if (isFrance) {
-              // France Model: 10% Advance service fee, 90% direct to driver in person
-              platformCommission = Math.round(price * 0.10 * 100) / 100;
-              driverPayout = Math.round((price - platformCommission) * 100) / 100;
-              platformSafetyFee = platformCommission;
-            } else {
-              // India Model: 100% Free Community Cost-Sharing
-              fuelShare = Math.round(price * 0.78);
-              tollShare = Math.max(0, price - fuelShare);
-              platformSafetyFee = 0;
-              platformCommission = 0;
-              driverPayout = price;
-            }
-
-            const driverData = raw.drivers || {};
-            const driverName = driverData.full_name || raw.driver_name || (isFrance ? 'Conducteur' : 'Carpool host');
-            const isVerified = driverData.verification_status === 'approved' || Boolean(raw.is_id_verified);
-
-            const ride: CarpoolRide = {
-              id: raw.id,
-              driver: {
-                id: raw.driver_id || 'usr-host',
-                name: driverName,
-                rating: raw.driver_rating ?? null, // Real rating only; null if no reviews yet
-                reviewCount: raw.driver_review_count ?? 0,
-                isIdVerified: isVerified,
-                isPhoneVerified: Boolean(driverData.phone_verified_at),
-                isEmailVerified: Boolean(driverData.email_verified_at),
-                isBackgroundChecked: false,
-                memberSince: raw.created_at ? new Date(raw.created_at).getFullYear().toString() : '—',
-                miniBio: isFrance ? 'Membre NEXORA RIDE France.' : 'NEXORA RIDE carpool host.',
-                tripsCompleted: raw.driver_trips_completed ?? 0,
-              },
-              origin: {
-                city: raw.origin_city,
-                spot: raw.origin_spot,
-                address: `${raw.origin_spot}, ${raw.origin_city}`,
-              },
-              destination: {
-                city: raw.destination_city,
-                spot: raw.destination_spot,
-                address: `${raw.destination_spot}, ${raw.destination_city}`,
-              },
-              stopovers: Array.isArray(raw.stopovers) ? raw.stopovers : [],
-              date: raw.departure_date,
-              departureTime: raw.departure_time,
-              arrivalTime: raw.arrival_time || 'Estimated on arrival',
-              duration,
-              distanceKm,
-              totalSeats: raw.total_seats ?? 0,
-              availableSeats: raw.available_seats ?? 0,
-              pricePerSeat: price,
-              currency,
-              country: countryCode,
-              priceBreakdown: {
-                fuelShare,
-                tollShare,
-                platformSafetyFee,
-                totalPerSeat: price,
-                co2SavedKg: Math.round(distanceKm * 0.12 * 10) / 10,
-                platformCommission,
-                driverPayout,
-              },
-              car: {
-                make: driverData.vehicle_make || raw.car_make || (isFrance ? 'Véhicule vérifié' : 'Private Car'),
-                model: driverData.vehicle_model || raw.car_model || '',
-                color: driverData.vehicle_color || raw.car_color || 'White',
-                year: driverData.vehicle_year || 2024,
-                fuelType: 'Petrol',
-              },
-              amenities: {
-                ac: raw.amenities?.ac ?? true,
-                maxTwoInBack: raw.amenities?.maxTwoInBack ?? true,
-                luggageSize: raw.amenities?.luggage ?? 'medium',
-                smokingAllowed: false,
-                petsAllowed: false,
-                ladiesOnly: raw.amenities?.ladiesOnly ?? false,
-                chargingPorts: true,
-                musicAllowed: true,
-              },
-              isInstantBooking: raw.is_instant_booking ?? true,
-              passengers: [],
-              notes: raw.notes || '',
-              status: raw.status || 'active',
-              createdAt: raw.created_at,
-            };
+            const ride = mapServerRide(raw);
             ridesMap.set(ride.id, ride);
           }
 
@@ -268,8 +165,9 @@ export class CarpoolService {
       // Time of day filter
       if (timeFilter && timeFilter !== 'all') {
         const hour = parseInt(ride.departureTime.split(':')[0], 10);
-        const isPM = ride.departureTime.includes('PM');
-        const hour24 = (hour % 12) + (isPM ? 12 : 0);
+        const meridiem = /\b(AM|PM)\b/i.exec(ride.departureTime)?.[1].toUpperCase();
+        const hour24 = meridiem ? (hour % 12) + (meridiem === 'PM' ? 12 : 0) : hour;
+        if (!Number.isFinite(hour24) || hour24 < 0 || hour24 > 23) return false;
 
         if (timeFilter === 'morning' && (hour24 < 6 || hour24 >= 12)) return false;
         if (timeFilter === 'afternoon' && (hour24 < 12 || hour24 >= 18)) return false;
@@ -508,7 +406,7 @@ export class CarpoolService {
       rideId,
       seatsCount
     );
-    const totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
+    let totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
 
     let advanceAmountPaid = 0;
     let remainingAmountDue = totalAmount;
@@ -583,6 +481,10 @@ export class CarpoolService {
         totalAmount,
         status: 'confirmed',
       }, bookingIdempotency.value);
+      totalAmount = persisted.totalAmount;
+      remainingAmountDue = totalAmount;
+      driverPayout = totalAmount;
+      bookingStatus = persisted.status;
       bookingId = persisted.id;
       bookingCode = persisted.bookingCode;
       boardingPin = persisted.boardingPin;
@@ -621,31 +523,41 @@ export class CarpoolService {
       ride: targetRide,
     };
 
-    // Store in my tickets cache
-    const myTickets = await this.getMyBookings();
-    await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify([ticket, ...myTickets.filter((t) => t.bookingId !== ticket.bookingId)]));
-    // Keep the key while a request is unresolved, including app crashes or
-    // lost responses. Once the ticket is safely cached, a future booking is a
-    // new operation and may receive a new key.
-    await AsyncStorage.removeItem(bookingIdempotency.storageKey);
+    // Server acknowledgement must not be replaced by a local storage failure.
+    try { await AsyncStorage.removeItem(bookingIdempotency.storageKey); } catch {
+      // Retaining the retry key preserves idempotency.
+    }
 
     return ticket;
   }
 
-  /** Get all booked tickets for current user */
+  /** Authoritative booking history from the owner-protected database rows. */
   static async getMyBookings(): Promise<CarpoolTicket[]> {
     const user = await authService.getCurrentUser();
-    if (!user) return [];
-    try {
-      const stored = await AsyncStorage.getItem(STORAGE_CARPOOL_TICKETS);
-      if (stored) {
-        const tickets = JSON.parse(stored) as CarpoolTicket[];
-        return Array.isArray(tickets) ? tickets.filter((t) => t.passengerId === user.id && (!user.country || t.country === user.country)) : [];
+    if (!user || !isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.from('carpool_bookings')
+      .select('id,ride_id,user_id,booking_code,boarding_pin,passenger_name,passenger_phone,seats_booked,total_amount,advance_amount,remaining_due,platform_fee,country_code,payment_status,status,created_at,expires_at,rides!carpool_bookings_ride_id_fkey(*)')
+      .eq('user_id', user.id)
+      .eq('country_code', user.country || 'IN')
+      .order('created_at', { ascending: false });
+    if (error || !Array.isArray(data)) throw new Error('Unable to load bookings. Please retry.');
+    return data.map((row: any): CarpoolTicket => {
+      const raw = Array.isArray(row.rides) ? row.rides[0] : row.rides;
+      if (!raw || row.user_id !== user.id || raw.country_code !== row.country_code) {
+        throw new Error('Booking details are unavailable. Please retry.');
       }
-    } catch {
-      // Ignore
-    }
-    return [];
+      const ride = mapServerRide(raw);
+      return {
+        bookingId: row.id, bookingCode: row.booking_code, boardingPin: row.boarding_pin || '',
+        rideId: row.ride_id, passengerId: row.user_id, passengerName: row.passenger_name || '',
+        passengerPhone: row.passenger_phone || '', seatsBooked: row.seats_booked,
+        totalAmount: Number(row.total_amount), currency: ride.currency, country: ride.country,
+        status: row.status, paymentStatus: row.payment_status,
+        advanceAmountPaid: Number(row.advance_amount || 0), remainingAmountDue: Number(row.remaining_due || 0),
+        platformCommission: Number(row.platform_fee || 0),
+        expiresAt: row.expires_at || undefined, bookedAt: row.created_at, qrCodeUrl: '', ride,
+      };
+    });
   }
 
   /** Get all rides published by the user */
@@ -662,7 +574,8 @@ export class CarpoolService {
    * - India: Community cost-share cancelled, seats released.
    */
   static async cancelBooking(bookingId: string): Promise<{ success: boolean; refundStatus?: string; message?: string }> {
-    const tickets = await this.getMyBookings();
+    let tickets: CarpoolTicket[];
+    try { tickets = await this.getMyBookings(); } catch { return { success: false, message: 'Unable to verify booking. Please retry.' }; }
     const ticketIndex = tickets.findIndex((t) => t.bookingId === bookingId);
     if (ticketIndex === -1) return { success: false, message: 'Ticket not found' };
 
@@ -691,7 +604,6 @@ export class CarpoolService {
           const json = await res.json();
           ticket.status = 'cancelled';
           tickets[ticketIndex] = ticket;
-          await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
           return { success: true, refundStatus: json.refund_status, message: json.message };
         }
         const json = await res.json().catch(() => ({}));
@@ -707,7 +619,6 @@ export class CarpoolService {
       const cancelled = await dbService.cancelIndiaCommunityBooking(bookingId, user.id);
       ticket.status = cancelled.status as CarpoolTicket['status'];
       tickets[ticketIndex] = ticket;
-      await AsyncStorage.setItem(STORAGE_CARPOOL_TICKETS, JSON.stringify(tickets));
       return { success: true, message: 'Réservation annulée avec succès.' };
     } catch (error: any) {
       return { success: false, message: error?.message || 'La réservation n’a pas été annulée.' };
@@ -759,6 +670,113 @@ export class CarpoolService {
   ): Promise<{ userMessage: ChatMessage; replyMessage?: ChatMessage }> {
     throw new Error('Driver messaging is not available yet. No message was sent.');
   }
+}
+
+// Map only information available from the server row.
+function mapServerRide(raw: any): CarpoolRide {
+  const price = Number(raw.price_per_seat) || 0;
+  const countryCode = (raw.country_code || (raw.currency === 'EUR' ? 'FR' : 'IN')) as 'IN' | 'FR';
+  const isFrance = countryCode === 'FR' || raw.currency === 'EUR';
+  const currency = isFrance ? 'EUR' : 'INR';
+
+  const distanceKm = Number(raw.distance_km) || 0;
+  const durationMin = Number(raw.duration_min) || 0;
+  const hours = Math.floor(durationMin / 60);
+  const mins = durationMin % 60;
+  const duration = durationMin <= 0 ? 'Not available' : hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
+
+  let fuelShare = 0;
+  let tollShare = 0;
+  let platformSafetyFee = 0;
+  let platformCommission: number | undefined;
+  let driverPayout: number | undefined;
+
+  if (isFrance) {
+    // France Model: 10% Advance service fee, 90% direct to driver in person
+    platformCommission = Math.round(price * 0.10 * 100) / 100;
+    driverPayout = Math.round((price - platformCommission) * 100) / 100;
+    platformSafetyFee = platformCommission;
+  } else {
+    // India Model: 100% Free Community Cost-Sharing
+    fuelShare = Math.round(price * 0.78);
+    tollShare = Math.max(0, price - fuelShare);
+    platformSafetyFee = 0;
+    platformCommission = 0;
+    driverPayout = price;
+  }
+
+  const driverData = raw.drivers || {};
+  const driverName = driverData.full_name || raw.driver_name || (isFrance ? 'Conducteur' : 'Carpool host');
+  const isVerified = driverData.verification_status === 'approved' || Boolean(raw.is_id_verified);
+
+  return {
+    id: raw.id,
+    driver: {
+      id: raw.driver_id,
+      name: driverName,
+      rating: raw.driver_rating ?? null, // Real rating only; null if no reviews yet
+      reviewCount: raw.driver_review_count ?? 0,
+      isIdVerified: isVerified,
+      isPhoneVerified: Boolean(driverData.phone_verified_at),
+      isEmailVerified: Boolean(driverData.email_verified_at),
+      isBackgroundChecked: false,
+      memberSince: raw.created_at ? new Date(raw.created_at).getFullYear().toString() : '—',
+      miniBio: isFrance ? 'Membre NEXORA RIDE France.' : 'NEXORA RIDE carpool host.',
+      tripsCompleted: raw.driver_trips_completed ?? 0,
+    },
+    origin: {
+      city: raw.origin_city,
+      spot: raw.origin_spot,
+      address: `${raw.origin_spot}, ${raw.origin_city}`,
+    },
+    destination: {
+      city: raw.destination_city,
+      spot: raw.destination_spot,
+      address: `${raw.destination_spot}, ${raw.destination_city}`,
+    },
+    stopovers: Array.isArray(raw.stopovers) ? raw.stopovers : [],
+    date: raw.departure_date,
+    departureTime: raw.departure_time,
+    arrivalTime: raw.arrival_time || 'Estimated on arrival',
+    duration,
+    distanceKm,
+    totalSeats: raw.total_seats ?? 0,
+    availableSeats: raw.available_seats ?? 0,
+    pricePerSeat: price,
+    currency,
+    country: countryCode,
+    priceBreakdown: {
+      fuelShare,
+      tollShare,
+      platformSafetyFee,
+      totalPerSeat: price,
+      co2SavedKg: Math.round(distanceKm * 0.12 * 10) / 10,
+      platformCommission,
+      driverPayout,
+    },
+    car: {
+      make: driverData.vehicle_make || raw.car_make || (isFrance ? 'Véhicule vérifié' : 'Private Car'),
+      model: driverData.vehicle_model || raw.car_model || '',
+      color: driverData.vehicle_color || raw.car_color || 'Not specified',
+      year: driverData.vehicle_year || undefined,
+      
+    },
+    amenities: {
+      ac: raw.amenities?.ac ?? false,
+      maxTwoInBack: raw.amenities?.maxTwoInBack ?? false,
+      luggageSize: raw.amenities?.luggage ?? 'medium',
+      smokingAllowed: false,
+      petsAllowed: false,
+      ladiesOnly: raw.amenities?.ladiesOnly ?? false,
+      chargingPorts: false,
+      musicAllowed: false,
+    },
+    isInstantBooking: raw.is_instant_booking ?? false,
+    passengers: [],
+    notes: raw.notes || '',
+    status: raw.status || 'active',
+    createdAt: raw.created_at,
+  };
 }
 
 function roundToCents(amount: number): number {
