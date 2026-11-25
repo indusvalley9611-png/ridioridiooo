@@ -452,7 +452,7 @@ export default function WelcomeScreen() {
                 ) : null}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
-                  {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride's driver can see it for trip coordination.</Text>}
+                  {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride&apos;s driver can see it for trip coordination.</Text>}
                   <View
                     style={[
                       styles.phoneInputRow,

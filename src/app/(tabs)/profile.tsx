@@ -784,7 +784,7 @@ export default function ProfileScreen() {
             autoCapitalize="none"
           />
 
-          {authUser?.contactPhone && !authUser.isPhoneVerified && <View style={{ marginBottom: 12 }}><Text style={styles.inputLabel}>Ride contact number (not SMS-verified)</Text><Text>{authUser.contactPhone}</Text><Text style={styles.readOnlyPhoneHint}>Your confirmed ride's driver can use this number. Re-sign in with email to update it.</Text></View>}
+          {authUser?.contactPhone && !authUser.isPhoneVerified && <View style={{ marginBottom: 12 }}><Text style={styles.inputLabel}>Ride contact number (not SMS-verified)</Text><Text>{authUser.contactPhone}</Text><Text style={styles.readOnlyPhoneHint}>Your confirmed ride&apos;s driver can use this number. Re-sign in with email to update it.</Text></View>}
           <Text style={styles.inputLabel}>Mobile Phone Number (Verified Account)</Text>
           <View style={styles.readOnlyPhoneBox}>
             <Ionicons
