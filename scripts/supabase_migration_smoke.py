@@ -17,6 +17,7 @@ from pathlib import Path
 
 import psycopg2
 from psycopg2 import sql
+from psycopg2.extensions import parse_dsn
 from psycopg2.extras import register_uuid
 
 register_uuid()
@@ -40,7 +41,18 @@ def dsn_database(dsn: str, database: str) -> str:
 
 
 def ensure_database() -> None:
-    target_database = TARGET_DSN.rsplit("/", 1)[-1]
+    # This fixture creates schema objects and synthetic users. Never point it
+    # at a hosted database, including staging or production.
+    admin = parse_dsn(ADMIN_DSN)
+    target = parse_dsn(TARGET_DSN)
+    for settings, database in ((admin, "postgres"), (target, "nexora_supabase_smoke")):
+        if (settings.get("host") not in {"localhost", "127.0.0.1", "::1"}
+                or settings.get("dbname") != database
+                or any(key in settings for key in ("hostaddr", "service", "servicefile"))):
+            raise RuntimeError("Smoke tests require the dedicated loopback PostgreSQL fixture.")
+    if any(admin.get(key) != target.get(key) for key in ("host", "port", "user")):
+        raise RuntimeError("Smoke admin and test DSNs must use the same local PostgreSQL instance.")
+    target_database = target["dbname"]
     connection = psycopg2.connect(ADMIN_DSN)
     try:
         connection.autocommit = True
@@ -194,11 +206,14 @@ def execute(connection, statement: str, *params):
         return cursor.fetchall() if cursor.description else None
 
 
-def expect_error(connection, statement: str, *params) -> None:
+def expect_error(connection, statement: str, *params, code: str = "42501", message: str | None = None) -> None:
     try:
         execute(connection, statement, *params)
-    except psycopg2.Error:
+    except psycopg2.Error as exc:
         connection.rollback()
+        assert exc.pgcode == code, f"Unexpected SQLSTATE {exc.pgcode}; expected {code}"
+        if message is not None:
+            assert message in str(exc), f"Expected rejection reason: {message}"
         return
     raise AssertionError(f"Expected database rejection: {statement}")
 
@@ -238,6 +253,18 @@ def main() -> None:
             driver,
         )
         connection.commit()
+
+        # Anonymous callers must not have EXECUTE privileges on protected RPCs.
+        for signature in (
+            "public.book_india_community_seats(uuid,integer,text,text,text)",
+            "public.cancel_india_community_booking(uuid)",
+            "public.get_confirmed_ride_passenger_contacts(uuid)",
+            "public.book_ride_seats(uuid,uuid,integer,numeric,text,text)",
+            "public.cancel_booking(uuid,uuid)",
+            "nexora_security.has_verified_driver_phone(text)",
+        ):
+            assert execute(connection, "select has_function_privilege('anon', %s, 'EXECUTE')", signature) == [(False,)], signature
+        connection.rollback()
 
         # Direct API calls cannot bypass the verified-phone driver requirement.
         assume(connection, "authenticated", passenger)
@@ -289,14 +316,18 @@ def main() -> None:
         connection.rollback()
         assume(connection, "authenticated", other_passenger)
         assert execute(connection, "select * from public.get_confirmed_ride_passenger_contacts(%s)", ride) == []
-        expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Other', '+919888888888', 'unverified')", ride)
+        assert execute(connection, "select id from public.carpool_bookings where id=%s", booked[0]) == []
+        expect_error(connection, "select * from public.cancel_india_community_booking(%s)", booked[0], code="P0001", message="Booking not found.")
+        assume(connection, "authenticated", other_passenger)
+        expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Other', '+919888888888', 'unverified')", ride, code="P0001", message="Verified account and valid saved India contact number required.")
         assume(connection, "authenticated", passenger)
-        expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Passenger', '+919777777777', 'wrong-contact')", ride)
+        expect_error(connection, "select * from public.book_india_community_seats(%s, 1, 'Passenger', '+919777777777', 'wrong-contact')", ride, code="P0001", message="Verified account and valid saved India contact number required.")
         assume(connection, "authenticated", passenger)
         expect_error(
             connection,
             "select * from public.book_india_community_seats(%s, 2, 'Passenger', '+919999999999', 'overbook-key')",
             ride,
+            code="P0001", message="India ride cannot be booked.",
         )
         assume(connection, "authenticated", passenger)
         cancelled = execute(connection, "select id, status from public.cancel_india_community_booking(%s)", booked[0])[0]
