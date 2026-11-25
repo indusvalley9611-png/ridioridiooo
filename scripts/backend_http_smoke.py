@@ -72,6 +72,10 @@ def request(method: str, path: str, payload: dict | None = None, bearer: str | N
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8")
         return exc.code, json.loads(raw) if raw else {}
+    except urllib.error.URLError:
+        # The server may still be starting; the readiness loop retries this
+        # transient connection failure before treating it as a test failure.
+        return 503, {}
 
 
 def expect(status: int, expected: int, description: str, body: dict) -> None:
