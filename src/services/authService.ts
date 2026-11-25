@@ -275,7 +275,8 @@ class AuthService {
     if (!emergencyPhone) return false;
     try {
       const formattedPhone = this.formatPhone(emergencyPhone);
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+      if (!backendUrl) return false;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 8000);
 
@@ -318,4 +319,5 @@ class AuthService {
 }
 
 export const authService = new AuthService();
+
 
