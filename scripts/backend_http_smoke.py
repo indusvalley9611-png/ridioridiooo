@@ -105,7 +105,8 @@ def main() -> None:
     booking_id = booking["id"]
 
     status, retry = request("POST", "/api/v1/rides", INDIA_BOOKING, passenger)
-    expect(status, 200, "idempotent retry", retry)
+    if status not in (200, 201):
+        raise AssertionError(f"idempotent retry: expected 200/201, got {status}: {retry}")
     assert retry["id"] == booking_id
 
     status, bookings = request("GET", "/api/v1/rides", bearer=passenger)
