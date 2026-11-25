@@ -8,7 +8,7 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
-- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v2.bundle`.
+- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v4.bundle`.
 - Shell push to the existing PR branch was attempted and blocked by DNS/proxy resolution; the remote PR branch remains at `de3a952`.
 
 ## Day 1 findings (2026-11-24)
@@ -90,6 +90,6 @@ These are current deployed scores unless stated otherwise. “Source target” m
 ## Backup and remote verification (2026-11-25)
 
 - `backup/main-20261125` points to `bf14066`.
-- Bundle verification passed for `ridioridiooo-audit-backup-20261125-v2.bundle`; it contains `main`, the local audit branch through `72440ce`, and the existing PR branch tip.
+- Bundle verification and clone-restore checks passed for `ridioridiooo-audit-backup-20261125-v4.bundle`; it contains `main`, the local audit branch through `c7cabd2`, and a named backup ref for the existing PR branch tip.
 - GitHub API verification confirms PR #4 branch `codex/launch-hardening-day1` remains at `de3a952`; no merge or force-push was performed.
 
