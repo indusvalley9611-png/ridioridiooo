@@ -179,10 +179,18 @@ class CountryService {
     try {
       if (isSupabaseConfigured()) {
         const { data } = await supabase.auth.getSession();
-        const phone = data.session?.user?.phone?.replace(/\D/g, '') || '';
+        const user = data.session?.user;
+        const phone = user?.phone_confirmed_at ? user.phone?.replace(/\D/g, '') || '' : '';
         if (phone.startsWith('33') || phone.startsWith('91')) {
           this.activeCountry = phone.startsWith('33') ? 'FR' : 'IN';
           return this.activeCountry;
+        }
+        if (user?.email_confirmed_at) {
+          const { data: profile } = await supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle();
+          if (profile?.country_code === 'IN' || profile?.country_code === 'FR') {
+            this.activeCountry = profile.country_code;
+            return this.activeCountry;
+          }
         }
       }
 
@@ -213,9 +221,14 @@ class CountryService {
   async setActiveCountry(country: CountryCode): Promise<void> {
     if (isSupabaseConfigured()) {
       const { data } = await supabase.auth.getSession();
-      const phone = data.session?.user?.phone?.replace(/\D/g, '') || '';
+      const user = data.session?.user;
+      const phone = user?.phone_confirmed_at ? user.phone?.replace(/\D/g, '') || '' : '';
       if (phone.startsWith('33')) country = 'FR';
       else if (phone.startsWith('91')) country = 'IN';
+      else if (user?.email_confirmed_at) {
+        const { data: profile } = await supabase.from('profiles').select('country_code').eq('id', user.id).maybeSingle();
+        if (profile?.country_code === 'IN' || profile?.country_code === 'FR') country = profile.country_code;
+      }
     }
     this.activeCountry = country;
     try {

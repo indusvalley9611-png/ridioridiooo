@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { authService, SendOtpResult, VerifyOtpResult } from '@/services/authService';
+import { authService, SendOtpResult, VerifyOtpResult, OtpChannel } from '@/services/authService';
 import { dbService, DbUser } from '@/services/dbService';
 import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 
@@ -7,12 +7,13 @@ interface AuthContextType {
   user: DbUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  sendOtp: (phone: string, countryCode?: string) => Promise<SendOtpResult>;
+  sendOtp: (phone: string, countryCode?: string, channel?: OtpChannel) => Promise<SendOtpResult>;
   verifyOtp: (
     phone: string,
     code: string,
     userName?: string,
-    countryCode?: string
+    countryCode?: string,
+    channel?: OtpChannel
   ) => Promise<VerifyOtpResult>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -66,21 +67,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  const sendOtp = async (phone: string, countryCode = '+91'): Promise<SendOtpResult> => {
-    return authService.sendOtp(phone, countryCode);
+  const sendOtp = async (phone: string, countryCode = '+91', channel: OtpChannel = 'sms'): Promise<SendOtpResult> => {
+    return channel === 'email' ? authService.sendEmailOtp(phone) : authService.sendOtp(phone, countryCode);
   };
 
   const verifyOtp = async (
     phone: string,
     code: string,
     userName?: string,
-    countryCode = '+91'
+    countryCode = '+91',
+    channel: OtpChannel = 'sms'
   ): Promise<VerifyOtpResult> => {
     if (verifying.current) return { verified: false, error: 'Verification already in progress.' };
     verifying.current = true;
     generation.current++;
     try {
-      const res = await authService.verifyOtp(phone, code, userName, countryCode);
+      const res = channel === 'email' ? await authService.verifyEmailOtp(phone, code, userName, countryCode) : await authService.verifyOtp(phone, code, userName, countryCode);
       setUser(res.verified && res.user ? res.user : null);
       return res;
     } finally {
@@ -118,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isLoading,
-        isAuthenticated: Boolean(user?.phone && user.isPhoneVerified),
+        isAuthenticated: Boolean(user && (user.isPhoneVerified || user.isEmailVerified)),
         sendOtp,
         verifyOtp,
         signOut,

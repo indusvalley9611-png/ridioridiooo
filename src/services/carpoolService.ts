@@ -398,6 +398,9 @@ export class CarpoolService {
     if (!effectiveUserId || !authenticatedUser) {
       throw new Error('Connectez-vous avant de réserver une place.');
     }
+    if (!authenticatedUser.isPhoneVerified) {
+      throw new Error('Verified mobile contact is still required for ride bookings during this staged email-login rollout.');
+    }
     if (userId && userId !== authenticatedUser.id) {
       throw new Error('Le compte de réservation ne correspond pas à la session active.');
     }

@@ -11,7 +11,9 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { dbService, DbUser } from './dbService';
+import { dbService, DbUser, EMAIL_OTP_ENABLED } from './dbService';
+
+export type OtpChannel = 'sms' | 'email';
 
 export interface SendOtpResult {
   success: boolean;
@@ -41,6 +43,46 @@ class AuthService {
       return '+33' + national;
     }
     return '+91' + (cleaned.startsWith('91') && cleaned.length === 12 ? cleaned.slice(2) : cleaned);
+  }
+
+  async sendEmailOtp(rawEmail: string): Promise<SendOtpResult> {
+    const email = rawEmail.trim().toLowerCase();
+    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return { success: false, message: 'Email verification is unavailable or the email address is invalid.' };
+    }
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ email });
+      if (!error) return { success: true, message: 'Check your email for a verification code.' };
+    } catch {
+      // Never substitute local OTPs for genuine delivery.
+    }
+    return { success: false, message: 'Unable to send an email code. Please try again later.' };
+  }
+
+  async verifyEmailOtp(rawEmail: string, enteredCode: string, userName?: string, countryCode = '+91'): Promise<VerifyOtpResult> {
+    const email = rawEmail.trim().toLowerCase();
+    if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(enteredCode.trim())) {
+      return { verified: false, error: 'Enter a valid email address and verification code.' };
+    }
+    let verifiedSession = false;
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token: enteredCode.trim(), type: 'email' });
+      if (error || !data.session || !data.user?.email_confirmed_at || data.user.is_anonymous) {
+        return { verified: false, error: 'Invalid or expired email code. Request a new code.' };
+      }
+      verifiedSession = true;
+      if (data.user.email?.toLowerCase() !== email) throw new Error('Email mismatch');
+      const existing = await dbService.getUserProfile(data.user.id);
+      const fullName = existing?.fullName && existing.fullName !== 'Passenger' ? existing.fullName : userName?.trim() || 'Passenger';
+      const country = existing?.country || (countryCode === '+33' ? 'FR' : 'IN');
+      const user = await dbService.upsertUserProfile({ id: data.user.id, phone: '', email, country, fullName });
+      return { verified: true, user, token: data.session.access_token };
+    } catch {
+      if (verifiedSession) {
+        try { await this.signOut(); } catch { /* Do not report success. */ }
+      }
+      return { verified: false, error: 'Verification or profile saving failed. Request a new code and try again.' };
+    }
   }
 
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
@@ -90,13 +132,15 @@ class AuthService {
     try {
       const { data, error } = await supabase.auth.getUser();
       const identity = data?.user;
-      if (error || !identity?.phone || identity.is_anonymous || !identity.phone_confirmed_at) return null;
-      const digits = identity.phone.replace(/\D/g, '');
-      const country = /^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null;
-      if (!country) return null;
+      if (error || !identity || identity.is_anonymous) return null;
+      const digits = identity.phone?.replace(/\D/g, '') || '';
+      const phoneCountry = identity.phone_confirmed_at ? (/^91[6-9]\d{9}$/.test(digits) ? 'IN' : /^33[67]\d{8}$/.test(digits) ? 'FR' : null) : null;
+      const emailVerified = Boolean(identity.email && identity.email_confirmed_at);
+      if (!phoneCountry && !(EMAIL_OTP_ENABLED && emailVerified)) return null;
       const profile = await dbService.getUserProfile(identity.id);
-      if (!profile) return null;
-      return { ...profile, id: identity.id, phone: identity.phone, country, isPhoneVerified: true };
+      const country = phoneCountry || profile?.country;
+      if (!profile || (country !== 'IN' && country !== 'FR')) return null;
+      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
     } catch {
       return null;
     }

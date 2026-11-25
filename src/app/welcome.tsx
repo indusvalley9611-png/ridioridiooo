@@ -36,6 +36,8 @@ import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
 import { useAuth } from '@/context/AuthContext';
+import { EMAIL_OTP_ENABLED } from '@/services/dbService';
+import type { OtpChannel } from '@/services/authService';
 import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
@@ -91,9 +93,11 @@ export default function WelcomeScreen() {
   // Form Fields
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [emailAddress, setEmailAddress] = useState('');
+  const [channel, setChannel] = useState<OtpChannel>(EMAIL_OTP_ENABLED ? 'email' : 'sms');
   const [inviteCode, setInviteCode] = useState('');
 
-  const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'invite' | null>(null);
+  const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'email' | 'invite' | null>(null);
 
   // OTP State
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
@@ -181,7 +185,12 @@ export default function WelcomeScreen() {
       return;
     }
 
-    if (selectedCountryCode === 'IN') {
+    if (channel === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+    } else if (selectedCountryCode === 'IN') {
       const phoneValidation = validateIndianMobileNumber(phoneNumber);
       if (!phoneValidation.isValid) {
         setError(phoneValidation.error || 'Please enter a valid 10-digit mobile number');
@@ -202,7 +211,7 @@ export default function WelcomeScreen() {
     setIsLoading(true);
     triggerHaptic.impactLight();
 
-    const res = await sendOtp(phoneNumber, selectedCountry.phoneCode);
+    const res = await sendOtp(channel === 'email' ? emailAddress : phoneNumber, selectedCountry.phoneCode, channel);
     setIsLoading(false);
 
     if (res.success) {
@@ -228,10 +237,11 @@ export default function WelcomeScreen() {
     triggerHaptic.impactMedium();
 
     const res = await verifyOtp(
-      phoneNumber,
+      channel === 'email' ? emailAddress : phoneNumber,
       otpCode,
       fullName.trim(),
-      selectedCountry.phoneCode
+      selectedCountry.phoneCode,
+      channel
     );
     setIsLoading(false);
 
@@ -244,6 +254,7 @@ export default function WelcomeScreen() {
         await kycService.saveUserProfile({
           fullName: res.user?.fullName || '',
           phone: res.user?.phone || '',
+          email: res.user?.email || '',
           country: res.user?.country === 'FR' ? 'FR' : 'IN',
         });
       } catch {
@@ -308,7 +319,7 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>One last thing</Text>
                   <Text style={styles.subheadline}>
-                    Verify your phone number to book and offer rides
+                    {EMAIL_OTP_ENABLED ? 'Verify your email or mobile number to sign in' : 'Verify your phone number to book and offer rides'}
                   </Text>
                 </View>
 
@@ -424,7 +435,20 @@ export default function WelcomeScreen() {
                   </TouchableOpacity>
                 </Modal>
 
-                {/* 3. Mobile number */}
+                {EMAIL_OTP_ENABLED && <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+                  {(['email', 'sms'] as const).map(method => <TouchableOpacity key={method} disabled={isLoading} accessibilityRole="button" accessibilityState={{ selected: channel === method }} onPress={() => { setChannel(method); setError(null); }} style={{ flex: 1, padding: 12, borderWidth: 1, borderColor: channel === method ? '#0284C7' : '#CBD5E1', borderRadius: 12 }}>
+                    <Text style={{ color: '#0F172A', textAlign: 'center', fontWeight: channel === method ? '700' : '400' }}>{method === 'email' ? 'Email OTP' : 'Mobile OTP'}</Text>
+                  </TouchableOpacity>)}
+                </View>}
+                {channel === 'email' ? (
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>Email address *</Text>
+                    <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
+                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
+                    </View>
+                    <Text style={styles.privacyNote}>Email verifies account access; mobile verification is still required before booking or driver onboarding.</Text>
+                  </View>
+                ) : (
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
                   <View
@@ -449,6 +473,8 @@ export default function WelcomeScreen() {
                     />
                   </View>
                 </View>
+
+                )}
 
                 {/* 4. Invite code */}
                 <View style={styles.fieldGroup}>
@@ -487,7 +513,7 @@ export default function WelcomeScreen() {
 
                 {/* Privacy Reassurance Note */}
                 <Text style={styles.privacyNote}>
-                  Your number is shared only with co-passengers on a confirmed booking.
+                  {channel === 'email' ? 'Your email is used to verify access to your account.' : 'Your mobile number is used for account verification.'}
                 </Text>
 
                 {/* Explore Instead */}
@@ -505,7 +531,7 @@ export default function WelcomeScreen() {
                 <View style={styles.titleSection}>
                   <Text style={styles.headline}>Enter verification code</Text>
                   <Text style={styles.subheadline}>
-                    Code sent via SMS to {selectedCountry.phoneCode} {phoneNumber}
+                    {channel === 'email' ? `Check your email: ${emailAddress.trim()}` : `Code sent via SMS to ${selectedCountry.phoneCode} ${phoneNumber}`}
                   </Text>
                 </View>
 

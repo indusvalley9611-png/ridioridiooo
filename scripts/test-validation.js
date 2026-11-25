@@ -448,5 +448,12 @@ assert.ok(!carpoolServiceSource.includes('drivers:driver_id('));
 assert.ok(ridesScreenSrc.includes('params: { bookingId: ticket.bookingId }'));
 assert.ok(!ridesScreenSrc.includes('params: { bookingCode: ticket.bookingCode }'));
 console.log('  ✓ PASS: Server-owned history and correct ticket identifiers');
-console.log('\nALL SOURCE VALIDATION TESTS (26/26) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 27: Email OTP staged opt-in and no phone verification downgrade');
+assert.ok(dbSrc.includes("EXPO_PUBLIC_EMAIL_OTP_ENABLED === 'true'"));
+assert.ok(authSrc.includes("type: 'email'"));
+assert.ok(authSrc.includes('email_confirmed_at'));
+assert.ok(authSrc.includes('isPhoneVerified: Boolean(phoneCountry)'));
+assert.ok(carpoolServiceSource.includes('!authenticatedUser.isPhoneVerified'));
+console.log('  ✓ PASS: Email OTP source guards and separate phone verification');
+console.log('\nALL SOURCE VALIDATION TESTS (27/27) PASSED. Hosted E2E is separate.\n');
 

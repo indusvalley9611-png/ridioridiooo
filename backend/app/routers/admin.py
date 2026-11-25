@@ -10,8 +10,8 @@ Provides authorized administrators (JWT app_metadata.role == 'admin') with:
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
-from urllib.parse import quote
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
