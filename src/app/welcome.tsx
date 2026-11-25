@@ -70,7 +70,7 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 type TextInputKeyPressEventData = { key: string };
 
 const OTP_LENGTH = 6;
-const RESEND_TIMEOUT = 30; // 30-second timer per specification
+const RESEND_TIMEOUT = 60; // Align with the server OTP cooldown.
 
 const COUNTRIES = [
   { name: 'India', code: 'IN', flag: '🇮🇳', phoneCode: '+91' },
@@ -110,7 +110,7 @@ export default function WelcomeScreen() {
 
   const otpCode = otpDigits.join('');
 
-  // 30s Resend Timer
+  // Server-aligned resend timer
   const startResendTimer = useCallback(() => {
     setResendTimer(RESEND_TIMEOUT);
     if (timerRef.current) clearInterval(timerRef.current);
@@ -132,8 +132,7 @@ export default function WelcomeScreen() {
   }, []);
 
   const formatTimer = (secs: number): string => {
-    const s = secs.toString().padStart(2, '0');
-    return `00:${s}`;
+    return `${Math.floor(secs / 60).toString().padStart(2, '0')}:${(secs % 60).toString().padStart(2, '0')}`;
   };
 
   const handlePhoneChange = (text: string) => {
@@ -190,7 +189,8 @@ export default function WelcomeScreen() {
         setError('Please enter a valid email address.');
         return;
       }
-    } else if (selectedCountryCode === 'IN') {
+    }
+    if (selectedCountryCode === 'IN') {
       const phoneValidation = validateIndianMobileNumber(phoneNumber);
       if (!phoneValidation.isValid) {
         setError(phoneValidation.error || 'Please enter a valid 10-digit mobile number');
@@ -199,8 +199,8 @@ export default function WelcomeScreen() {
       }
     } else {
       // France phone validation: 9 or 10 digits
-      const cleaned = phoneNumber.replace(/\D/g, '');
-      if (cleaned.length < 9 || cleaned.length > 10) {
+      const cleaned = phoneNumber.replace(/\D/g, '').replace(/^0/, '');
+      if (!/^[67]\d{8}$/.test(cleaned)) {
         setError('Veuillez saisir un numéro de mobile français valide (9 ou 10 chiffres)');
         triggerHaptic.error();
         return;
@@ -241,7 +241,8 @@ export default function WelcomeScreen() {
       otpCode,
       fullName.trim(),
       selectedCountry.phoneCode,
-      channel
+      channel,
+      phoneNumber
     );
     setIsLoading(false);
 
@@ -446,11 +447,12 @@ export default function WelcomeScreen() {
                     <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
                       <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
                     </View>
-                    <Text style={styles.privacyNote}>Email verifies account access; mobile verification is still required before booking or driver onboarding.</Text>
+                    <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
                   </View>
-                ) : (
+                ) : null}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
+                  {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride's driver can see it for trip coordination.</Text>}
                   <View
                     style={[
                       styles.phoneInputRow,
@@ -469,12 +471,12 @@ export default function WelcomeScreen() {
                       onFocus={() => setFocusedField('phone')}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="phone-pad"
+                      accessibilityLabel="Mobile contact number"
                       maxLength={selectedCountryCode === 'FR' ? 12 : 10}
                     />
                   </View>
                 </View>
 
-                )}
 
                 {/* 4. Invite code */}
                 <View style={styles.fieldGroup}>
@@ -590,7 +592,7 @@ export default function WelcomeScreen() {
                   {resendTimer > 0 ? (
                     <Text style={styles.resendTimer}>Resend in {formatTimer(resendTimer)}</Text>
                   ) : (
-                    <TouchableOpacity onPress={handleSaveAndContinue}>
+                    <TouchableOpacity disabled={isLoading} onPress={handleSaveAndContinue}>
                       <Text style={[styles.resendLink, { color: '#0284C7' }]}>Resend OTP</Text>
                     </TouchableOpacity>
                   )}

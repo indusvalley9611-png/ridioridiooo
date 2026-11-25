@@ -453,7 +453,10 @@ assert.ok(dbSrc.includes("EXPO_PUBLIC_EMAIL_OTP_ENABLED === 'true'"));
 assert.ok(authSrc.includes("type: 'email'"));
 assert.ok(authSrc.includes('email_confirmed_at'));
 assert.ok(authSrc.includes('isPhoneVerified: Boolean(phoneCountry)'));
-assert.ok(carpoolServiceSource.includes('!authenticatedUser.isPhoneVerified'));
+assert.ok(carpoolServiceSource.includes('isFrance && !authenticatedUser.isPhoneVerified'));
+assert.ok(dbSrc.includes('contact_phone: contactPhone'));
+assert.ok(carpoolServiceSource.includes('get_confirmed_ride_passenger_contacts'));
+assert.ok(authSrc.includes('contactPhone, email, country, fullName'));
 console.log('  ✓ PASS: Email OTP source guards and separate phone verification');
 console.log('\nALL SOURCE VALIDATION TESTS (27/27) PASSED. Hosted E2E is separate.\n');
 

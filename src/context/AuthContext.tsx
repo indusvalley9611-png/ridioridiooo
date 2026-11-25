@@ -13,7 +13,8 @@ interface AuthContextType {
     code: string,
     userName?: string,
     countryCode?: string,
-    channel?: OtpChannel
+    channel?: OtpChannel,
+    contactPhone?: string
   ) => Promise<VerifyOtpResult>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -76,13 +77,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     code: string,
     userName?: string,
     countryCode = '+91',
-    channel: OtpChannel = 'sms'
+    channel: OtpChannel = 'sms',
+    contactPhone?: string
   ): Promise<VerifyOtpResult> => {
     if (verifying.current) return { verified: false, error: 'Verification already in progress.' };
     verifying.current = true;
     generation.current++;
     try {
-      const res = channel === 'email' ? await authService.verifyEmailOtp(phone, code, userName, countryCode) : await authService.verifyOtp(phone, code, userName, countryCode);
+      const res = channel === 'email' ? await authService.verifyEmailOtp(phone, code, userName, countryCode, contactPhone) : await authService.verifyOtp(phone, code, userName, countryCode);
       setUser(res.verified && res.user ? res.user : null);
       return res;
     } finally {

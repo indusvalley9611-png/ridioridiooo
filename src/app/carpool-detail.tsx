@@ -86,10 +86,10 @@ export default function CarpoolDetailScreen() {
     try {
       triggerHaptic.impactMedium();
       const authUser = await authService.getCurrentUser();
-      if (!authUser || !authUser.phone) {
+      if (!authUser || !authUser.contactPhone) {
         Alert.alert(
           'Sign In Required',
-          'Please sign in with your mobile number to confirm your seat.',
+          'Please sign in and provide a mobile contact number to confirm your seat.',
           [
             { text: 'Sign In', onPress: () => router.push('/welcome' as any) },
             { text: 'Cancel', style: 'cancel' },
@@ -98,7 +98,7 @@ export default function CarpoolDetailScreen() {
         return;
       }
       const passengerName = authUser.fullName || 'Passenger';
-      const passengerPhone = authUser.phone;
+      const passengerPhone = authUser.contactPhone;
 
       const ticket = await CarpoolService.bookRide(
         ride.id,

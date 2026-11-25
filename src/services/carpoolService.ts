@@ -398,8 +398,12 @@ export class CarpoolService {
     if (!effectiveUserId || !authenticatedUser) {
       throw new Error('Connectez-vous avant de réserver une place.');
     }
-    if (!authenticatedUser.isPhoneVerified) {
-      throw new Error('Verified mobile contact is still required for ride bookings during this staged email-login rollout.');
+    if (isFrance && !authenticatedUser.isPhoneVerified) {
+      throw new Error('France bookings require a verified mobile number.');
+    }
+    const contact = authenticatedUser.contactPhone;
+    if (!contact || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(contact) || passengerPhone !== contact) {
+      throw new Error('Save a valid mobile contact number before booking.');
     }
     if (userId && userId !== authenticatedUser.id) {
       throw new Error('Le compte de réservation ne correspond pas à la session active.');
@@ -561,6 +565,14 @@ export class CarpoolService {
         expiresAt: row.expires_at || undefined, bookedAt: row.created_at, qrCodeUrl: '', ride,
       };
     });
+  }
+
+  /** The RPC only returns contacts to the verified driver of the confirmed ride. */
+  static async getPassengerContacts(rideId: string): Promise<{ booking_id: string; passenger_name: string; passenger_phone: string; phone_verified: boolean; seats_booked: number }[]> {
+    if (!isSupabaseConfigured()) throw new Error('Passenger contacts unavailable.');
+    const { data, error } = await supabase.rpc('get_confirmed_ride_passenger_contacts', { p_ride_id: rideId });
+    if (error || !Array.isArray(data)) throw new Error('Unable to load passenger contacts.');
+    return data;
   }
 
   /** Get all rides published by the user */

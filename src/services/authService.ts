@@ -53,13 +53,14 @@ class AuthService {
     try {
       const { error } = await supabase.auth.signInWithOtp({ email });
       if (!error) return { success: true, message: 'Check your email for a verification code.' };
+      if (error.status === 429) return { success: false, message: 'For security, allow at least 60 seconds between email code requests.' };
     } catch {
       // Never substitute local OTPs for genuine delivery.
     }
     return { success: false, message: 'Unable to send an email code. Please try again later.' };
   }
 
-  async verifyEmailOtp(rawEmail: string, enteredCode: string, userName?: string, countryCode = '+91'): Promise<VerifyOtpResult> {
+  async verifyEmailOtp(rawEmail: string, enteredCode: string, userName?: string, countryCode = '+91', rawContactPhone = ''): Promise<VerifyOtpResult> {
     const email = rawEmail.trim().toLowerCase();
     if (!EMAIL_OTP_ENABLED || !isSupabaseConfigured() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(enteredCode.trim())) {
       return { verified: false, error: 'Enter a valid email address and verification code.' };
@@ -75,7 +76,9 @@ class AuthService {
       const existing = await dbService.getUserProfile(data.user.id);
       const fullName = existing?.fullName && existing.fullName !== 'Passenger' ? existing.fullName : userName?.trim() || 'Passenger';
       const country = existing?.country || (countryCode === '+33' ? 'FR' : 'IN');
-      const user = await dbService.upsertUserProfile({ id: data.user.id, phone: '', email, country, fullName });
+      const contactPhone = this.formatPhone(rawContactPhone, country === 'FR' ? '+33' : '+91');
+      if (!/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(contactPhone)) throw new Error('Valid contact number required');
+      const user = await dbService.upsertUserProfile({ id: data.user.id, phone: '', contactPhone, email, country, fullName });
       return { verified: true, user, token: data.session.access_token };
     } catch {
       if (verifiedSession) {
@@ -140,7 +143,7 @@ class AuthService {
       const profile = await dbService.getUserProfile(identity.id);
       const country = phoneCountry || profile?.country;
       if (!profile || (country !== 'IN' && country !== 'FR')) return null;
-      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
+      return { ...profile, id: identity.id, phone: phoneCountry ? identity.phone || '' : '', contactPhone: phoneCountry ? '+' + digits : profile.contactPhone, email: emailVerified ? identity.email : profile.email, country, isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
     } catch {
       return null;
     }

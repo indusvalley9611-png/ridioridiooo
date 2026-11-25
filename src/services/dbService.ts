@@ -20,6 +20,7 @@ export const EMAIL_OTP_ENABLED = process.env.EXPO_PUBLIC_EMAIL_OTP_ENABLED === '
 export interface DbUser {
   id: string;
   phone: string;
+  contactPhone?: string;
   fullName: string;
   email?: string;
   avatarUrl?: string;
@@ -53,19 +54,19 @@ class DbService {
    */
   async getUserProfile(userId: string): Promise<DbUser | null> {
     if (!isSupabaseConfigured() || !userId) return null;
-    const { data, error } = await supabase.from('profiles').select('id,phone,full_name,email,avatar_url,country_code,created_at').eq('id', userId).maybeSingle();
+    const { data, error } = await supabase.from('profiles').select('id,phone,contact_phone,full_name,email,avatar_url,country_code,created_at').eq('id', userId).maybeSingle();
     if (error) throw new Error('Unable to read your saved profile.');
     if (!data || data.id !== userId) return null;
     return this.mapProfile(data);
   }
 
-  private mapProfile(data: { id: string; phone: string | null; full_name: string | null; email: string | null; avatar_url: string | null; country_code: string | null; created_at: string }): DbUser {
-    return { id: data.id, phone: data.phone || '', fullName: data.full_name || '', email: data.email || '', avatarUrl: data.avatar_url || '', country: data.country_code || undefined, isPhoneVerified: false, isEmailVerified: false, createdAt: data.created_at };
+  private mapProfile(data: { id: string; phone: string | null; contact_phone: string | null; full_name: string | null; email: string | null; avatar_url: string | null; country_code: string | null; created_at: string }): DbUser {
+    return { id: data.id, phone: data.phone || '', contactPhone: data.contact_phone || undefined, fullName: data.full_name || '', email: data.email || '', avatarUrl: data.avatar_url || '', country: data.country_code || undefined, isPhoneVerified: false, isEmailVerified: false, createdAt: data.created_at };
   }
 
   /** Persist only the verified user's own profile. The server response is authoritative. */
   async upsertUserProfile(profile: {
-    id: string; phone: string; fullName?: string; email?: string; avatarUrl?: string; country?: string;
+    id: string; phone: string; contactPhone?: string; fullName?: string; email?: string; avatarUrl?: string; country?: string;
   }): Promise<DbUser> {
     if (!isSupabaseConfigured()) throw new Error('Profile storage is unavailable.');
     const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -80,15 +81,18 @@ class DbService {
     const existing = phoneCountry ? null : await this.getUserProfile(identity.id);
     const country = phoneCountry || existing?.country || profile.country;
     if (country !== 'IN' && country !== 'FR') throw new Error('Unsupported account country.');
+    const contactPhone = phoneCountry ? '+' + digits : profile.contactPhone ?? existing?.contactPhone;
+    const contactPattern = country === 'IN' ? /^\+91[6-9]\d{9}$/ : /^\+33[67]\d{8}$/;
+    if (!contactPhone || !contactPattern.test(contactPhone)) throw new Error('A valid mobile contact number is required.');
     const payload = {
-      id: identity.id, phone: phoneCountry ? identity.phone : null, country_code: country,
+      id: identity.id, phone: phoneCountry ? identity.phone : null, contact_phone: contactPhone, country_code: country,
       ...(profile.fullName !== undefined ? { full_name: profile.fullName.trim() || 'Passenger' } : {}),
       ...(emailVerified ? { email: identity.email } : profile.email !== undefined ? { email: profile.email.trim() || null } : {}),
       ...(profile.avatarUrl !== undefined ? { avatar_url: profile.avatarUrl || null } : {}),
       updated_at: new Date().toISOString(),
     };
     const { data, error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' })
-      .select('id,phone,full_name,email,avatar_url,country_code,created_at').single();
+      .select('id,phone,contact_phone,full_name,email,avatar_url,country_code,created_at').single();
     if (error || !data || data.id !== identity.id) throw new Error('Profile was not saved by the server.');
     return { ...this.mapProfile(data), isPhoneVerified: Boolean(phoneCountry), isEmailVerified: emailVerified };
   }
