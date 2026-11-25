@@ -124,3 +124,11 @@ These are current deployed scores unless stated otherwise. “Source target” m
 **Decision:** India remains **NO-GO** for public commercial launch until a hosted staging Supabase/backend is authorized, the migration is applied and verified there, authenticated hosted E2E and backup/rollback/monitoring drills pass, and legal/privacy/operations owners sign off. PR #4 is **not yet technically safe to merge** despite green CI because these environment and operational gates remain open. France payments remain disabled.
 
 
+
+
+## Backend staging blueprint (2026-11-25)
+
+- The original Render blueprint was not deployable in a safe staging/production environment: it supplied SQLite while the backend rejects SQLite outside development, omitted required Twilio settings, allowed wildcard hosts by default, and did not explicitly disable France payment flags.
+- render.yaml now requires a PostgreSQL DATABASE_URL and required secrets via sync: false, sets an exact Render host allow-list, and explicitly keeps France payments and Connect payouts disabled.
+- Added render.staging.yaml for the PR branch on Render's free plan. It requires a dedicated staging Supabase URL, service-role key, JWT secret, PostgreSQL URL and Twilio credentials; it accepts the exact current Vercel preview origin and contains no production/customer-data fallback.
+- Both YAML files parse successfully locally. No Render deployment was claimed: no Render connector/authorization is available and the existing onrender.com health URL does not resolve. The Linux GitHub Actions Uvicorn/PostgreSQL smoke remains the strongest free isolated verification and is not equivalent to hosted staging.
