@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 
 import psycopg2
@@ -74,6 +76,17 @@ create policy "Public profiles are readable by authenticated users"
   on public.profiles for select to authenticated using (true);
 create policy "Users can edit own profile"
   on public.profiles for update to authenticated using (true) with check (true);
+
+create schema if not exists storage;
+grant usage on schema storage to authenticated, anon, service_role;
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(), bucket_id text not null, name text not null
+);
+alter table storage.objects enable row level security;
+grant select, insert, update, delete on storage.objects to authenticated, service_role;
+create policy smoke_storage_owner on storage.objects for all to authenticated
+  using (split_part(name,'/',1)=auth.uid()::text)
+  with check (split_part(name,'/',1)=auth.uid()::text);
 
 create table if not exists public.driver_profiles (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id),
@@ -204,6 +217,7 @@ def main() -> None:
         with connection.cursor() as cursor:
             cursor.execute(MIGRATION.read_text(encoding="utf-8"))
             cursor.execute((ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql").read_text(encoding="utf-8"))
+            cursor.execute((ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql").read_text(encoding="utf-8"))
         connection.commit()
 
         driver = uuid.uuid4()
@@ -224,6 +238,29 @@ def main() -> None:
             driver,
         )
         connection.commit()
+
+        # Direct API calls cannot bypass the verified-phone driver requirement.
+        assume(connection, "authenticated", passenger)
+        expect_error(
+            connection,
+            "insert into public.driver_profiles (user_id, country_code, verification_status) values (%s, 'IN', 'pending')",
+            passenger,
+        )
+        assume(connection, "authenticated", passenger)
+        expect_error(
+            connection,
+            "insert into storage.objects (bucket_id, name) values ('driver-documents', %s)",
+            str(passenger) + "/license.pdf",
+        )
+        assume(connection, "authenticated", driver)
+        doc_name = str(driver) + "/license.pdf"
+        execute(connection, "insert into storage.objects (bucket_id, name) values ('driver-documents', %s)", doc_name)
+        assert execute(connection, "update storage.objects set name = %s where name = %s returning id", str(driver) + "/changed.pdf", doc_name) == []
+        assert execute(connection, "delete from storage.objects where name = %s returning id", doc_name) == []
+        assert execute(connection, "update public.driver_profiles set verification_status='pending' where id=%s returning id", driver_profile_id) == []
+        # Approved and phone-verified driver can publish in India, not abroad.
+        assert execute(connection, "insert into public.rides (driver_id, country_code, currency, available_seats, price_per_seat) values (%s,'IN','INR',1,100) returning id", driver)
+        connection.rollback()
 
         # Passenger sees only their own profile and cannot insert a notification.
         assume(connection, "authenticated", passenger)
@@ -288,6 +325,40 @@ def main() -> None:
         )
         connection.rollback()
 
+        # Actual parallel sessions compete for the final seat, using separate
+        # synthetic email-verified accounts and distinct idempotency keys.
+        execute(connection, "reset role")
+        contenders = [uuid.uuid4(), uuid.uuid4()]
+        phones = ["+919777777771", "+919777777772"]
+        for index, contender in enumerate(contenders):
+            execute(connection, "insert into auth.users (id, email, email_confirmed_at) values (%s, %s, now())", contender, f"race{index}@example.invalid")
+            execute(connection, "insert into public.profiles (id, country_code, contact_phone) values (%s,'IN',%s)", contender, phones[index])
+        race_ride = uuid.uuid4()
+        execute(connection, "insert into public.rides (id,driver_id,country_code,currency,available_seats,price_per_seat) values (%s,%s,'IN','INR',1,100)", race_ride, driver)
+        connection.commit()
+        barrier = Barrier(2)
+
+        def compete(index):
+            with psycopg2.connect(TARGET_DSN) as contender_conn:
+                assume(contender_conn, "authenticated", contenders[index])
+                barrier.wait(timeout=10)
+                try:
+                    execute(contender_conn, "select id from public.book_india_community_seats(%s,1,'Race passenger',%s,%s)", race_ride, phones[index], f"race-{index}")
+                    contender_conn.commit()
+                    return True
+                except psycopg2.Error as exc:
+                    contender_conn.rollback()
+                    if "India ride cannot be booked" not in str(exc):
+                        raise
+                    return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(compete, range(2)))
+        assert sorted(results) == [False, True], results
+        assert execute(connection, "select available_seats from public.rides where id=%s", race_ride) == [(0,)]
+        assert execute(connection, "select count(*) from public.carpool_bookings where ride_id=%s", race_ride) == [(1,)]
+        connection.commit()
+
         # France Connect credentials remain inaccessible to ordinary users;
         # only the privileged backend can manage them.
         assume(connection, "authenticated", passenger)
@@ -308,7 +379,7 @@ def main() -> None:
         execute(connection, "insert into public.notifications (user_id, title, message, type) values (%s, 'KYC', 'reviewed', 'kyc')", driver)
         connection.commit()
 
-    print("Supabase migration smoke: PASS (isolated PostgreSQL; RLS, India booking, retry, overbooking, cancellation, KYC, country publishing)")
+    print("Supabase migration smoke: PASS (isolated PostgreSQL; RLS, India booking, retry, concurrent final-seat race, cancellation, verified-mobile KYC, immutable documents, country publishing)")
 
 
 if __name__ == "__main__":
