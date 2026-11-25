@@ -713,7 +713,10 @@ export class CarpoolService {
   static async confirmBoarding(bookingId: string, boardingPin: string): Promise<{ success: boolean; remainingDue: number; message: string }> {
     try {
       const authToken = await CarpoolService.getAuthToken();
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://ridioridiooo.onrender.com';
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+      if (!backendUrl) {
+        return { success: false, remainingDue: 0, message: 'Backend service is not configured.' };
+      }
       const res = await fetch(`${backendUrl}/api/v1/france/carpool/board`, {
         method: 'POST',
         headers: {
@@ -795,4 +798,5 @@ export class CarpoolService {
 function roundToCents(amount: number): number {
   return Math.round(amount * 100) / 100;
 }
+
 
