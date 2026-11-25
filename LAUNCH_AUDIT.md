@@ -8,8 +8,8 @@ Status: **not launch-ready**. This file is the persistent execution record for t
 - No production database schema or data was changed in this session. The migration below is source controlled and must be trialled on a Supabase branch before production.
 - France payment collection, connected-account onboarding, transfers, and automated refunds are disabled by default. No live Stripe operation was performed.
 - A local Supabase CLI migration-generation attempt was blocked because its sandbox could not create its required user-profile cache directory. The migration was therefore created manually and should be checked with the Supabase CLI in CI/a branch before deployment.
-- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v13.bundle`.
-- The complete local audit branch was pushed to the existing PR branch after network access was authorized; the remote PR branch is now `354280e`.
+- Local audit commits are backed up in `outputs/ridioridiooo-audit-backup-20261125-v15.bundle`.
+- The complete local audit branch was pushed to the existing PR branch after network access was authorized; the remote PR branch is now `41ec405`.
 
 ## Day 1 findings (2026-11-24)
 
@@ -91,6 +91,6 @@ These are current deployed scores unless stated otherwise. “Source target” m
 ## Backup and remote verification (2026-11-25)
 
 - `backup/main-20261125` points to `bf14066`.
-- Bundle verification passed for `ridioridiooo-audit-backup-20261125-v13.bundle`; it contains `main`, the local audit branch through the latest recorded audit snapshot, and a named backup ref for the pre-existing PR branch tip (`de3a952`). A prior v4 bundle was restored into a clean clone successfully.
-- GitHub API and `git ls-remote` verification confirm PR #4 branch `codex/launch-hardening-day1` is `354280e`; `main` remains `bf14066`. No merge or force-push was performed.
+- Bundle verification passed for `ridioridiooo-audit-backup-20261125-v15.bundle`; it contains `main`, the local audit branch through the latest recorded audit snapshot, and a named backup ref for the pre-existing PR branch tip (`de3a952`). A prior v4 bundle was restored into a clean clone successfully.
+- GitHub API and `git ls-remote` verification confirm PR #4 branch `codex/launch-hardening-day1` is `41ec405`; `main` remains `bf14066`. No merge or force-push was performed.
 
