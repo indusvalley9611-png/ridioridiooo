@@ -63,7 +63,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "main": false
+      "main": false,
+      "codex/india-phase1-security": false
     }
   }
 }
