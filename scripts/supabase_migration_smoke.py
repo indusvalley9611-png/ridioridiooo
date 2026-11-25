@@ -30,6 +30,7 @@ FORWARD_MIGRATIONS = (
     ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql",
     ROOT / "supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql",
     ROOT / "supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql",
+    ROOT / "supabase/migrations/20261126110000_guard_ride_market_ownership.sql",
 )
 
 ADMIN_DSN = os.environ.get(
@@ -289,9 +290,11 @@ def main() -> None:
 
         # A driver can edit ordinary ride details but not fare or inventory.
         assume(connection, "authenticated", driver)
-        for column, value in (("price_per_seat", 101), ("available_seats", 9)):
+        for column, value in (("driver_id", other_passenger), ("country_code", "FR"),
+                              ("currency", "EUR"), ("price_per_seat", 101),
+                              ("total_seats", 9), ("available_seats", 9)):
             expect_error(connection, f"update public.rides set {column}=%s where id=%s", value, ride,
-                         message="Ride fare and seat inventory are server-managed.")
+                         message="Ride ownership, market, fare and seat inventory are server-managed.")
         assert execute(connection, "update public.rides set status='in_progress' where id=%s returning id", ride) == [(ride,)]
         connection.rollback()
 

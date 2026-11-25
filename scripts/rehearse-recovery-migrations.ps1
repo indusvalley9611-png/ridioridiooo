@@ -57,7 +57,9 @@ try {
         'supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql',
         'supabase/migrations/20261125140000_verified_driver_authorization.sql',
         'supabase/migrations/20261125150000_guard_driver_review_metadata.sql',
-        'supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql'
+        'supabase/migrations/20261125191634_harden_direct_writes_and_ride_inventory.sql',
+        'supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql',
+        'supabase/migrations/20261126110000_guard_ride_market_ownership.sql'
     ) | ForEach-Object { Join-Path $PSScriptRoot "..\$_" }
     foreach ($path in $migrationPaths) { if (-not (Test-Path -LiteralPath $path)) { Fail "candidate migration missing: $path" } }
 

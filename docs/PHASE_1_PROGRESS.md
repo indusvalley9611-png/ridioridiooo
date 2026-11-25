@@ -100,6 +100,13 @@ Phase 1 incomplete. No production database writes, migrations, merges, deploymen
 - The recovery rehearsal was rerun because this forward migration was added. It passed with the isolated recovered production baseline unchanged: 11 public tables, 25 public policies and 2 migration-history rows.
 - Legacy `public.bookings` was also rechecked in staging: authenticated has SELECT only, with the `Participants can read legacy bookings` policy restricting rows to the passenger or the ride driver. No authenticated INSERT, UPDATE or DELETE table privilege is present. Runtime adversarial participant tests remain a required staging gate.
 
+## CI security fixture and market guard checkpoint — 26 November 2026
+
+- Commit `7add4bffacf033d95e346566e9b0add59f7a0ee8` passed both Backend CI and Frontend CI on PR #6. It added the forward inventory/receipt migrations and savepoint handling to the isolated loopback-only smoke test; the existing independent-session final-seat race was retained.
+- Commit `a0b3a58` added owner/other-user receipt assertions, direct payment/booking write denial, and protected ride mutation assertions. At this checkpoint Frontend CI passed and Backend CI was still running, so these new assertions are not yet verified by CI.
+- Source comparison found the earlier staging `fn_rides_guard_update` protects ownership, country and currency, but the reviewed forward-only production migration did not. Added `20261126110000_guard_ride_market_ownership.sql` to install those checks in the canonical forward sequence. The isolated rollback-only recovered-production rehearsal passed after adding this file and the receipt migration; baseline remained 11 public tables, 25 policies and 2 history rows. Production remains unchanged.
+- Next: wait for the exact Backend CI result for `a0b3a58`, inspect logs and correct failures; push the new market guard and smoke assertions; verify both checks on the new commit. Hosted staging RPC tests, canonical fresh-install, authenticated application E2E, legal and operational release gates remain outstanding.
+
 References: [backup and restore](https://supabase.com/docs/guides/platform/backups), [security advisor](https://supabase.com/docs/guides/database/database-linter).
 
 ## Continuation: authorization test hardening and schema reconciliation
