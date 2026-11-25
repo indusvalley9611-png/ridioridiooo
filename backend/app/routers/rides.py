@@ -31,6 +31,43 @@ ACTIVE_BOOKING_STATUSES = {
     BookingStatus.IN_PROGRESS.value,
 }
 
+# Keep the API-side geofence aligned with the mobile country boundary.  The
+# backend must not trust the client-selected country or free-form address when
+# deciding whether an India booking is allowed.  This intentionally errs
+# inward around disputed/complex borders; provider country codes can be added
+# later when a server-side geocoding provider is configured.
+INDIA_MAINLAND_OUTLINE: tuple[tuple[float, float], ...] = (
+    (35.0, 76.0), (34.0, 78.0), (32.0, 79.0), (30.0, 80.0),
+    (29.0, 81.0), (28.0, 82.0), (27.5, 84.0), (27.0, 87.0),
+    (27.8, 88.3), (27.0, 89.0), (26.0, 92.0), (24.0, 89.5),
+    (22.0, 90.0), (20.0, 88.0), (18.0, 84.5), (16.0, 82.5),
+    (13.0, 80.5), (11.0, 78.5), (8.0, 77.0), (7.2, 74.5),
+    (9.0, 72.0), (15.0, 71.0), (20.0, 72.0), (24.0, 71.5),
+    (27.0, 72.5), (29.0, 74.0), (32.0, 76.0),
+)
+
+
+def _is_inside_polygon(latitude: float, longitude: float, polygon: tuple[tuple[float, float], ...]) -> bool:
+    """Return whether a coordinate lies inside a latitude/longitude polygon."""
+    inside = False
+    for index, (vertex_lat, vertex_lng) in enumerate(polygon):
+        previous_lat, previous_lng = polygon[index - 1]
+        crosses_latitude = (vertex_lat > latitude) != (previous_lat > latitude)
+        if crosses_latitude:
+            boundary_lng = (
+                (previous_lng - vertex_lng) * (latitude - vertex_lat)
+                / (previous_lat - vertex_lat)
+                + vertex_lng
+            )
+            if longitude < boundary_lng:
+                inside = not inside
+    return inside
+
+
+def _is_india_coordinate(latitude: float, longitude: float) -> bool:
+    """Validate an API coordinate against the India operating geofence."""
+    return _is_inside_polygon(latitude, longitude, INDIA_MAINLAND_OUTLINE)
+
 
 def _to_booking_response(b: Booking) -> BookingResponse:
     """Converts ORM model to validated Pydantic BookingResponse."""
@@ -86,17 +123,26 @@ def create_ride(
     """
     idempotency_key = (payload.idempotency_key or idempotency_key_header or "").strip() or None
 
-    # 1. Check France Taxi Prohibition (Code des transports L3132-1: Carpool only)
-    is_france_location = (
-        41.0 <= payload.pickup.latitude <= 51.5 and -5.5 <= payload.pickup.longitude <= 10.0
-    ) or (bool(customer.phone and customer.phone.startswith("+33")))
-    if is_france_location and not settings.FR_TAXI_ENABLED:
+    # 1. India launch guard: validate both ends server-side. Checking only the
+    # pickup allowed a cross-country destination to be stored as an INR ride.
+    if not all(
+        _is_india_coordinate(location.latitude, location.longitude)
+        for location in (payload.pickup, payload.destination)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only locations within India are supported for India ride requests.",
+        )
+
+    # 2. Check France Taxi Prohibition (Code des transports L3132-1: Carpool only)
+    is_france_phone = bool(customer.phone and customer.phone.startswith("+33"))
+    if is_france_phone and not settings.FR_TAXI_ENABLED:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Taxi and on-demand rides are not available in France. Only peer-to-peer carpool is permitted (Code des transports L3132-1).",
         )
 
-    # 2. Check existing idempotent booking for this customer
+    # 3. Check existing idempotent booking for this customer
     if idempotency_key:
         existing = (
             db.query(Booking)
@@ -109,7 +155,7 @@ def create_ride(
         if existing:
             return _to_booking_response(existing)
 
-    # 2. Check active bookings cap per user
+    # 4. Check active bookings cap per user
     active_count = (
         db.query(Booking)
         .filter(
@@ -128,7 +174,7 @@ def create_ride(
             ),
         )
 
-    # 3. Server-authoritative fare & distance calculation (never trusts client numbers)
+    # 5. Server-authoritative fare & distance calculation (never trusts client numbers)
     pickup_coords = (payload.pickup.latitude, payload.pickup.longitude)
     dest_coords = (payload.destination.latitude, payload.destination.longitude)
 
@@ -140,7 +186,7 @@ def create_ride(
         client_duration_minutes=payload.estimated_duration_minutes,
     )
 
-    # 4. Generate unique booking identifier
+    # 6. Generate unique booking identifier
     ride_id = f"ride_{uuid.uuid4().hex[:12]}"
     now_utc = datetime.now(UTC)
 
@@ -300,3 +346,4 @@ def cancel_ride(
     db.refresh(booking)
 
     return _to_booking_response(booking)
+
