@@ -37,7 +37,7 @@ export function VerificationCard({
     {
       id: 'phone',
       title: 'Phone Number',
-      reason: 'Instant trip SMS & driver alerts',
+      reason: 'Used for phone sign-in',
       status: hasPhone ? 'done' : 'pending',
     },
     {
@@ -49,7 +49,7 @@ export function VerificationCard({
     {
       id: 'aadhaar',
       title: 'Government Aadhaar / ID',
-      reason: 'Guarantees trust with co-passengers',
+      reason: 'Used during identity review',
       status: hasAadhaar ? 'done' : 'pending',
     },
   ];
@@ -185,7 +185,7 @@ export function VerificationCard({
       >
         <Ionicons name="lock-closed" size={13} color="#64748B" />
         <Text style={styles.trustFooterText}>
-          Your government documents are 256-bit encrypted
+          Learn about identity document privacy
         </Text>
       </TouchableOpacity>
     </View>

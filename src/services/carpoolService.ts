@@ -114,8 +114,8 @@ export class CarpoolService {
             } else {
               // India Model: 100% Free Community Cost-Sharing
               fuelShare = Math.round(price * 0.78);
-              tollShare = Math.round(price * 0.17);
-              platformSafetyFee = Math.max(0, price - fuelShare - tollShare);
+              tollShare = Math.max(0, price - fuelShare);
+              platformSafetyFee = 0;
               platformCommission = 0;
               driverPayout = price;
             }
@@ -135,7 +135,7 @@ export class CarpoolService {
                 isPhoneVerified: Boolean(driverData.phone_verified_at),
                 isEmailVerified: Boolean(driverData.email_verified_at),
                 isBackgroundChecked: false,
-                memberSince: raw.created_at ? new Date(raw.created_at).getFullYear().toString() : '2026',
+                memberSince: raw.created_at ? new Date(raw.created_at).getFullYear().toString() : '—',
                 miniBio: isFrance ? 'Membre NEXORA RIDE France.' : 'NEXORA RIDE carpool host.',
                 tripsCompleted: raw.driver_trips_completed ?? 0,
               },
@@ -155,8 +155,8 @@ export class CarpoolService {
               arrivalTime: raw.arrival_time || 'Estimated on arrival',
               duration,
               distanceKm,
-              totalSeats: raw.total_seats || 3,
-              availableSeats: raw.available_seats || 3,
+              totalSeats: raw.total_seats ?? 0,
+              availableSeats: raw.available_seats ?? 0,
               pricePerSeat: price,
               currency,
               country: countryCode,
@@ -330,8 +330,8 @@ export class CarpoolService {
       platformSafetyFee = platformCommission;
     } else {
       fuelShare = Math.round(price * 0.78);
-      tollShare = Math.round(price * 0.17);
-      platformSafetyFee = Math.max(0, price - fuelShare - tollShare);
+      tollShare = Math.max(0, price - fuelShare);
+      platformSafetyFee = 0;
       platformCommission = 0;
       driverPayout = price;
     }
@@ -399,7 +399,7 @@ export class CarpoolService {
         isPhoneVerified: false,
         isEmailVerified: false,
         isBackgroundChecked: false,
-        memberSince: '2026',
+        memberSince: '—',
         miniBio: isFrance ? 'Conducteur certifié sur NEXORA RIDE France.' : 'Verified carpool host on NEXORA RIDE.',
         tripsCompleted: 0,
       },

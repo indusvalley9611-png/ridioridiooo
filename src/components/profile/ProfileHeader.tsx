@@ -19,7 +19,7 @@ interface ProfileHeaderProps {
   avatarUrl?: string;
   isVerified: boolean;
   memberSince?: string;
-  tripsCount?: number;
+  tripsCount?: number | null;
   rating?: number | null;
   onAvatarPress: () => void;
   onSaveName: (name: string) => Promise<boolean>;
@@ -31,8 +31,8 @@ export function ProfileHeader({
   displayPhone,
   avatarUrl,
   isVerified,
-  memberSince = 'Nov 2026',
-  tripsCount = 0,
+  memberSince = '—',
+  tripsCount = null,
   rating = null,
   onAvatarPress,
   onSaveName,
@@ -292,7 +292,7 @@ export function ProfileHeader({
       {/* ── 3 EVENLY SPACED STAT TILES ── */}
       <Animated.View style={[styles.statsRow, { transform: [{ scale: statsScale }] }]}>
         <View style={styles.statTile}>
-          <Text style={styles.statTileNumber}>{tripsCount}</Text>
+          <Text style={styles.statTileNumber}>{tripsCount ?? '—'}</Text>
           <Text style={styles.statTileLabel}>Trips</Text>
         </View>
 

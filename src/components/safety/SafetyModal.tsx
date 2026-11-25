@@ -5,7 +5,7 @@
  * and Police Background Verification Shield.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -14,13 +14,13 @@ import {
   TouchableOpacity,
   Share,
   Alert,
+  Linking,
   ScrollView,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import type { CarpoolRide } from '@/models/carpool';
 import { triggerHaptic } from '@/utils/haptics';
-import { authService } from '@/services/authService';
 
 interface SafetyModalProps {
   visible: boolean;
@@ -35,43 +35,31 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
   ride,
   boardingPin,
 }) => {
-  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
-
-  const handleSOS = () => {
+  const handleSOS = async () => {
     triggerHaptic.impactHeavy();
-    const lat = ride?.origin.latitude || 12.9175;
-    const lng = ride?.origin.longitude || 77.6238;
-    authService.triggerSosAlert(lat, lng);
-    Alert.alert(
-      '🚨 EMERGENCY SOS TRIGGERED',
-      `Emergency coordinates (${lat.toFixed(4)}, ${lng.toFixed(4)}) dispatched via Twilio SMS to Emergency Services (112) and your trusted contacts.\n\nStay calm. Help is being routed to your location.`,
-      [{ text: 'Dismiss SOS', style: 'cancel' }]
-    );
-  };
-
-  const handleShareTrip = async () => {
+    // Do not claim that emergency responders have been notified.
+    // 112 is the emergency number in both supported markets.
     try {
-      triggerHaptic.impactMedium();
-      const driver = ride?.driver.name || 'Verified Driver';
-      const car = ride ? `${ride.car.make} ${ride.car.model} (${ride.car.color}) [${ride.car.licensePlate || 'KA-01-REG'}]` : 'Car';
-      const route = ride ? `${ride.origin.city} to ${ride.destination.city}` : 'Live Trip';
-
-      await Share.share({
-        message: `🛡️ NEXORA LIVE TRIP SAFETY\nI am traveling from ${route} with ${driver} in ${car}.\nBoarding PIN: ${boardingPin || '4821'}\nLive GPS Track: https://nexoraride.com/track/live-${Date.now().toString().slice(-6)}`,
-        title: 'My Live Ride Track',
-      });
+      await Linking.openURL('tel:112');
     } catch {
-      // User cancelled
+      Alert.alert('Emergency help', 'Call 112 directly using your phone. This app has not dispatched emergency responders.');
     }
   };
 
-  const toggleAudioRecording = () => {
-    setIsRecordingAudio(!isRecordingAudio);
-    if (!isRecordingAudio) {
-      Alert.alert(
-        '🎙️ Audio Shield Active',
-        'Audio is now being securely encrypted and stored locally on your device for trip safety.'
-      );
+  const handleShareTrip = async () => {
+    if (!ride) {
+      Alert.alert('Trip details unavailable', 'Open your confirmed ride before sharing its itinerary.');
+      return;
+    }
+    try {
+      triggerHaptic.impactMedium();
+      const route = ride.origin.city + ' to ' + ride.destination.city;
+      await Share.share({
+        message: 'NEXORA RIDE itinerary (not live tracking): ' + route + '\nDriver: ' + ride.driver.name + '\nDeparture: ' + ride.date + ' ' + ride.departureTime,
+        title: 'My ride itinerary',
+      });
+    } catch {
+      Alert.alert('Unable to share', 'Please share your ride details manually.');
     }
   };
 
@@ -86,8 +74,8 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
                 <Ionicons name="shield-checkmark" size={22} color="#059669" />
               </View>
               <View>
-                <Text style={styles.headerTitle}>24x7 Safety Hub</Text>
-                <Text style={styles.headerSub}>You are protected on every journey</Text>
+                <Text style={styles.headerTitle}>Travel Safety</Text>
+                <Text style={styles.headerSub}>Check your ride details before travelling</Text>
               </View>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
@@ -102,9 +90,9 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
                 <MaterialCommunityIcons name="alert-octagon" size={32} color="#EF4444" />
               </View>
               <View style={styles.sosTextCol}>
-                <Text style={styles.sosTitle}>EMERGENCY SOS (112)</Text>
+                <Text style={styles.sosTitle}>CALL EMERGENCY SERVICES (112)</Text>
                 <Text style={styles.sosSub}>
-                  Instantly alerts Police & Nexora emergency response team with live GPS
+                  Opens your phone dialer. NEXORA does not dispatch emergency responders.
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color="#EF4444" />
@@ -120,7 +108,7 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
                   <Text style={styles.pinLabel}>YOUR SECURE BOARDING PIN</Text>
                   <Text style={styles.pinValue}>{boardingPin}</Text>
                   <Text style={styles.pinTip}>
-                    Ensure your driver recites this exact PIN before you step into the car.
+                    Keep the boarding PIN private until you meet your intended driver.
                   </Text>
                 </View>
               </View>
@@ -128,7 +116,7 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
 
             {/* Quick Actions Grid */}
             <View style={styles.grid}>
-              {/* Share Live Trip */}
+              {/* Share Itinerary */}
               <TouchableOpacity
                 style={styles.actionCard}
                 activeOpacity={0.8}
@@ -138,58 +126,40 @@ export const SafetyModal: React.FC<SafetyModalProps> = ({
                   <Ionicons name="share-social" size={22} color="#0284C7" />
                 </View>
                 <Text style={styles.actionTitle}>Share Live Trip</Text>
-                <Text style={styles.actionSub}>WhatsApp/SMS real-time link to family & friends</Text>
+                <Text style={styles.actionSub}>Share your booked route and departure details</Text>
               </TouchableOpacity>
 
-              {/* Audio Safety Shield */}
-              <TouchableOpacity
-                style={[styles.actionCard, isRecordingAudio && styles.actionCardActive]}
-                activeOpacity={0.8}
-                onPress={toggleAudioRecording}
-              >
-                <View
-                  style={[
-                    styles.actionIconCircle,
-                    { backgroundColor: isRecordingAudio ? '#FEE2E2' : '#F1F5F9' },
-                  ]}
-                >
-                  <Ionicons
-                    name={isRecordingAudio ? 'radio-button-on' : 'mic-outline'}
-                    size={22}
-                    color={isRecordingAudio ? '#EF4444' : colors.primary}
-                  />
+              <View style={styles.actionCard}>
+                <View style={[styles.actionIconCircle, { backgroundColor: '#F1F5F9' }]}>
+                  <Ionicons name="information-circle-outline" size={22} color={colors.primary} />
                 </View>
-                <Text style={styles.actionTitle}>
-                  {isRecordingAudio ? 'Recording Trip Audio' : 'Audio Trip Shield'}
-                </Text>
-                <Text style={styles.actionSub}>
-                  {isRecordingAudio ? 'Encrypted on-device' : 'Tap to start background recording'}
-                </Text>
-              </TouchableOpacity>
+                <Text style={styles.actionTitle}>Live tracking unavailable</Text>
+                <Text style={styles.actionSub}>No background audio recording or live GPS tracking is active.</Text>
+              </View>
             </View>
 
             {/* Verification Checklist */}
             <View style={styles.checklistCard}>
-              <Text style={styles.checkTitle}>Nexora Trust Guarantee</Text>
+              <Text style={styles.checkTitle}>Travel safety reminders</Text>
 
               <View style={styles.checkRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                <Text style={styles.checkText}>Government Aadhaar / DL ID strictly verified</Text>
+                <Text style={styles.checkText}>Check your driver and vehicle details</Text>
               </View>
 
               <View style={styles.checkRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                <Text style={styles.checkText}>Comprehensive criminal & police record checks</Text>
+                <Text style={styles.checkText}>Police background checks are not confirmed</Text>
               </View>
 
               <View style={styles.checkRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                <Text style={styles.checkText}>Commercial profit capped (Zero surge policy)</Text>
+                <Text style={styles.checkText}>Confirm the listed fare before travelling</Text>
               </View>
 
               <View style={styles.checkRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                <Text style={styles.checkText}>24x7 In-ride customer helpline & road assistance</Text>
+                <Text style={styles.checkText}>For emergencies, contact emergency services directly</Text>
               </View>
             </View>
           </ScrollView>

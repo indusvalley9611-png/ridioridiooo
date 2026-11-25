@@ -116,7 +116,7 @@ export default function CarpoolTicketScreen() {
         <TouchableOpacity
           style={styles.safetyHeaderBtn}
           onPress={() => setIsSafetyVisible(true)}
-          accessibilityLabel="Open 24x7 Safety Hub"
+          accessibilityLabel="Open travel safety"
         >
           <Ionicons name="shield-checkmark" size={18} color="#059669" />
           <Text style={styles.safetyHeaderBtnText}>Safety</Text>
@@ -226,7 +226,7 @@ export default function CarpoolTicketScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.pinSmallLabel}>SECURE BOARDING PIN</Text>
-              <Text style={styles.pinNumber}>{ticket.boardingPin || '4821'}</Text>
+              <Text style={styles.pinNumber}>{ticket.boardingPin || 'Unavailable'}</Text>
             </View>
             <View style={styles.pinShieldPill}>
               <Ionicons name="shield-checkmark" size={12} color="#059669" />
@@ -376,7 +376,7 @@ export default function CarpoolTicketScreen() {
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Platform Convenience Fee</Text>
-                  <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0 (Zero Fee Offer)</Text>
+                  <Text style={[styles.summaryVal, { color: '#059669' }]}>₹0</Text>
                 </View>
               </>
             )}
@@ -393,9 +393,9 @@ export default function CarpoolTicketScreen() {
             <Ionicons name="shield-checkmark" size={22} color="#059669" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.safetyTitle}>Nexora 24x7 Safety Protection</Text>
+            <Text style={styles.safetyTitle}>Travel Safety</Text>
             <Text style={styles.safetySub}>
-              Share live trip, trigger emergency SOS, or record audio shield anytime.
+              Share your ride itinerary or open the emergency call option.
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#059669" />

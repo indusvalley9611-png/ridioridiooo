@@ -294,7 +294,7 @@ export default function CarpoolDetailScreen() {
                 </View>
               </View>
               <Text style={styles.driverSub}>
-                Member since {ride.driver.memberSince} • {ride.driver.tripsCompleted || 40} trips
+                Member since {ride.driver.memberSince} • {ride.driver.tripsCompleted ?? 0} trips
               </Text>
               <View style={styles.driverRatingRow}>
                 <Ionicons name="star" size={14} color="#F59E0B" />
@@ -339,20 +339,26 @@ export default function CarpoolDetailScreen() {
             </Text>
           </View>
 
-          {/* Verified Badges */}
+          {/* Only display verification attributes returned by the service. */}
           <View style={styles.verificationRow}>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Govt ID Verified</Text>
-            </View>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Phone & Email Verified</Text>
-            </View>
-            <View style={styles.verifBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#059669" />
-              <Text style={styles.verifText}>Police Checked</Text>
-            </View>
+            {ride.driver.isIdVerified && (
+              <View style={styles.verifBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                <Text style={styles.verifText}>Driver ID reviewed</Text>
+              </View>
+            )}
+            {ride.driver.isPhoneVerified && (
+              <View style={styles.verifBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                <Text style={styles.verifText}>Phone verified</Text>
+              </View>
+            )}
+            {ride.driver.isEmailVerified && (
+              <View style={styles.verifBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                <Text style={styles.verifText}>Email verified</Text>
+              </View>
+            )}
           </View>
 
           {/* Driver Bio */}
@@ -495,16 +501,12 @@ export default function CarpoolDetailScreen() {
           ) : (
             <>
               <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Fuel Contribution Share</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.fuelShare || 360}</Text>
+                <Text style={styles.costItemName}>Driver cost contribution</Text>
+                <Text style={styles.costItemValue}>₹{ride.pricePerSeat}</Text>
               </View>
               <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Highway Fastag Toll Share</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.tollShare || 70}</Text>
-              </View>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Nexora 24x7 Safety & Insurance</Text>
-                <Text style={styles.costItemValue}>₹{ride.priceBreakdown?.platformSafetyFee || 20}</Text>
+                <Text style={styles.costItemName}>Nexora platform fee</Text>
+                <Text style={styles.costItemValue}>₹0</Text>
               </View>
               <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
                 <Text style={styles.costTotalName}>Price Per Passenger Seat</Text>
