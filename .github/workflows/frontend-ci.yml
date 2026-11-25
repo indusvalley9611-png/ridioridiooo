@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   lint-typecheck-test-build:
     name: Frontend CI
@@ -15,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -42,3 +47,8 @@ jobs:
 
       - name: Export web build
         run: npm run build
+
+      # Run after functional checks so existing security findings do not hide
+      # build/test results. Include build and development tooling explicitly.
+      - name: Full dependency security audit
+        run: npm audit --include=dev --audit-level=high
