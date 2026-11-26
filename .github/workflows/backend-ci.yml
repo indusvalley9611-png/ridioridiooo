@@ -88,3 +88,10 @@ jobs:
         run: |
           python scripts/supabase_migration_smoke.py
 
+      - name: Validate canonical fresh install in isolated database
+        env:
+          CANONICAL_FRESH_DATABASE_URL: postgresql://nexora:nexora_ci_password@localhost:5432/nexora_canonical_fresh
+        run: |
+          PGPASSWORD=nexora_ci_password createdb --host=localhost --username=nexora nexora_canonical_fresh
+          python scripts/canonical_fresh_install.py
+
