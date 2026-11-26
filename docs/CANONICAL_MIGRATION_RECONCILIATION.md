@@ -23,3 +23,7 @@ The forward files must be applied to production only through the separate
 reviewed release procedure after all release gates and owner approval. This CI
 reconstruction cannot prove Supabase Auth, Storage or hosted integration
 behavior; the platform stubs exist only to resolve schema dependencies.
+
+## Legacy booking least-privilege follow-up
+
+The reviewed candidate passed isolated CI on `1ad29dd` (Backend run 45876850977). Supabase CLI 2.122.1 generated `20261126190621_legacy_booking_least_privilege.sql` in a disposable GitHub runner (run 45881082182). The forward migration is included in the canonical sequence and recovery rehearsal. It preserves participant reads and server grants while removing direct legacy booking writes and unnecessary client maintenance grants. The promoted sequence requires fresh CI and recovery rehearsal verification; no hosted migration is authorized by this documentation.
