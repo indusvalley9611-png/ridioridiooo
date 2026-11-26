@@ -72,7 +72,7 @@ export class CarpoolService {
   /**
    * Get all active published rides from Supabase (source of truth) with offline cache fallback
    */
-  static async getAllRides(): Promise<CarpoolRide[]> {
+  static async getAllRides(requireLiveResult = false): Promise<CarpoolRide[]> {
     const ridesMap = new Map<string, CarpoolRide>();
     const activeCountry = await countryService.getActiveCountry();
 
@@ -94,19 +94,27 @@ export class CarpoolService {
 
           // An empty successful server response is authoritative too.
           // Cache fresh rides in AsyncStorage
-          await AsyncStorage.setItem(
-            STORAGE_CARPOOL_RIDES,
-            JSON.stringify(Array.from(ridesMap.values()))
-          );
+          try {
+            await AsyncStorage.setItem(
+              STORAGE_CARPOOL_RIDES,
+              JSON.stringify(Array.from(ridesMap.values()))
+            );
+          } catch {
+            // A local cache write must not invalidate a successful live response.
+          }
           return Array.from(ridesMap.values());
         }
       } catch {
-        // Fallback to local storage if network is offline
+        // Strict search callers distinguish a failed live request from zero matches.
       }
+      if (requireLiveResult) throw new Error('Ride search is temporarily unavailable.');
     }
 
     // Do not show stale inventory as currently bookable after a hosted query failure.
     if (isSupabaseConfigured()) return [];
+    if (requireLiveResult && !['development', 'test'].includes(process.env.EXPO_PUBLIC_APP_ENV || '')) {
+      throw new Error('Ride search is not configured.');
+    }
     // Local cache is only available for explicit development/test builds.
     if (ridesMap.size === 0 && (process.env.EXPO_PUBLIC_APP_ENV === 'development' || process.env.EXPO_PUBLIC_APP_ENV === 'test')) {
       try {
@@ -139,7 +147,7 @@ export class CarpoolService {
     requiredSeats: number = 1,
     timeFilter?: 'all' | 'morning' | 'afternoon' | 'evening'
   ): Promise<CarpoolRide[]> {
-    const all = await this.getAllRides();
+    const all = await this.getAllRides(true);
     const activeCountry = await countryService.getActiveCountry();
 
     const origClean = originQuery.trim().toLowerCase();
