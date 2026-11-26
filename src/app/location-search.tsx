@@ -473,7 +473,7 @@ export default function LocationSearchScreen() {
                   ? 'Départ (ex. Paris, Lyon, 05350 Saint-Véran...)'
                   : 'Pickup location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={pickupText}
               onChangeText={handlePickupChange}
               onFocus={() => {
@@ -542,7 +542,7 @@ export default function LocationSearchScreen() {
                   ? 'Destination (ex. Marseille, Nice, Chamonix...)'
                   : 'Drop location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={dropText}
               onChangeText={handleDropChange}
               onFocus={() => {
@@ -701,11 +701,11 @@ export default function LocationSearchScreen() {
           );
         }}
         ListEmptyComponent={
-          !isSearching && query.trim().length > 0 ? (
+          !isSearching ? (
             <View style={styles.emptyContainer}>
               <Ionicons name="location-outline" size={36} color="#CBD5E1" />
               <Text style={styles.emptyTitle}>
-                {isFrance ? 'Aucun lieu trouvé' : 'No exact location found'}
+                {query.trim() ? (isFrance ? 'Aucun lieu trouvé' : 'No exact location found') : (isFrance ? 'Recherchez un lieu' : 'Search for a location')}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {isFrance
@@ -723,6 +723,9 @@ export default function LocationSearchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
   },
 
