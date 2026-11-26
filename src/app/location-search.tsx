@@ -135,10 +135,12 @@ export default function LocationSearchScreen() {
       setListeningFor(null);
       if (field === 'pickup') {
         setPickupText(transcript);
+        setPickup(null);
         setActiveField('pickup');
         handleQuerySearchRef.current(transcript, activeCountry);
       } else {
         setDropText(transcript);
+        setDestination(null);
         setActiveField('destination');
         handleQuerySearchRef.current(transcript, activeCountry);
       }
@@ -155,7 +157,7 @@ export default function LocationSearchScreen() {
     };
 
     recognition.start();
-  }, [isListening, listeningFor, activeCountry]);
+  }, [isListening, listeningFor, activeCountry, setPickup, setDestination]);
 
   // Safe Back Navigation
   const handleBack = () => {
@@ -185,7 +187,15 @@ export default function LocationSearchScreen() {
       });
     });
 
-    const unsubscribe = countryService.subscribe(setActiveCountry);
+    const unsubscribe = countryService.subscribe((country) => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      searchSeqRef.current += 1;
+      setActiveCountry(country);
+      setResults([]);
+      setRecents([]);
+      setQuery('');
+      setIsSearching(false);
+    });
 
     // Initial focus on requested field
     const timer = setTimeout(() => {
@@ -198,6 +208,9 @@ export default function LocationSearchScreen() {
 
     return () => {
       clearTimeout(timer);
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      searchSeqRef.current += 1;
+      recognitionRef.current?.abort?.();
       unsubscribe();
     };
   }, [initialMode]);
@@ -251,6 +264,7 @@ export default function LocationSearchScreen() {
   // Handle typing in Pickup field
   const handlePickupChange = (text: string) => {
     setPickupText(text);
+    setPickup(null);
     setActiveField('pickup');
     handleQuerySearch(text, activeCountry);
   };
@@ -258,6 +272,7 @@ export default function LocationSearchScreen() {
   // Handle typing in Drop field
   const handleDropChange = (text: string) => {
     setDropText(text);
+    setDestination(null);
     setActiveField('destination');
     handleQuerySearch(text, activeCountry);
   };
@@ -277,6 +292,9 @@ export default function LocationSearchScreen() {
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
     triggerHaptic.selection();
     Keyboard.dismiss();
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    const selectionSeq = ++searchSeqRef.current;
+    setIsSearching(false);
 
     let resolved: ResolvedLocation | null = null;
 
@@ -299,6 +317,7 @@ export default function LocationSearchScreen() {
       }
     }
 
+    if (selectionSeq !== searchSeqRef.current) return;
     if (!resolved) {
       Alert.alert(
         activeCountry === 'FR' ? 'Erreur de localisation' : 'Location Notice',
@@ -325,6 +344,7 @@ export default function LocationSearchScreen() {
     // Save to recents
     await addRecentSearch(resolved);
     const updatedRecents = await getRecentSearches();
+    if (selectionSeq !== searchSeqRef.current) return;
     setRecents(
       updatedRecents.filter(
         (r) =>
@@ -458,7 +478,7 @@ export default function LocationSearchScreen() {
               onChangeText={handlePickupChange}
               onFocus={() => {
                 setActiveField('pickup');
-                setQuery(pickupText);
+                handleQuerySearch(pickupText, activeCountry);
               }}
               returnKeyType="next"
               autoCorrect={false}
@@ -468,8 +488,8 @@ export default function LocationSearchScreen() {
                 onPress={() => {
                   setPickupText('');
                   setPickup(null);
-                  setQuery('');
-                  setResults([]);
+                  setActiveField('pickup');
+                  handleQuerySearch('', activeCountry);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={isFrance ? "Effacer le départ" : "Clear pickup location"}
@@ -527,7 +547,7 @@ export default function LocationSearchScreen() {
               onChangeText={handleDropChange}
               onFocus={() => {
                 setActiveField('destination');
-                setQuery(dropText);
+                handleQuerySearch(dropText, activeCountry);
               }}
               returnKeyType="search"
               autoCorrect={false}
@@ -537,8 +557,8 @@ export default function LocationSearchScreen() {
                 onPress={() => {
                   setDropText('');
                   setDestination(null);
-                  setQuery('');
-                  setResults([]);
+                  setActiveField('destination');
+                  handleQuerySearch('', activeCountry);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={isFrance ? "Effacer la destination" : "Clear drop location"}
@@ -620,12 +640,15 @@ export default function LocationSearchScreen() {
           const badgeText = item.district || item.state || item.postcode;
 
           return (
-            <TouchableOpacity
-              style={styles.locationListItem}
-              accessibilityRole="button"
-              onPress={() => handleSelectLocation(item.raw)}
-              activeOpacity={0.7}
-            >
+            <View
+              style={styles.locationListItem}>
+              <TouchableOpacity
+                style={styles.locationSelectArea}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.name}, ${item.address}`}
+                onPress={() => handleSelectLocation(item.raw)}
+                activeOpacity={0.7}
+              >
               {/* Left Icon */}
               <View style={styles.itemIconCol}>
                 {item.isRecent ? (
@@ -658,6 +681,7 @@ export default function LocationSearchScreen() {
                 </Text>
               </View>
 
+              </TouchableOpacity>
               {/* Right Favorite Heart Icon */}
               <TouchableOpacity
                 style={styles.heartBtn}
@@ -673,7 +697,7 @@ export default function LocationSearchScreen() {
                   color={isFav ? '#E11D48' : '#94A3B8'}
                 />
               </TouchableOpacity>
-            </TouchableOpacity>
+            </View>
           );
         }}
         ListEmptyComponent={
@@ -831,7 +855,7 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: spacing.xs,
     borderRadius: borderRadius.md,
   },
@@ -934,6 +958,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
+  locationSelectArea: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+  },
   itemIconCol: {
     width: 36,
     height: 36,
@@ -960,6 +991,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   districtBadge: {
+    flexShrink: 1,
+    maxWidth: '55%',
     backgroundColor: '#EFF6FF',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -979,6 +1012,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   heartBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: spacing.xs,
     marginLeft: spacing.sm,
   },
