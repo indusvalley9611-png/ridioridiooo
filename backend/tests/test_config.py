@@ -195,6 +195,8 @@ def staging_settings(**overrides):
         "CORS_ORIGINS": ["https://staging.example.invalid"],
         "ALLOWED_HOSTS": ["nexora-ride-staging-api.onrender.com"],
         "STAGING_SMS_DISABLED": True,
+        "FRANCE_PAYMENTS_ENABLED": False,
+        "FRANCE_CONNECT_PAYOUTS_ENABLED": False,
         "TWILIO_ACCOUNT_SID": None,
         "TWILIO_AUTH_TOKEN": None,
         "TWILIO_PHONE_NUMBER": None,
@@ -214,6 +216,8 @@ def test_staging_accepts_explicit_no_sms_mode():
     {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
         "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"},
     {"STAGING_SMS_DISABLED": False},
+    {"FRANCE_PAYMENTS_ENABLED": True},
+    {"FRANCE_CONNECT_PAYOUTS_ENABLED": True},
     {"SUPABASE_SERVICE_ROLE_KEY": None},
     {"ENVIRONMENT": "production"},
 ])
