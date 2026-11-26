@@ -126,6 +126,57 @@ def main() -> None:
                     "and not tgisinternal)", (table, trigger, function)
                 )
                 assert cursor.fetchone()[0], f"Missing enabled guard: {trigger}"
+            # A separate, not-yet-deployable candidate is exercised only in this
+            # disposable transaction. It is not part of the canonical ledger.
+            cursor.execute(
+                "select has_table_privilege('service_role','public.bookings','INSERT'), "
+                "has_table_privilege('service_role','public.bookings','UPDATE')"
+            )
+            service_before = cursor.fetchone()
+            cursor.execute((ROOT / "supabase/release_candidates/legacy_booking_least_privilege.sql").read_text(encoding="utf-8"))
+            cursor.execute(
+                "select has_table_privilege('service_role','public.bookings','INSERT'), "
+                "has_table_privilege('service_role','public.bookings','UPDATE')"
+            )
+            assert cursor.fetchone() == service_before, "Service booking grants changed"
+            for role in ("anon", "authenticated"):
+                for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                    cursor.execute("select has_table_privilege(%s,'public.bookings',%s)", (role, privilege))
+                    assert not cursor.fetchone()[0], f"Unexpected legacy booking grant: {role} {privilege}"
+            cursor.execute("select has_table_privilege('anon','public.bookings','SELECT')")
+            assert not cursor.fetchone()[0], "Anonymous legacy booking reads"
+            cursor.execute(
+                "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace "
+                "cross join (values ('anon'),('authenticated')) roles(role_name) "
+                "cross join (values ('TRUNCATE'),('REFERENCES'),('TRIGGER')) privileges(privilege) "
+                "where n.nspname='public' and c.relkind in ('r','p') "
+                "and has_table_privilege(role_name,c.oid,privilege)"
+            )
+            assert cursor.fetchone()[0] == 0, "Unexpected table maintenance privileges"
+            cursor.execute("select gen_random_uuid(), gen_random_uuid(), gen_random_uuid()")
+            driver, passenger, stranger = cursor.fetchone()
+            for identity in (driver, passenger, stranger):
+                cursor.execute("insert into auth.users (id) values (%s)", (identity,))
+                cursor.execute("insert into public.profiles (id,full_name,country_code) values (%s,'Synthetic CI identity','IN')", (identity,))
+            cursor.execute(
+                "insert into public.rides (driver_id,origin_city,origin_spot,destination_city,destination_spot,"
+                "departure_date,departure_time,price_per_seat,total_seats,available_seats,country_code,currency) "
+                "values (%s,'Test origin','Test pickup','Test destination','Test dropoff',"
+                "current_date+1,'12:00',100,2,1,'IN','INR') returning id", (driver,)
+            )
+            ride = cursor.fetchone()[0]
+            cursor.execute(
+                "insert into public.bookings (ride_id,passenger_id,total_price,booking_code,boarding_pin) "
+                "values (%s,%s,100,'CI-LEGACY-BOOKING','0000') returning id", (ride, passenger)
+            )
+            booking = cursor.fetchone()[0]
+            cursor.execute("set local role authenticated")
+            for identity, expected in ((driver, 1), (passenger, 1), (stranger, 0)):
+                cursor.execute("select set_config('request.jwt.claim.sub',%s,true)", (identity,))
+                cursor.execute("select count(*) from public.bookings where id=%s", (booking,))
+                assert cursor.fetchone()[0] == expected, "Legacy booking participant visibility failed"
+            cursor.execute("reset role")
+            print("PASS legacy_booking_least_privilege_candidate (isolated; not deployed)")
             connection.rollback()
             cursor.execute("select to_regclass('public.rides') is null, to_regnamespace('auth') is null")
             assert all(cursor.fetchone()), "Fresh-install transaction did not roll back"
