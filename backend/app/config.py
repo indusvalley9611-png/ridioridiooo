@@ -5,6 +5,7 @@ import os
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -38,6 +39,8 @@ class Settings(BaseSettings):
     TWILIO_ACCOUNT_SID: SecretStr | None = None
     TWILIO_AUTH_TOKEN: SecretStr | None = None
     TWILIO_PHONE_NUMBER: str | None = None
+    # Explicit free-tier staging mode; never substitutes for authentication.
+    STAGING_SMS_DISABLED: bool = False
 
     # Maximum request body size in bytes (1MB default)
     MAX_REQUEST_BODY_BYTES: int = 1_048_576
@@ -63,6 +66,7 @@ class Settings(BaseSettings):
         ),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     @field_validator("ENVIRONMENT")
@@ -142,6 +146,36 @@ class Settings(BaseSettings):
             if not self.ALLOWED_HOSTS or any("*" in h for h in self.ALLOWED_HOSTS):
                 errors.append("ALLOWED_HOSTS must not contain wildcard '*' in staging/production.")
 
+            if self.ENVIRONMENT == "staging":
+                staging_ref = "sgbcfaeibbnrujoreapp"
+                if self.SUPABASE_URL.rstrip("/") != f"https://{staging_ref}.supabase.co":
+                    errors.append("Staging requires the isolated staging Supabase URL.")
+                try:
+                    db_url = make_url(self.DATABASE_URL)
+                    direct = (
+                        db_url.host == f"db.{staging_ref}.supabase.co"
+                        and db_url.username == "postgres"
+                    )
+                    pooler = (
+                        db_url.host == "aws-0-ap-south-1.pooler.supabase.com"
+                        and db_url.username == f"postgres.{staging_ref}"
+                    )
+                    valid_db = (
+                        db_url.get_backend_name() == "postgresql"
+                        and (direct or pooler)
+                        and db_url.port == 5432
+                        and db_url.database == "postgres"
+                        and bool(db_url.password)
+                        and db_url.query.get("sslmode") in {"require", "verify-ca", "verify-full"}
+                    )
+                except Exception:
+                    valid_db = False
+                if not valid_db:
+                    errors.append("Staging requires the staging PostgreSQL session connection with TLS.")
+
+            if self.ENVIRONMENT == "production" and self.STAGING_SMS_DISABLED:
+                errors.append("STAGING_SMS_DISABLED is not permitted in production.")
+
             has_twilio = (
                 self.TWILIO_ACCOUNT_SID
                 and self.TWILIO_ACCOUNT_SID.get_secret_value().strip()
@@ -150,7 +184,7 @@ class Settings(BaseSettings):
                 and self.TWILIO_PHONE_NUMBER
                 and self.TWILIO_PHONE_NUMBER.strip()
             )
-            if not has_twilio:
+            if not has_twilio and not (self.ENVIRONMENT == "staging" and self.STAGING_SMS_DISABLED):
                 errors.append(
                     "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production."
                 )
