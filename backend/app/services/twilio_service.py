@@ -24,6 +24,10 @@ class TwilioService:
 
     def _reinitialize(self) -> None:
         """Initializes or refreshes the underlying Twilio client from settings."""
+        if settings.ENVIRONMENT == "staging" and settings.STAGING_SMS_DISABLED:
+            self._client = None
+            self.from_phone = None
+            return
         account_sid = (
             settings.TWILIO_ACCOUNT_SID.get_secret_value().strip()
             if settings.TWILIO_ACCOUNT_SID
