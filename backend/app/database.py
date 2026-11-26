@@ -19,6 +19,12 @@ engine = create_engine(
     pool_pre_ping=True if not settings.DATABASE_URL.startswith("sqlite") else False,
 )
 
+# Qualify all ORM tables in staging. Never fall back to public.bookings.
+if settings.backend_db_schema:
+    engine = engine.execution_options(
+        schema_translate_map={None: settings.backend_db_schema},
+    )
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
