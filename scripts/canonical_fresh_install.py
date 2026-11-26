@@ -62,6 +62,7 @@ def main() -> None:
         "20261126103000_restore_owner_scoped_payment_receipts.sql",
         "20261126110000_guard_ride_market_ownership.sql",
         "20261126113000_restore_participant_ride_visibility.sql",
+        "20261126190621_legacy_booking_least_privilege.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
@@ -94,6 +95,10 @@ def main() -> None:
                     body = "\n".join(line for i, line in enumerate(lines) if i not in remove)
                 else:
                     assert not boundaries, f"Unexpected transaction wrapper: {stage.name}"
+                if stage.name == names[-1]:
+                    cursor.execute("select has_table_privilege(\'service_role\',\'public.bookings\',\'INSERT\'), "
+                                   "has_table_privilege(\'service_role\',\'public.bookings\',\'UPDATE\')")
+                    service_before = cursor.fetchone()
                 try:
                     cursor.execute(body)
                 except psycopg2.Error as exc:
@@ -126,14 +131,7 @@ def main() -> None:
                     "and not tgisinternal)", (table, trigger, function)
                 )
                 assert cursor.fetchone()[0], f"Missing enabled guard: {trigger}"
-            # A separate, not-yet-deployable candidate is exercised only in this
-            # disposable transaction. It is not part of the canonical ledger.
-            cursor.execute(
-                "select has_table_privilege('service_role','public.bookings','INSERT'), "
-                "has_table_privilege('service_role','public.bookings','UPDATE')"
-            )
-            service_before = cursor.fetchone()
-            cursor.execute((ROOT / "supabase/release_candidates/legacy_booking_least_privilege.sql").read_text(encoding="utf-8"))
+            # Verify the promoted forward migration, including service grants.
             cursor.execute(
                 "select has_table_privilege('service_role','public.bookings','INSERT'), "
                 "has_table_privilege('service_role','public.bookings','UPDATE')"
@@ -176,7 +174,7 @@ def main() -> None:
                 cursor.execute("select count(*) from public.bookings where id=%s", (booking,))
                 assert cursor.fetchone()[0] == expected, "Legacy booking participant visibility failed"
             cursor.execute("reset role")
-            print("PASS legacy_booking_least_privilege_candidate (isolated; not deployed)")
+            print("PASS legacy_booking_least_privilege (isolated; not deployed)")
             connection.rollback()
             cursor.execute("select to_regclass('public.rides') is null, to_regnamespace('auth') is null")
             assert all(cursor.fetchone()), "Fresh-install transaction did not roll back"
