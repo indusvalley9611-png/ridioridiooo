@@ -79,9 +79,23 @@ def main() -> None:
     with psycopg2.connect(DSN) as connection:
         with connection.cursor() as cursor:
             cursor.execute(PLATFORM)
+            # These reviewed files have a single outer BEGIN/COMMIT pair.
+            # Remove only those exact standalone wrappers so the whole fresh
+            # install can really roll back in this dedicated fixture.
+            wrapped = {names[2], names[6], names[7]}
             for stage in stages:
+                body = stage.read_text(encoding="utf-8")
+                lines = body.splitlines()
+                boundaries = [(i, line.strip().lower()) for i, line in enumerate(lines)
+                              if line.strip().lower() in {"begin;", "commit;", "rollback;"}]
+                if stage.name in wrapped:
+                    assert [value for _, value in boundaries] == ["begin;", "commit;"], stage.name
+                    remove = {i for i, _ in boundaries}
+                    body = "\n".join(line for i, line in enumerate(lines) if i not in remove)
+                else:
+                    assert not boundaries, f"Unexpected transaction wrapper: {stage.name}"
                 try:
-                    cursor.execute(stage.read_text(encoding="utf-8"))
+                    cursor.execute(body)
                 except psycopg2.Error as exc:
                     connection.rollback()
                     print(f"FAIL canonical_fresh_install file={stage.name} sqlstate={exc.pgcode} object={exc.diag.table_name or exc.diag.constraint_name or 'n/a'}")
@@ -98,8 +112,23 @@ def main() -> None:
             assert payment_read and not payment_write and not booking_write
             cursor.execute("select to_regprocedure('public.book_india_community_seats(uuid,integer,text,text,text)') is not null, to_regclass('public.payment_webhook_events') is not null, to_regclass('public.france_driver_stripe_accounts') is not null")
             assert all(cursor.fetchone())
-            cursor.execute("select count(*) from pg_trigger where tgname in ('trg_guard_ride_inventory_update','trg_rides_guard_update') and not tgisinternal")
-            assert cursor.fetchone()[0] >= 1
+            # Check the exact enabled triggers installed by the reviewed migrations,
+            # including their target relation and function, rather than legacy names.
+            for table, trigger, function in (
+                ("public.rides", "trg_guard_ride_inventory_and_fare",
+                 "nexora_security.guard_ride_inventory_and_fare()"),
+                ("public.driver_profiles", "trg_guard_driver_review_metadata",
+                 "nexora_security.guard_driver_review_metadata()"),
+            ):
+                cursor.execute(
+                    "select exists (select 1 from pg_trigger where tgrelid=%s::regclass "
+                    "and tgname=%s and tgfoid=%s::regprocedure and tgenabled in ('O','A') "
+                    "and not tgisinternal)", (table, trigger, function)
+                )
+                assert cursor.fetchone()[0], f"Missing enabled guard: {trigger}"
+            connection.rollback()
+            cursor.execute("select to_regclass('public.rides') is null, to_regnamespace('auth') is null")
+            assert all(cursor.fetchone()), "Fresh-install transaction did not roll back"
             connection.rollback()
     print(f"PASS canonical_fresh_install migrations={len(names)} public_tables={tables} policies={policies} rollback=true")
 
