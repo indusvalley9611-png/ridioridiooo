@@ -326,7 +326,7 @@ export default function ProfileScreen() {
             style={styles.settingsGearBtn}
             onPress={() => setIsEditProfileOpen(true)}
             hitSlop={8}
-            accessibilityLabel="Settings"
+            accessibilityRole="button" accessibilityLabel="Settings"
           >
             <Ionicons name="settings-outline" size={20} color="#0F172A" />
           </TouchableOpacity>
@@ -364,7 +364,7 @@ export default function ProfileScreen() {
               }
             }}
             hitSlop={8}
-            accessibilityLabel="Edit Profile"
+            accessibilityRole="button" accessibilityLabel="Edit Profile"
           >
             <Ionicons name="settings-outline" size={21} color="#334155" />
           </TouchableOpacity>
@@ -645,7 +645,7 @@ export default function ProfileScreen() {
             style={styles.ghostLogoutBtn}
             onPress={() => setIsLogoutSheetOpen(true)}
             activeOpacity={0.7}
-            accessibilityLabel="Log out of account"
+            accessibilityRole="button" accessibilityLabel="Log out of account"
           >
             <Ionicons name="log-out-outline" size={18} color="#EF4444" />
             <Text style={styles.ghostLogoutText}>Log Out</Text>
@@ -767,6 +767,7 @@ export default function ProfileScreen() {
           <Text style={styles.inputLabel}>Full Legal Name</Text>
           <TextInput
             style={styles.sheetInput}
+            accessibilityLabel="Full legal name"
             value={editName}
             onChangeText={setEditName}
             placeholder="e.g. Rahul Sharma"
@@ -776,6 +777,7 @@ export default function ProfileScreen() {
           <Text style={styles.inputLabel}>Email Address</Text>
           <TextInput
             style={styles.sheetInput}
+            accessibilityLabel="Email address"
             value={editEmail}
             onChangeText={setEditEmail}
             placeholder="name@example.com"
@@ -824,6 +826,8 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.primarySheetBtn}
             onPress={handleSaveFullProfile}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: savingProfile, busy: savingProfile }}
             disabled={savingProfile}
           >
             <Text style={styles.primarySheetBtnText}>
@@ -846,13 +850,14 @@ export default function ProfileScreen() {
             <Ionicons name="search-outline" size={16} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.langSearchInput}
+              accessibilityLabel="Search language"
               value={langSearchQuery}
               onChangeText={setLangSearchQuery}
               placeholder="Search language..."
               placeholderTextColor="#94A3B8"
             />
             {langSearchQuery ? (
-              <TouchableOpacity onPress={() => setLangSearchQuery('')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear language search" hitSlop={10} onPress={() => setLangSearchQuery('')}>
                 <Ionicons name="close-circle" size={16} color="#94A3B8" />
               </TouchableOpacity>
             ) : null}
@@ -865,6 +870,9 @@ export default function ProfileScreen() {
               return (
                 <TouchableOpacity
                   key={lang.code}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${lang.nativeName}, ${lang.name}`}
+                  accessibilityState={{ selected: isSelected }}
                   style={[styles.langSheetChip, isSelected && styles.langSheetChipActive]}
                   onPress={() => handleSelectLanguage(lang.code)}
                   activeOpacity={0.8}
@@ -913,6 +921,7 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.dangerLogoutConfirmBtn}
             onPress={handleLogout}
+            accessibilityRole="button"
             activeOpacity={0.8}
           >
             <Text style={styles.dangerLogoutConfirmText}>Log Out</Text>
