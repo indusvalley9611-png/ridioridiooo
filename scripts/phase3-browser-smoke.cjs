@@ -40,6 +40,16 @@ async function run() {
         await page.goto(origin + '/onboarding');
         await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
         await capture('onboarding');
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByText('2 / 3', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByText('3 / 3', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Get Started', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Country, India', exact: true }).click();
+        await page.getByRole('button', { name: 'France, +33', exact: true }).click();
+        await page.getByRole('button', { name: 'Country, France', exact: true }).waitFor({ state: 'visible' });
+        await capture('registration-france');
         const meta = await page.locator('meta[name=viewport]').getAttribute('content');
         assert.ok(!/user-scalable=no|maximum-scale=1(?:[, ]|$)/.test(meta), 'browser zoom disabled');
         await page.goto(origin + '/location-search');
@@ -49,14 +59,27 @@ async function run() {
         await page.getByRole('button', { name: 'Clear pickup location', exact: true }).click();
         assert.equal(await pickup.inputValue(), '');
         await page.getByRole('textbox', { name: 'Drop location', exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Search for a location', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Rajanukunte Bus Station', { exact: true }).count(), 0, 'fabricated history');
         await capture('location-search');
         await page.goto(origin + '/carpool-results?origin=Bengaluru&destination=Chennai&seats=2');
         await page.getByText('Unable to load rides.', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Try again', exact: true }).click();
         await page.getByText('Unable to load rides.', { exact: true }).waitFor({ state: 'visible' });
         await capture('results-outage');
+        await page.goto(origin + '/publish');
+        await page.getByText('Driver Verification Required', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Sign In to Verify Driver Account', exact: true }).waitFor({ state: 'visible' });
+        await capture('publish-guest');
+        await page.goto(origin + '/profile');
+        await page.getByText('Exploring as Guest', { exact: true }).waitFor({ state: 'visible' });
+        await capture('profile-guest');
+        await page.goto(origin + '/rides');
+        await page.getByRole('button', { name: 'Past', exact: true }).click();
+        await page.getByRole('button', { name: 'Published', exact: true }).click();
+        await capture('rides-guest');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
-        console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding, search clearing, zoom, outage retry)');
+        console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding progression, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
       } finally { await context.close(); }
     }
   } finally { await browser.close(); }
