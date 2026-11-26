@@ -68,7 +68,9 @@ export default function OnboardingScreen() {
   const handleNext = () => {
     if (activeIndex < SLIDES.length - 1) {
       const nextIndex = activeIndex + 1;
-      flatListRef.current?.scrollToIndex({ index: nextIndex, animated: true });
+      // An animated scroll can emit intermediate offsets after the next click,
+      // rolling the active index backwards. Button navigation commits one page.
+      flatListRef.current?.scrollToOffset({ offset: screenWidth * nextIndex, animated: false });
       setActiveIndex(nextIndex);
     } else {
       router.push('/welcome');
