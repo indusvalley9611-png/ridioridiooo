@@ -32,48 +32,13 @@ export async function addRecentSearch(location: ResolvedLocation): Promise<void>
   }
 }
 
-const INITIAL_RECENTS: RecentSearch[] = [
-  {
-    location: {
-      placeId: 'loc-presidency-univ',
-      name: 'Presidency University Girls and Boys Hostel ...',
-      address: 'Chokkanahalli, Karnataka, India',
-      coordinates: { latitude: 13.1678, longitude: 77.5342 },
-      isDemo: false,
-    },
-    timestamp: Date.now() - 1000 * 60 * 15,
-  },
-  {
-    location: {
-      placeId: 'loc-rajanukunte-bus',
-      name: 'Rajanukunte Bus Station',
-      address: 'Suryodaya Layout, Rajanukunte, Karnataka, India',
-      coordinates: { latitude: 13.1951, longitude: 77.5528 },
-      isDemo: false,
-    },
-    timestamp: Date.now() - 1000 * 60 * 60 * 2,
-  },
-  {
-    location: {
-      placeId: 'loc-rajanukunte',
-      name: 'Rajanukunte',
-      address: 'Karnataka, India',
-      coordinates: { latitude: 13.1920, longitude: 77.5510 },
-      isDemo: false,
-    },
-    timestamp: Date.now() - 1000 * 60 * 60 * 5,
-  },
-  {
-    location: {
-      placeId: 'loc-bommasandra-heelalige',
-      name: 'Bommasandra - Heelalige Rd',
-      address: 'Anekal, Bommasandra Village, Bommasandra, Karn...',
-      coordinates: { latitude: 12.8184, longitude: 77.6912 },
-      isDemo: false,
-    },
-    timestamp: Date.now() - 1000 * 60 * 60 * 24,
-  },
-];
+// Legacy demo seeds were never selected by the user. Remove only these exact IDs.
+const LEGACY_SEED_IDS = new Set([
+  'loc-presidency-univ',
+  'loc-rajanukunte-bus',
+  'loc-rajanukunte',
+  'loc-bommasandra-heelalige',
+]);
 
 /**
  * Get recent searches sorted by most recent first.
@@ -81,11 +46,11 @@ const INITIAL_RECENTS: RecentSearch[] = [
 export async function getRecentSearches(): Promise<RecentSearch[]> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_RECENTS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as RecentSearch[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_RECENTS;
+    return Array.isArray(parsed) ? parsed.filter((r) => r?.location && !LEGACY_SEED_IDS.has(r.location.placeId || '')) : [];
   } catch {
-    return INITIAL_RECENTS;
+    return [];
   }
 }
 
