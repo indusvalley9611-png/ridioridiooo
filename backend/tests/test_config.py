@@ -183,22 +183,22 @@ def test_production_valid_configuration():
 
 
 def staging_settings(**overrides):
-    values = dict(
-        ENVIRONMENT="staging",
-        DEBUG=False,
-        DATABASE_URL=(
+    values = {
+        "ENVIRONMENT": "staging",
+        "DEBUG": False,
+        "DATABASE_URL": (
             "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
             "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"
         ),
-        SUPABASE_URL="https://sgbcfaeibbnrujoreapp.supabase.co",
-        SUPABASE_SERVICE_ROLE_KEY=SecretStr("synthetic-test-only"),
-        CORS_ORIGINS=["https://staging.example.invalid"],
-        ALLOWED_HOSTS=["nexora-ride-staging-api.onrender.com"],
-        STAGING_SMS_DISABLED=True,
-        TWILIO_ACCOUNT_SID=None,
-        TWILIO_AUTH_TOKEN=None,
-        TWILIO_PHONE_NUMBER=None,
-    )
+        "SUPABASE_URL": "https://sgbcfaeibbnrujoreapp.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": SecretStr("synthetic-test-only"),
+        "CORS_ORIGINS": ["https://staging.example.invalid"],
+        "ALLOWED_HOSTS": ["nexora-ride-staging-api.onrender.com"],
+        "STAGING_SMS_DISABLED": True,
+        "TWILIO_ACCOUNT_SID": None,
+        "TWILIO_AUTH_TOKEN": None,
+        "TWILIO_PHONE_NUMBER": None,
+    }
     values.update(overrides)
     return Settings(**values)
 
