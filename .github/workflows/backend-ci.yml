@@ -97,11 +97,11 @@ jobs:
           psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE public.bookings (id uuid PRIMARY KEY, passenger_id uuid NOT NULL);
           INSERT INTO public.bookings VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002');
-          DO $ BEGIN
+          DO $nexora_ci$ BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
-          END $;
+          END $nexora_ci$;
           SQL
           alembic -c backend/alembic.ini upgrade head
           alembic -c backend/alembic.ini downgrade base
@@ -111,7 +111,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-private-backend.log' EXIT
           python scripts/backend_http_smoke.py
           psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
-          DO $ BEGIN
+          DO $nexora_ci$ BEGIN
             IF (SELECT count(*) FROM public.bookings) <> 1 OR
               EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='bookings' AND column_name='customer_id') THEN
               RAISE EXCEPTION 'Public carpool booking table changed';
@@ -127,7 +127,7 @@ jobs:
               AND has_schema_privilege(r.oid,'nexora_backend','USAGE')) THEN
               RAISE EXCEPTION 'Private backend exposed to client roles';
             END IF;
-          END $;
+          END $nexora_ci$;
           SQL
           echo "PASS private backend namespace, migrations, HTTP booking lifecycle, and public-table preservation"
 
