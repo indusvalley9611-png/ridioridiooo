@@ -218,6 +218,8 @@ export default function OnboardingScreen() {
         {activeIndex < SLIDES.length - 1 ? (
           <TouchableOpacity
             onPress={handleSkip}
+            accessibilityRole="button"
+            accessibilityLabel="Skip onboarding"
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.skipButton}
           >
