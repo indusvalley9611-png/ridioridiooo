@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     TWILIO_PHONE_NUMBER: str | None = None
     # Explicit free-tier staging mode; never substitutes for authentication.
     STAGING_SMS_DISABLED: bool = False
+    # Test-only switch exercises the exact private schema path on disposable PostgreSQL.
+    TEST_PRIVATE_DB_SCHEMA: bool = False
 
     # Maximum request body size in bytes (1MB default)
     MAX_REQUEST_BODY_BYTES: int = 1_048_576
@@ -207,6 +209,15 @@ class Settings(BaseSettings):
     def post_validate(self):
         self.validate_production_config()
         return self
+
+    @property
+    def backend_db_schema(self) -> str | None:
+        """Separate FastAPI records from Supabase carpool tables."""
+        if self.ENVIRONMENT == "staging" or (
+            self.ENVIRONMENT == "test" and self.TEST_PRIVATE_DB_SCHEMA
+        ):
+            return "nexora_backend"
+        return None
 
     @property
     def is_production(self) -> bool:
