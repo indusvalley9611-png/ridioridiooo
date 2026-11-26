@@ -81,6 +81,56 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-backend-preview.log' EXIT
           python scripts/backend_http_smoke.py
 
+      - name: Verify private backend schema against a conflicting public booking table
+        env:
+          DATABASE_URL: postgresql+psycopg2://nexora:nexora_ci_password@localhost:5432/nexora_private_backend
+          ENVIRONMENT: test
+          TEST_PRIVATE_DB_SCHEMA: 'true'
+          SUPABASE_URL: https://test.supabase.co
+          SUPABASE_JWT_SECRET: ci-preview-secret
+          FRANCE_PAYMENTS_ENABLED: 'false'
+          CORS_ORIGINS: '["http://127.0.0.1:8000"]'
+          PGPASSWORD: nexora_ci_password
+        run: |
+          set -euo pipefail
+          createdb --host=localhost --username=nexora nexora_private_backend
+          psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.bookings (id uuid PRIMARY KEY, passenger_id uuid NOT NULL);
+          INSERT INTO public.bookings VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002');
+          DO $ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END $;
+          SQL
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini downgrade base
+          alembic -c backend/alembic.ini upgrade head
+          uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > /tmp/nexora-private-backend.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-private-backend.log' EXIT
+          python scripts/backend_http_smoke.py
+          psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
+          DO $ BEGIN
+            IF (SELECT count(*) FROM public.bookings) <> 1 OR
+              EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='bookings' AND column_name='customer_id') THEN
+              RAISE EXCEPTION 'Public carpool booking table changed';
+            END IF;
+            IF (SELECT count(*) FROM nexora_backend.bookings WHERE status='cancelled') <> 1 THEN
+              RAISE EXCEPTION 'Private backend booking flow not persisted';
+            END IF;
+            IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='nexora_backend' AND c.relkind='r' AND NOT c.relrowsecurity) THEN
+              RAISE EXCEPTION 'Private backend RLS missing';
+            END IF;
+            IF EXISTS (SELECT FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+              AND has_schema_privilege(r.oid,'nexora_backend','USAGE')) THEN
+              RAISE EXCEPTION 'Private backend exposed to client roles';
+            END IF;
+          END $;
+          SQL
+          echo "PASS private backend namespace, migrations, HTTP booking lifecycle, and public-table preservation"
+
       - name: Apply migration and verify India RLS in isolated database
         env:
           SUPABASE_SMOKE_ADMIN_DATABASE_URL: postgresql://nexora:nexora_ci_password@localhost:5432/postgres
