@@ -453,7 +453,7 @@ export default function CarpoolResultsScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityLabel="Go back">
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
@@ -465,7 +465,7 @@ export default function CarpoolResultsScreen() {
             {isLoading ? '...' : `${filteredAndSortedRides.length} rides`}
           </Text>
         </View>
-        <TouchableOpacity style={styles.searchEditBtn} onPress={handleBack} accessibilityLabel="Edit search">
+        <TouchableOpacity style={styles.searchEditBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Edit search">
           <Ionicons name="options-outline" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
