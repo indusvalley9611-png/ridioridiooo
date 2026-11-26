@@ -464,7 +464,7 @@ export default function CarpoolResultsScreen() {
           </Text>
           <Text style={styles.headerDate}>
             {seatsCount} {seatsCount === 1 ? 'passenger' : 'passengers'} •{' '}
-            {isLoading ? '...' : `${filteredAndSortedRides.length} rides`}
+            {isLoading ? 'Loading…' : loadError ? 'Search unavailable' : `${filteredAndSortedRides.length} rides`}
           </Text>
         </View>
         <TouchableOpacity style={styles.searchEditBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Edit search">
@@ -579,6 +579,9 @@ export default function CarpoolResultsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: 900,
+    alignSelf: 'center',
     backgroundColor: colors.background,
   },
   header: {
