@@ -30,6 +30,9 @@ jobs:
       - name: Reject committed secrets and unsafe public environment variables
         run: node scripts/security-check.js --source --client-env
 
+      - name: Verify staging build isolation
+        run: node scripts/test-staging-build-guard.cjs
+
       - name: Install dependencies
         run: npm ci
 
