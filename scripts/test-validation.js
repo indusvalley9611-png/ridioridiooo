@@ -464,5 +464,24 @@ assert.ok(!legacyRideSrc.includes('createLocalDemoBooking'));
 assert.ok(!legacyRideSrc.includes('AsyncStorage'));
 assert.ok(legacyRideSrc.includes('Cancellation not confirmed by the server.'));
 console.log('  ✓ PASS: Legacy ride operations require server acknowledgement');
-console.log('\nALL SOURCE VALIDATION TESTS (28/28) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 29: Location screen request invalidation and separate controls');
+const locationScreen = fs.readFileSync(path.join(__dirname, '..', 'src/app/location-search.tsx'), 'utf8');
+assert.ok(locationScreen.includes("handleQuerySearch('', activeCountry)"));
+assert.ok(locationScreen.includes('if (selectionSeq !== searchSeqRef.current) return;'));
+assert.ok(locationScreen.includes('handleQuerySearch(pickupText, activeCountry)'));
+assert.ok(locationScreen.includes('handleQuerySearch(dropText, activeCountry)'));
+assert.ok(locationScreen.includes('styles.locationSelectArea'));
+assert.ok(!locationScreen.includes('<TouchableOpacity style={styles.forMeDropdown}'));
+console.log('  ✓ PASS: Search invalidation and accessible-control source guards present');
+
+console.log('\nTest 30: Ride result request ordering and retry controls');
+const resultScreen = fs.readFileSync(path.join(__dirname, '..', 'src/app/carpool-results.tsx'), 'utf8');
+assert.ok(resultScreen.includes('const seq = ++requestSeq.current'));
+assert.ok(resultScreen.includes('if (seq === requestSeq.current) setRides(results)'));
+assert.ok(resultScreen.includes('setLoadError(true)'));
+assert.ok(resultScreen.includes('requestSeq.current += 1'));
+assert.ok(resultScreen.includes('Try again'));
+assert.ok(!resultScreen.includes("d.toISOString().split('T')[0]"));
+console.log('  ✓ PASS: Latest-request, retry and local date source guards present');
+console.log('\nALL SOURCE VALIDATION TESTS (30/30) PASSED. Hosted E2E is separate.\n');
 
