@@ -417,8 +417,10 @@ export default function CarpoolResultsScreen() {
   );
 
   useEffect(() => {
-    void fetchRides();
+    // Schedule the external request after the effect, not a synchronous state update.
+    const timer = setTimeout(() => { void fetchRides(); }, 0);
     return () => {
+      clearTimeout(timer);
       requestSeq.current += 1;
     };
   }, [fetchRides]);
