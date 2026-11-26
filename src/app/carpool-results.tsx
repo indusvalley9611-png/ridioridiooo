@@ -343,7 +343,8 @@ export default function CarpoolResultsScreen() {
 
   const originQuery = params.origin || 'Bangalore';
   const destinationQuery = params.destination || 'Chennai';
-  const seatsCount = parseInt(params.seats || '1', 10);
+  const requestedSeats = Number(params.seats || '1');
+  const seatsCount = Number.isSafeInteger(requestedSeats) && requestedSeats > 0 ? requestedSeats : 1;
 
   // ── Date options (next 14 days + dynamic selected date) ──
   const dateOptions = useMemo(() => {
@@ -352,12 +353,12 @@ export default function CarpoolResultsScreen() {
     const list = [];
     const now = new Date();
     for (let i = 0; i < 14; i++) {
-      const d = new Date(now.getTime() + i * 86400000);
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12);
       list.push({
         label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`,
         shortDay: i === 0 ? 'Today' : i === 1 ? 'Tmrw' : days[d.getDay()],
         shortDate: `${d.getDate()} ${months[d.getMonth()]}`,
-        iso: d.toISOString().split('T')[0],
+        iso: [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'),
       });
     }
     // If params.date is provided and outside the default 14 days, add it
@@ -381,47 +382,46 @@ export default function CarpoolResultsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const [loadError, setLoadError] = useState(false);
+  const requestSeq = useRef(0);
+
   const fetchRides = useCallback(
     async (refreshing = false) => {
-      if (refreshing) setIsRefreshing(true);
-      else setIsLoading(true);
-
-      await CarpoolService.init();
-      const results = await CarpoolService.searchRides(
-        originQuery,
-        destinationQuery,
-        selectedDate,
-        seatsCount,
-        'all'
-      );
-      setRides(results);
-      if (refreshing) setIsRefreshing(false);
-      else setIsLoading(false);
+      const seq = ++requestSeq.current;
+      setIsRefreshing(refreshing);
+      setIsLoading(!refreshing);
+      setLoadError(false);
+      try {
+        await CarpoolService.init();
+        const results = await CarpoolService.searchRides(
+          originQuery,
+          destinationQuery,
+          selectedDate,
+          seatsCount,
+          'all'
+        );
+        if (seq === requestSeq.current) setRides(results);
+      } catch {
+        if (seq === requestSeq.current) {
+          setRides([]);
+          setLoadError(true);
+        }
+      } finally {
+        if (seq === requestSeq.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
+      }
     },
     [originQuery, destinationQuery, selectedDate, seatsCount]
   );
 
   useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      setIsLoading(true);
-      await CarpoolService.init();
-      const results = await CarpoolService.searchRides(
-        originQuery,
-        destinationQuery,
-        selectedDate,
-        seatsCount,
-        'all'
-      );
-      if (isMounted) {
-        setRides(results);
-        setIsLoading(false);
-      }
-    })();
+    void fetchRides();
     return () => {
-      isMounted = false;
+      requestSeq.current += 1;
     };
-  }, [originQuery, destinationQuery, selectedDate, seatsCount]);
+  }, [fetchRides]);
 
   const filteredAndSortedRides = useMemo(() => {
     let list = [...rides];
@@ -530,6 +530,14 @@ export default function CarpoolResultsScreen() {
           <RideCardSkeleton />
           <RideCardSkeleton />
         </ScrollView>
+      ) : loadError ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle} accessibilityRole="alert">Unable to load rides.</Text>
+          <Text style={styles.emptySub}>Check your connection and try again.</Text>
+          <TouchableOpacity style={styles.changeDateBtn} onPress={() => void fetchRides()} accessibilityRole="button">
+            <Text style={styles.changeDateText}>Try again</Text>
+          </TouchableOpacity>
+        </View>
       ) : filteredAndSortedRides.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>🚗</Text>
