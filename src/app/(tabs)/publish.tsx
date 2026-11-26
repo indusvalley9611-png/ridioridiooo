@@ -446,6 +446,11 @@ export default function PublishRideScreen() {
                 <TouchableOpacity
                   style={styles.gatePrimaryBtn}
                   accessibilityRole="button"
+                  accessibilityLabel={!isAuthenticated
+                    ? 'Sign In to Verify Driver Account'
+                    : kycProfile?.status === 'under_review'
+                    ? 'View Uploaded Documents'
+                    : 'Submit Documents for Verification'}
                   onPress={() => {
                     if (!isAuthenticated) {
                       router.push({
