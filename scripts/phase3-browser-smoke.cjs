@@ -80,6 +80,9 @@ async function run() {
         await capture('rides-guest');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
         console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding progression, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
+      } catch (error) {
+        await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-failure.png' }).catch(() => {});
+        throw error;
       } finally { await context.close(); }
     }
   } finally { await browser.close(); }
