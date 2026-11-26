@@ -60,7 +60,7 @@ export default function RootLayout() {
         meta.name = 'viewport';
         document.head.appendChild(meta);
       }
-      meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+      meta.content = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
 
       const styleId = 'nexora-global-mobile-viewport-reset';
       let styleTag = document.getElementById(styleId) as HTMLStyleElement | null;
