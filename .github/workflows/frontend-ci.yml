@@ -12,7 +12,8 @@ permissions:
 jobs:
   lint-typecheck-test-build:
     name: Frontend CI
-    runs-on: ubuntu-latest
+    # Pin the runner to the OS supported by the isolated Playwright version.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
