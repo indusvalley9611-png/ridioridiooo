@@ -1,4 +1,4 @@
-"""Validate the repository's baseline and ordered migrations in CI PostgreSQL.
+"""Validate the reviewed production-compatible baseline and forward sequence.
 
 The DSN is restricted to a dedicated loopback database; never point this at a
 hosted project. Supabase-owned auth/storage objects are stubbed separately.
@@ -6,6 +6,7 @@ hosted project. Supabase-owned auth/storage objects are stubbed separately.
 from __future__ import annotations
 
 import os
+import hashlib
 from pathlib import Path
 
 import psycopg2
@@ -22,6 +23,8 @@ create table auth.users (
 );
 create function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as
+$$ select coalesce(nullif(current_setting('request.jwt.claim', true), '')::jsonb, '{}'::jsonb) $$;
 do $$ begin
   if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
@@ -44,7 +47,35 @@ def main() -> None:
         raise RuntimeError("Canonical fresh install requires the dedicated loopback CI database")
     if any(key in settings for key in ("hostaddr", "service", "servicefile")):
         raise RuntimeError("Connection indirection is prohibited")
-    stages = [ROOT / "supabase/schema.sql", *sorted((ROOT / "supabase/migrations").glob("*.sql"))]
+    # schema.sql and the 20261115/20261122 files describe a different,
+    # overlapping historical development lineage. Their effects are reconciled
+    # in docs/CANONICAL_MIGRATION_RECONCILIATION.md, not replayed here.
+    names = (
+        "20261124162234_restrict_anonymous_driver_profile_access.sql",
+        "20261124163403_france_driver_stripe_accounts.sql",
+        "20261124183000_critical_security_booking_integrity.sql",
+        "20261125104216_persist_driver_kyc_review_details.sql",
+        "20261125114500_passenger_contact_privacy_and_india_booking.sql",
+        "20261125140000_verified_driver_authorization.sql",
+        "20261125150000_guard_driver_review_metadata.sql",
+        "20261125191634_harden_direct_writes_and_ride_inventory.sql",
+        "20261126103000_restore_owner_scoped_payment_receipts.sql",
+        "20261126110000_guard_ride_market_ownership.sql",
+        "20261126113000_restore_participant_ride_visibility.sql",
+    )
+    migration_dir = ROOT / "supabase/migrations"
+    stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
+    for stage in stages:
+        if not stage.is_file():
+            raise RuntimeError(f"Missing canonical stage: {stage.name}")
+    recorded_md5 = {
+        names[0]: "be684cc89ed6b38b5a6227703c65376f",
+        names[1]: "bc33b0eb338daa8e849a4941be678c3c",
+    }
+    for name, expected in recorded_md5.items():
+        observed = hashlib.md5((migration_dir / name).read_text(encoding="utf-8").strip().encode()).hexdigest()
+        if observed != expected:
+            raise RuntimeError(f"Recorded production migration body drifted: {name}")
     with psycopg2.connect(DSN) as connection:
         with connection.cursor() as cursor:
             cursor.execute(PLATFORM)
@@ -60,8 +91,17 @@ def main() -> None:
             cursor.execute("select count(*) from pg_policies where schemaname='public'")
             policies = cursor.fetchone()[0]
             assert tables >= 11 and policies >= 20
+            cursor.execute("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity")
+            assert cursor.fetchone()[0] == 0, "Public table without RLS"
+            cursor.execute("select has_table_privilege('authenticated','public.payments','SELECT'), has_table_privilege('authenticated','public.payments','UPDATE'), has_table_privilege('authenticated','public.carpool_bookings','INSERT')")
+            payment_read, payment_write, booking_write = cursor.fetchone()
+            assert payment_read and not payment_write and not booking_write
+            cursor.execute("select to_regprocedure('public.book_india_community_seats(uuid,integer,text,text,text)') is not null, to_regclass('public.payment_webhook_events') is not null, to_regclass('public.france_driver_stripe_accounts') is not null")
+            assert all(cursor.fetchone())
+            cursor.execute("select count(*) from pg_trigger where tgname in ('trg_guard_ride_inventory_update','trg_rides_guard_update') and not tgisinternal")
+            assert cursor.fetchone()[0] >= 1
             connection.rollback()
-    print(f"PASS canonical_fresh_install migrations={len(stages)-1} public_tables={tables} policies={policies} rollback=true")
+    print(f"PASS canonical_fresh_install migrations={len(names)} public_tables={tables} policies={policies} rollback=true")
 
 
 if __name__ == "__main__":
