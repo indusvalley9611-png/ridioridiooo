@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
+  useWindowDimensions,
   FlatList,
   NativeSyntheticEvent,
   NativeScrollEvent,
@@ -18,7 +18,7 @@ import { OnboardingSlide } from '@/models/types';
 import { Button } from '@/components/common/Button';
 import { BrandLogo } from '@/components/common/BrandLogo';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const MAX_ONBOARDING_WIDTH = 560;
 
 const SLIDES: OnboardingSlide[] = [
   {
@@ -52,12 +52,14 @@ const SLIDES: OnboardingSlide[] = [
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const screenWidth = Math.min(width, MAX_ONBOARDING_WIDTH);
   const [activeIndex, setActiveIndex] = useState(0);
   const flatListRef = useRef<FlatList<OnboardingSlide>>(null);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = event.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / SCREEN_WIDTH);
+    const index = Math.round(offsetX / screenWidth);
     if (index !== activeIndex && index >= 0 && index < SLIDES.length) {
       setActiveIndex(index);
     }
@@ -191,7 +193,7 @@ export default function OnboardingScreen() {
 
   const renderSlide = ({ item }: { item: OnboardingSlide }) => {
     return (
-      <View style={[styles.slideContainer, { width: SCREEN_WIDTH }]}>
+      <View style={[styles.slideContainer, { width: screenWidth }]}>
         {renderIllustration(item.icon, item.id)}
 
         <View style={styles.slideTextContainer}>
@@ -238,6 +240,7 @@ export default function OnboardingScreen() {
         renderItem={renderSlide}
         horizontal
         pagingEnabled
+        getItemLayout={(_, index) => ({ length: screenWidth, offset: screenWidth * index, index })}
         showsHorizontalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={16}
@@ -291,6 +294,9 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    width: '100%',
+    maxWidth: MAX_ONBOARDING_WIDTH,
+    alignSelf: 'center',
     backgroundColor: colors.background,
     justifyContent: 'space-between',
   },
