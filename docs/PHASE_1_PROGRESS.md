@@ -115,6 +115,14 @@ Phase 1 incomplete. No production database writes, migrations, merges, deploymen
 - Applied `guard_ride_market_ownership` and `restore_participant_ride_visibility` to staging only. The migration API recorded versions `20261125203716` and `20261125203723`. Catalog verification confirmed the guard body includes country change denial, the participant policy exists, authenticated receipt SELECT is present and authenticated payment UPDATE remains denied. Production remains unchanged.
 - Next executable work: persistent hosted staging transaction tests with dedicated synthetic accounts, authenticated frontend/backend E2E, canonical fresh-install verification beyond the reduced CI fixture, advisor/performance follow-up and release gates. Do not infer these from green CI or catalog presence.
 
+### Hosted release-gate recheck — 26 November 2026
+
+- Exact PR head `4e0417f9b95790d8ec0b4aa237a66a69b2648cda` has successful Backend CI and Frontend CI check runs. No branch merge or production migration followed.
+- Render connection lists one `ridioridiooo` web service on `main`, free plan, with pull-request previews disabled. It is not a dedicated Phase 1 staging backend. Do not connect that service to synthetic staging credentials or treat its production-style URL as a staging endpoint.
+- The correct Vercel `ridioridiooo` project lists four READY deployments on `codex/india-phase1-security`; the newest listed SHA is `2d1abbf`, older than the current PR head. The separate `nexora-ride` Vercel project tracks a different repository. No current-head frontend URL was verified.
+- Staging Security Advisor reports three WARN findings for the intentionally callable authenticated booking/cancellation/contact `SECURITY DEFINER` RPCs and one WARN for disabled leaked-password protection; no new ERROR was returned. These RPCs still need hosted adversarial authorization tests. Performance Advisor reports 2 unindexed foreign keys, 13 RLS initplan warnings, 4 multiple-permissive-policy warnings, and 2 duplicate-index warnings; each needs object-level review before migration.
+- Phase 1 cannot be marked complete from current evidence: no dedicated hosted staging backend/frontend pair, no authenticated hosted E2E, no canonical full fresh-install test, no encrypted secondary backup verification, and no qualified legal/operational approval. Next autonomous action is to determine why current PR commits are not producing Vercel previews and whether a free dedicated Render service can be provisioned without any production secret or data.
+
 References: [backup and restore](https://supabase.com/docs/guides/platform/backups), [security advisor](https://supabase.com/docs/guides/database/database-linter).
 
 ## Continuation: authorization test hardening and schema reconciliation
