@@ -43,24 +43,16 @@ import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
-// Inject web CSS to completely remove browser default input focus rectangles
+// Preserve visible keyboard focus across web forms; never globally suppress it.
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
-  const styleId = 'nexora-no-outline-reset';
+  const styleId = 'nexora-keyboard-focus';
   if (!document.getElementById(styleId)) {
     const style = document.createElement('style');
     style.id = styleId;
     style.textContent = `
-      input, textarea, select {
-        outline: none !important;
-        outline-style: none !important;
-        outline-width: 0 !important;
-        box-shadow: none !important;
-      }
-      input:focus, textarea:focus, select:focus {
-        outline: none !important;
-        outline-style: none !important;
-        outline-width: 0 !important;
-        box-shadow: none !important;
+      :where(input, textarea, select, button, [role="button"], a):focus-visible {
+        outline: 2px solid #0284C7 !important;
+        outline-offset: 2px !important;
       }
     `;
     document.head.appendChild(style);
