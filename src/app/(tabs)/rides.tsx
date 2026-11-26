@@ -151,18 +151,18 @@ function TicketCard({ ticket, onViewTicket, onChat, onCancel }: TicketCardProps)
 
       {/* Quick Actions */}
       <View style={styles.actionsRow}>
-        <TouchableOpacity style={styles.actionBtn} onPress={onViewTicket}>
+        <TouchableOpacity style={styles.actionBtn} accessibilityRole="button" onPress={onViewTicket}>
           <Ionicons name="ticket-outline" size={13} color={colors.info} />
           <Text style={[styles.actionBtnText, { color: colors.info }]}>View Ticket</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn} onPress={onChat}>
+        <TouchableOpacity style={styles.actionBtn} accessibilityRole="button" onPress={onChat}>
           <Ionicons name="chatbubble-ellipses-outline" size={13} color={colors.textSecondary} />
           <Text style={styles.actionBtnText}>Chat</Text>
         </TouchableOpacity>
 
         {(ticket.status === 'confirmed' || ticket.status === 'boarded') && (
-          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnDanger]} onPress={onCancel}>
+          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnDanger]} accessibilityRole="button" onPress={onCancel}>
             <Ionicons name="close-circle-outline" size={13} color={colors.error} />
             <Text style={[styles.actionBtnText, { color: colors.error }]}>Cancel</Text>
           </TouchableOpacity>
@@ -280,7 +280,7 @@ function EmptyState({ emoji, title, subtitle, ctaLabel, onCta }: EmptyStateProps
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptySub}>{subtitle}</Text>
       {ctaLabel && onCta && (
-        <TouchableOpacity style={styles.ctaBtn} onPress={onCta}>
+        <TouchableOpacity style={styles.ctaBtn} accessibilityRole="button" onPress={onCta}>
           <Text style={styles.ctaBtnText}>{ctaLabel}</Text>
         </TouchableOpacity>
       )}
@@ -380,6 +380,8 @@ export default function MyRidesScreen() {
           {TAB_DEFS.map((tab) => (
             <TouchableOpacity
               key={tab.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activeTab === tab.key }}
               style={[styles.tabItem, activeTab === tab.key && styles.tabItemActive]}
               onPress={() => setActiveTab(tab.key)}
             >
@@ -409,6 +411,7 @@ export default function MyRidesScreen() {
             <TouchableOpacity
               onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/rides' } })}
               style={styles.guestBannerBtn}
+              accessibilityRole="button"
               activeOpacity={0.8}
             >
               <Text style={styles.guestBannerBtnText}>Sign In</Text>
