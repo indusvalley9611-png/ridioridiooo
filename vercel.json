@@ -64,7 +64,8 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "codex/india-phase1-security": false
+      "codex/india-phase1-security": false,
+      "codex/phase3-ui-ux": false
     }
   }
 }
