@@ -21,6 +21,7 @@ async function run() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
+  const accessibilityFailures = [];
   fs.mkdirSync('phase3-browser-evidence', { recursive: true });
   try {
     for (const viewport of [{ width: 360, height: 800 }, { width: 1440, height: 900 }]) {
@@ -35,6 +36,25 @@ async function run() {
       async function capture(name) {
         await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-' + name + '.png' });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'horizontal page overflow');
+        if (process.env.AXE_SCRIPT) {
+          await page.addScriptTag({ path: process.env.AXE_SCRIPT });
+          const report = await page.evaluate(async () => {
+            const result = await window.axe.run(document, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+            });
+            return { violations: result.violations, incomplete: result.incomplete.map(({ id, impact, description, nodes }) => ({
+              id, impact, description, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary }))
+            })), passes: result.passes.map(({ id }) => id) };
+          });
+          const label = viewport.width + '-' + name;
+          fs.writeFileSync('phase3-browser-evidence/' + label + '-accessibility.json', JSON.stringify(report, null, 2));
+          for (const violation of report.violations) {
+            const description = label + ': ' + violation.id + ' (' + violation.impact + '), ' + violation.nodes.length + ' node(s)';
+            accessibilityFailures.push(description);
+            console.log('ACCESSIBILITY VIOLATION ' + description);
+          }
+          console.log('ACCESSIBILITY SCAN ' + label + ': ' + report.passes.length + ' rules passed; ' + report.violations.length + ' failed; ' + report.incomplete.length + ' require manual review');
+        }
       }
       try {
         // Approved homepage: exercise actual controls, not a flattened mockup.
@@ -131,5 +151,6 @@ async function run() {
       } finally { await context.close(); }
     }
   } finally { await browser.close(); }
+  assert.deepEqual(accessibilityFailures, [], 'WCAG automated public-screen violations');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());

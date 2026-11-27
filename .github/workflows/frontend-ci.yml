@@ -54,8 +54,11 @@ jobs:
 
       - name: Browser smoke on mobile and desktop viewports
         run: |
-          npm install --prefix /tmp/nexora-browser --no-audit --no-fund --save-exact playwright@1.51.1
+          npm install --prefix /tmp/nexora-browser --no-audit --no-fund --save-exact playwright@1.51.1 axe-core@4.10.3
           /tmp/nexora-browser/node_modules/.bin/playwright install --with-deps chromium
+          if [ "$GITHUB_HEAD_REF" = "codex/phase4-e2e" ] || [ "$GITHUB_REF_NAME" = "codex/phase4-e2e" ]; then
+            export AXE_SCRIPT=/tmp/nexora-browser/node_modules/axe-core/axe.min.js
+          fi
           PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase3-browser-smoke.cjs
 
       - name: Preserve browser test screenshots
