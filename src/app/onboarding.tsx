@@ -45,7 +45,7 @@ export default function OnboardingScreen() {
       </ScrollView>
       <View style={styles.footer}>
         <View style={styles.progress}><Text style={styles.counter}>{index + 1} / 2</Text><View style={styles.dots}>{slides.map((_, i) => <View key={i} style={[styles.dot, i === index && styles.activeDot]}/>)}</View></View>
-        <TouchableOpacity accessibilityRole="button" onPress={() => index === 0 ? setIndex(1) : finish()} style={styles.button}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={index === 0 ? "Next" : "Get Started"} onPress={() => index === 0 ? setIndex(1) : finish()} style={styles.button}>
           <Text style={styles.buttonText}>{index === 0 ? 'Next' : 'Get Started'}</Text><Ionicons name="arrow-forward" size={20} color="#FFF"/>
         </TouchableOpacity>
         {index === 1 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous onboarding page" onPress={() => setIndex(0)} style={styles.back}><Text style={styles.skipText}>Back</Text></TouchableOpacity>}
