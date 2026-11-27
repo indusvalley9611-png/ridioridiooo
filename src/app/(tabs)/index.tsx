@@ -220,7 +220,8 @@ export default function HomeScreen() {
       if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
       const resolved = await geocoder.reverseGeocode(coordinates, market);
       if (!resolved || ['Map Pin Location', 'Position sur la carte', 'Selected Location', 'Emplacement sélectionné'].includes(resolved.name)) throw new Error('Unable to find an address. Choose your pickup manually.');
-      if (request !== locationRequest.current || await countryService.getActiveCountry() !== market) return;
+      const currentMarket = await countryService.getActiveCountry();
+      if (request !== locationRequest.current || currentMarket !== market) return;
       setFromLocation(resolved);
       setPickup(resolved);
     } catch (error) {
@@ -627,6 +628,8 @@ export default function HomeScreen() {
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => setSearchModalVisible(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close location search"
               hitSlop={12}
               style={styles.modalBackBtn}
             >
@@ -707,6 +710,8 @@ export default function HomeScreen() {
               return (
                 <TouchableOpacity
                   style={styles.locationListItem}
+                  accessibilityRole="button"
+                  accessibilityLabel={'Select ' + item.name}
                   onPress={() => handleSelectLocation(item)}
                   activeOpacity={0.7}
                 >
@@ -771,6 +776,8 @@ export default function HomeScreen() {
               </View>
               <TouchableOpacity
                 onPress={() => setDateModalVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close date picker"
                 hitSlop={8}
                 style={styles.closeBtnCircle}
               >
@@ -945,7 +952,7 @@ export default function HomeScreen() {
           <View style={styles.datePickerSheet}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Number of Passengers</Text>
-              <TouchableOpacity onPress={() => setPassengerModalVisible(false)}>
+              <TouchableOpacity onPress={() => setPassengerModalVisible(false)} accessibilityRole="button" accessibilityLabel="Close passenger picker">
                 <Ionicons name="close" size={24} color="#0F172A" />
               </TouchableOpacity>
             </View>
