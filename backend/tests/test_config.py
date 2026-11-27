@@ -209,12 +209,30 @@ def test_staging_accepts_explicit_no_sms_mode():
     assert staging_settings().STAGING_SMS_DISABLED
 
 
+def test_staging_supabase_uri_uses_installed_driver():
+    from sqlalchemy import create_engine
+
+    settings = staging_settings()
+    assert settings.DATABASE_URL.startswith("postgresql+psycopg2://")
+    engine = create_engine(settings.DATABASE_URL)
+    try:
+        assert engine.dialect.driver == "psycopg2"
+        assert engine.url.password == "synthetic"
+        assert engine.url.query["sslmode"] == "require"
+    finally:
+        engine.dispose()
+
+
 @pytest.mark.parametrize("overrides", [
     {"SUPABASE_URL": "https://lfwxqepehebkzsnrdfkw.supabase.co"},
     {"DATABASE_URL": "postgresql://postgres.lfwxqepehebkzsnrdfkw:synthetic"
         "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"},
     {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
         "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"},
+    {"DATABASE_URL": "postgresql+psycopg://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"},
+    {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&host=other.invalid"},
     {"STAGING_SMS_DISABLED": False},
     {"FRANCE_PAYMENTS_ENABLED": True},
     {"FRANCE_CONNECT_PAYOUTS_ENABLED": True},
