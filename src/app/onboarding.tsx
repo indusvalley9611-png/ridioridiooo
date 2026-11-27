@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
  skip:{minHeight:44,justifyContent:'center',paddingHorizontal:8},skipText:{color:'#48636C',fontWeight:'600',fontSize:14},
  body:{padding:22,gap:13,flexGrow:1,justifyContent:'center'},
  art:{borderRadius:24,overflow:'hidden',backgroundColor:'#0C2C40',justifyContent:'center',alignItems:'center',marginBottom:6},
- photo:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},artTint:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(12,44,64,0.25)'},
+ photo:{...StyleSheet.absoluteFill,width:'100%',height:'100%'},artTint:{...StyleSheet.absoluteFill,backgroundColor:'rgba(12,44,64,0.25)'},
  artSymbol:{width:84,height:84,borderRadius:42,backgroundColor:'rgba(12,44,64,0.8)',alignItems:'center',justifyContent:'center'},
  trustArt:{alignItems:'center',gap:17},shield:{width:100,height:100,borderRadius:50,backgroundColor:'#D7F2ED',alignItems:'center',justifyContent:'center'},
  artFacts:{gap:8},fact:{flexDirection:'row',alignItems:'center',gap:8},factText:{fontSize:14,color:'#FFF',fontWeight:'600'},
