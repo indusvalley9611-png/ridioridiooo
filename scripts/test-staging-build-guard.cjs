@@ -37,7 +37,9 @@ try {
   check({ VERCEL_ENV: '', VERCEL_GIT_COMMIT_REF: '', EXPO_PUBLIC_APP_ENV: 'development',
           EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_ANON_KEY: '',
           EXPO_PUBLIC_BACKEND_URL: '', NEXORA_STAGING_BACKEND_URL: '' }, 0);
-  console.log('Staging build isolation: 9/9 passed (synthetic settings only)');
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase4-e2e' }, 0);
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase4-e2e', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
+  console.log('Staging build isolation: 11/11 passed (synthetic settings only)');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

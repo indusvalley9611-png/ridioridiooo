@@ -65,7 +65,8 @@
     "deploymentEnabled": {
       "main": false,
       "codex/india-phase1-security": false,
-      "codex/phase3-ui-ux": false
+      "codex/phase3-ui-ux": false,
+      "codex/phase4-e2e": false
     }
   }
 }
