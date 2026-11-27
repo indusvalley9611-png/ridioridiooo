@@ -81,6 +81,10 @@ async function run() {
         await page.getByRole('button', { name: 'Next', exact: true }).click();
         await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
         await capture('onboarding-trust');
+        await page.getByRole('button', { name: 'Previous onboarding page', exact: true }).click();
+        await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
         await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
@@ -89,6 +93,10 @@ async function run() {
         await capture('registration-france');
         const meta = await page.locator('meta[name=viewport]').getAttribute('content');
         assert.ok(!/user-scalable=no|maximum-scale=1(?:[, ]|$)/.test(meta), 'browser zoom disabled');
+        // The home flow above intentionally saved Chennai. Verify persistence, then reset only synthetic history to exercise a genuinely empty state.
+        const history = await page.evaluate(() => JSON.parse(localStorage.getItem('@nexoraride/recent_searches') || '[]'));
+        assert.ok(history.some(item => item.location?.name === 'Chennai'), 'Selected destination must persist in recent history');
+        await page.evaluate(() => localStorage.removeItem('@nexoraride/recent_searches'));
         await page.goto(origin + '/location-search');
         const pickup = page.getByRole('textbox', { name: 'Pickup location', exact: true });
         await pickup.waitFor({ state: 'visible' });
