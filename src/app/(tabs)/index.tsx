@@ -539,24 +539,22 @@ export default function HomeScreen() {
           <View style={styles.searchCard}>
             <View style={styles.cardRow}>
               <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose pickup location" onPress={() => openLocationPicker('from')}>
-                <View style={styles.fieldIcon}><Ionicons name="location" size={22} color="#087D72" /></View>
                 <View style={styles.rowTextCol}><Text style={styles.rowLabel}>From</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || 'City or place'}</Text></View>
               </TouchableOpacity>
               {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={useCurrentPickup}>
-                {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#536870" />}
+                {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" />}
               </TouchableOpacity>
             </View>
             {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
             <View style={styles.cardDivider} />
             <View style={styles.cardRow}>
               <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose destination location" onPress={() => openLocationPicker('to')}>
-                <View style={[styles.fieldIcon, styles.destinationIcon]}><Ionicons name="location" size={22} color="#BD710B" /></View>
                 <View style={styles.rowTextCol}><Text style={styles.rowLabel}>To</Text><Text style={styles.rowValue} numberOfLines={1}>{toLocation?.name || 'City or place'}</Text></View>
               </TouchableOpacity>
               {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear destination location" onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={fromLocation && toLocation ? 'Swap pickup and destination' : 'Open destination search'} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
-                <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#536870"/>
+                <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
               </TouchableOpacity>
             </View>
             <View style={styles.cardDivider} />
@@ -1004,7 +1002,7 @@ const styles = StyleSheet.create({
   mainContent: { width: '100%', maxWidth: 810, alignSelf: 'center', paddingHorizontal: 17, marginTop: -38 },
   searchCard: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, paddingTop: 7, paddingBottom: 12, ...shadows.md },
   cardRow: { flexDirection: 'row', alignItems: 'center', minHeight: 62 },
-  locationField: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, paddingVertical: 7 },
+  locationField: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingVertical: 7, paddingLeft: 8 },
   fieldIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#E5F4F0', alignItems: 'center', justifyContent: 'center' },
   destinationIcon: { backgroundColor: '#FFF4E4' },
   rowTextCol: { flex: 1, minWidth: 0 },
