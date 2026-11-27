@@ -1,622 +1,73 @@
-import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Dimensions,
-  FlatList,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-  TouchableOpacity,
-} from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
-import { OnboardingSlide } from '@/models/types';
-import { Button } from '@/components/common/Button';
-import { BrandLogo } from '@/components/common/BrandLogo';
+import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
+import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
-const SLIDES: OnboardingSlide[] = [
-  {
-    id: '1',
-    badge: 'INTERCITY CARPOOLING',
-    title: 'Share the Journey, Split the Cost',
-    subtitle: 'Affordable intercity travel with fellow commuters.',
-    description:
-      'Book seats on shared cars between cities. Split fuel costs, and potentially reduce the cost and emissions of separate journeys.',
-    icon: 'car-multiple',
-  },
-  {
-    id: '2',
-    badge: 'HONEST PRICING GUARANTEE',
-    title: 'Transparent Pricing, Always',
-    subtitle: 'See the listed seat contribution before booking.',
-    description:
-      'India has no platform commission. Passengers contribute to shared travel costs. France payment features are not yet available.',
-    icon: 'cash-check',
-  },
-  {
-    id: '3',
-    badge: 'SAFETY & TRUST',
-    title: 'Travel Safe, Travel Smart',
-    subtitle: 'Driver document checks and practical safety guidance.',
-    description:
-      'Driver approval is required before publishing. Check ride details and share your itinerary with someone you trust. In an emergency, call local emergency services directly.',
-    icon: 'shield-check',
-  },
+const slides = [
+  { title: 'Share the journey.', subtitle: 'Find a ride between cities. Share seats and split travel costs.', icon: 'car-outline' as const },
+  { title: 'Travel with confidence.', subtitle: 'Driver approval is required before publishing. Check the listed fare and ride details before booking.', icon: 'shield-checkmark-outline' as const },
 ];
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const [activeIndex, setActiveIndex] = useState(0);
-  const flatListRef = useRef<FlatList<OnboardingSlide>>(null);
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / SCREEN_WIDTH);
-    if (index !== activeIndex && index >= 0 && index < SLIDES.length) {
-      setActiveIndex(index);
-    }
-  };
-
-  const handleNext = () => {
-    if (activeIndex < SLIDES.length - 1) {
-      const nextIndex = activeIndex + 1;
-      flatListRef.current?.scrollToIndex({ index: nextIndex, animated: true });
-      setActiveIndex(nextIndex);
-    } else {
-      router.push('/welcome');
-    }
-  };
-
-  const handleSkip = () => {
-    router.push('/welcome');
-  };
-
-  const renderIllustration = (_icon: string, id: string) => {
-    return (
-      <View style={styles.illustrationCard}>
-        {id === '1' && (
-          <>
-            {/* Layered gradient background: lime tint top, navy bottom */}
-            <View style={styles.slide1BgTop} />
-            <View style={styles.slide1BgBottom} />
-
-            <View style={styles.illusContent}>
-              {/* Route graphic */}
-              <View style={styles.routeRow}>
-                {/* Origin pin */}
-                <View style={styles.pinContainer}>
-                  <View style={styles.pinCircle}>
-                    <Ionicons name="location" size={16} color={colors.accentText} />
-                  </View>
-                  <Text style={styles.pinLabel}>From</Text>
-                </View>
-
-                {/* Dotted line + car */}
-                <View style={styles.routeLineContainer}>
-                  <View style={styles.dottedLine} />
-                  <View style={styles.carBubble}>
-                    <MaterialCommunityIcons name="car" size={22} color={colors.accentText} />
-                  </View>
-                </View>
-
-                {/* Destination pin */}
-                <View style={styles.pinContainer}>
-                  <View style={[styles.pinCircle, styles.pinCircleNav]}>
-                    <Ionicons name="flag" size={16} color={colors.textInverse} />
-                  </View>
-                  <Text style={styles.pinLabel}>To</Text>
-                </View>
-              </View>
-
-              {/* Floating badges */}
-              <View style={styles.floatingBadgeLeft}>
-                <MaterialCommunityIcons name="leaf" size={12} color={colors.accentText} />
-                <Text style={styles.floatingBadgeText}>Share travel costs</Text>
-              </View>
-              <View style={styles.floatingBadgeRight}>
-                <Ionicons name="wallet-outline" size={12} color={colors.primary} />
-                <Text style={styles.floatingBadgeDarkText}>Split the journey cost</Text>
-              </View>
-            </View>
-          </>
-        )}
-
-        {id === '2' && (
-          <>
-            <View style={styles.slide2Bg} />
-            <View style={styles.illusContent}>
-              {/* Price breakdown card */}
-              <View style={styles.priceCard}>
-                <Text style={styles.priceCardTitle}>Example: India fare</Text>
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>Fare</Text>
-                  <Text style={styles.priceValue}>₹700</Text>
-                </View>
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>Platform fee</Text>
-                  <Text style={styles.priceValue}>₹0</Text>
-                </View>
-                <View style={[styles.priceRow, styles.priceTotalRow]}>
-                  <Text style={styles.priceTotalLabel}>Total</Text>
-                  <Text style={styles.priceTotalValue}>₹700</Text>
-                </View>
-              </View>
-
-              {/* Pills */}
-              <View style={styles.floatingBadgeLeft}>
-                <Ionicons name="checkmark-circle" size={13} color="#059669" />
-                <Text style={[styles.floatingBadgeText, { color: '#065F46' }]}>Listed seat price</Text>
-              </View>
-              <View style={[styles.floatingBadgeRight, styles.navyPill]}>
-                <Ionicons name="receipt-outline" size={12} color={colors.accent} />
-                <Text style={[styles.floatingBadgeDarkText, { color: colors.accent }]}>India: zero platform fee</Text>
-              </View>
-            </View>
-          </>
-        )}
-
-        {id === '3' && (
-          <>
-            <View style={styles.slide3Bg} />
-            <View style={styles.illusContent}>
-              {/* Large shield icon */}
-              <View style={styles.shieldContainer}>
-                <MaterialCommunityIcons name="shield-check" size={52} color={colors.accentText} />
-              </View>
-
-              {/* Trust items */}
-              <View style={styles.trustList}>
-                <Text style={styles.trustItem}>Driver verification required</Text>
-                <Text style={styles.trustItem}>Share ride details</Text>
-                <Text style={styles.trustItem}>Emergency call guidance</Text>
-              </View>
-
-              {/* Floating badge */}
-              <View style={styles.floatingBadgeLeft}>
-                <MaterialCommunityIcons name="account-check" size={12} color={colors.accentText} />
-                <Text style={styles.floatingBadgeText}>Check before you travel</Text>
-              </View>
-            </View>
-          </>
-        )}
-      </View>
-    );
-  };
-
-  const renderSlide = ({ item }: { item: OnboardingSlide }) => {
-    return (
-      <View style={[styles.slideContainer, { width: SCREEN_WIDTH }]}>
-        {renderIllustration(item.icon, item.id)}
-
-        <View style={styles.slideTextContainer}>
-          <View style={styles.badgeRow}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{item.badge}</Text>
-            </View>
-          </View>
-          <Text style={styles.title}>{item.title}</Text>
-          <Text style={styles.subtitle}>{item.subtitle}</Text>
-          <Text style={styles.description}>{item.description}</Text>
-        </View>
-      </View>
-    );
-  };
-
+  const { height } = useWindowDimensions();
+  const [index, setIndex] = useState(0);
+  const slide = slides[index];
+  const finish = () => router.replace('/welcome');
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safe}>
       <StatusBar style="dark" />
-
-      {/* Top Bar with Brand and Skip */}
-      <View style={styles.topBar}>
-        <BrandLogo variant="light" size="sm" showTagline={false} />
-        {activeIndex < SLIDES.length - 1 ? (
-          <TouchableOpacity
-            onPress={handleSkip}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={styles.skipButton}
-          >
-            <Text style={styles.skipText}>Skip</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+      <View style={styles.header}>
+        <View style={styles.brand}>
+          <Svg width={36} height={28} viewBox="0 0 44 32"><Path d="M6 26 L17 6 Q19 3 22 8 L30 24 L38 6" fill="none" stroke="#087D72" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round"/></Svg>
+          <Text style={styles.logo}>NEXORA <Text style={styles.accent}>RIDE</Text></Text>
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Skip onboarding" onPress={finish} style={styles.skip}><Text style={styles.skipText}>Skip</Text></TouchableOpacity>
       </View>
-
-      {/* Slides FlatList */}
-      <FlatList
-        ref={flatListRef}
-        data={SLIDES}
-        keyExtractor={(item) => item.id}
-        renderItem={renderSlide}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        bounces={false}
-        style={styles.flatList}
-      />
-
-      {/* Bottom Controls */}
-      <View style={styles.bottomControls}>
-        {/* Slide counter */}
-        <Text style={styles.slideCounter}>{activeIndex + 1} / {SLIDES.length}</Text>
-
-        {/* Indicators */}
-        <View style={styles.indicatorContainer}>
-          {SLIDES.map((_, index) => {
-            const isActive = index === activeIndex;
-            return (
-              <View
-                key={index}
-                style={[
-                  styles.indicatorDot,
-                  isActive ? styles.indicatorActive : styles.indicatorInactive,
-                ]}
-              />
-            );
-          })}
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <View style={[styles.art, { height: Math.max(160, Math.min(300, height * 0.34)) }]}>
+          {index === 0 ? <>
+            <Image source={{ uri: homeHeroArtwork }} style={styles.photo} resizeMode="cover" accessible={false}/>
+            <View style={styles.artTint}/>
+            <View style={styles.artSymbol}><Ionicons name={slide.icon} size={48} color="#BDEEE6"/></View>
+          </> : <View style={styles.trustArt}>
+            <View style={styles.shield}><Ionicons name={slide.icon} size={66} color="#087D72"/></View>
+            <View style={styles.artFacts}><View style={styles.fact}><Ionicons name="checkmark-circle" size={19} color="#BDEEE6"/><Text style={styles.factText}>Driver checks</Text></View><View style={styles.fact}><Ionicons name="checkmark-circle" size={19} color="#BDEEE6"/><Text style={styles.factText}>Clear seat fares</Text></View></View>
+          </View>}
         </View>
-
-        {/* Buttons */}
-        <View style={styles.buttonRow}>
-          <Button
-            title={activeIndex === SLIDES.length - 1 ? 'Get Started' : 'Next'}
-            variant="primary"
-            onPress={handleNext}
-            style={styles.primaryBtn}
-            icon={
-              <Ionicons
-                name="arrow-forward"
-                size={18}
-                color={colors.accent}
-              />
-            }
-            iconPosition="right"
-          />
-        </View>
+        <Text style={styles.title}>{slide.title}</Text>
+        <Text style={styles.subtitle}>{slide.subtitle}</Text>
+        {index === 0 ? <Text style={styles.note}>India: zero platform fee</Text> : <Text style={styles.note}>Share your itinerary with someone you trust.</Text>}
+      </ScrollView>
+      <View style={styles.footer}>
+        <View style={styles.progress}><Text style={styles.counter}>{index + 1} / 2</Text><View style={styles.dots}>{slides.map((_, i) => <View key={i} style={[styles.dot, i === index && styles.activeDot]}/>)}</View></View>
+        <TouchableOpacity accessibilityRole="button" onPress={() => index === 0 ? setIndex(1) : finish()} style={styles.button}>
+          <Text style={styles.buttonText}>{index === 0 ? 'Next' : 'Get Started'}</Text><Ionicons name="arrow-forward" size={20} color="#FFF"/>
+        </TouchableOpacity>
+        {index === 1 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous onboarding page" onPress={() => setIndex(0)} style={styles.back}><Text style={styles.skipText}>Back</Text></TouchableOpacity>}
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-    justifyContent: 'space-between',
-  },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  skipButton: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-  },
-  skipText: {
-    color: colors.textSecondary,
-    fontSize: typography.fontSizes.sm,
-    fontWeight: typography.fontWeights.semibold,
-  },
-  flatList: {
-    flex: 1,
-  },
-  slideContainer: {
-    paddingHorizontal: spacing.xl,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  illustrationCard: {
-    width: '100%',
-    height: 260,
-    borderRadius: borderRadius.xxl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    marginBottom: spacing.xl,
-    ...shadows.md,
-  },
-  // Slide 1 backgrounds
-  slide1BgTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '55%',
-    backgroundColor: colors.accentSoft,
-  },
-  slide1BgBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '45%',
-    backgroundColor: colors.primary,
-  },
-  // Slide 2 background
-  slide2Bg: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: colors.successSoft,
-  },
-  // Slide 3 background
-  slide3Bg: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: colors.primary,
-  },
-  illusContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    width: '100%',
-    height: '100%',
-  },
-  // Route graphic (slide 1)
-  routeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    width: '100%',
-  },
-  pinContainer: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  pinCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...shadows.sm,
-  },
-  pinCircleNav: {
-    backgroundColor: colors.primaryLight,
-  },
-  pinLabel: {
-    fontSize: 10,
-    fontWeight: typography.fontWeights.bold,
-    color: colors.primary,
-    marginTop: 2,
-  },
-  routeLineContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    height: 36,
-    marginHorizontal: spacing.sm,
-  },
-  dottedLine: {
-    width: '100%',
-    height: 2,
-    borderStyle: 'dashed',
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    borderRadius: 1,
-  },
-  carBubble: {
-    position: 'absolute',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...shadows.md,
-  },
-  // Price card (slide 2)
-  priceCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    width: '70%',
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.md,
-  },
-  priceCardTitle: {
-    fontSize: typography.fontSizes.sm,
-    fontWeight: typography.fontWeights.bold,
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-    textAlign: 'center',
-  },
-  priceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 3,
-  },
-  priceLabel: {
-    fontSize: typography.fontSizes.xs,
-    color: colors.textSecondary,
-  },
-  priceValue: {
-    fontSize: typography.fontSizes.xs,
-    fontWeight: typography.fontWeights.semibold,
-    color: colors.textPrimary,
-  },
-  priceTotalRow: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: 4,
-    paddingTop: 6,
-  },
-  priceTotalLabel: {
-    fontSize: typography.fontSizes.sm,
-    fontWeight: typography.fontWeights.heavy,
-    color: colors.textPrimary,
-  },
-  priceTotalValue: {
-    fontSize: typography.fontSizes.md,
-    fontWeight: typography.fontWeights.heavy,
-    color: colors.success,
-  },
-  // Shield + trust (slide 3)
-  shieldContainer: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-    ...shadows.glowLime,
-  },
-  trustList: {
-    gap: 6,
-    alignItems: 'flex-start',
-  },
-  trustItem: {
-    fontSize: typography.fontSizes.sm,
-    fontWeight: typography.fontWeights.semibold,
-    color: colors.textInverse,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 5,
-    borderRadius: borderRadius.md,
-  },
-  // Floating badges (shared)
-  floatingBadgeLeft: {
-    position: 'absolute',
-    bottom: 18,
-    left: 16,
-    backgroundColor: colors.accent,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: borderRadius.pill,
-    gap: 4,
-    ...shadows.sm,
-    maxWidth: '55%',
-  },
-  floatingBadgeText: {
-    color: colors.accentText,
-    fontSize: 10,
-    fontWeight: typography.fontWeights.bold,
-    flexShrink: 1,
-  },
-  floatingBadgeRight: {
-    position: 'absolute',
-    top: 18,
-    right: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: borderRadius.pill,
-    gap: 4,
-    ...shadows.sm,
-    maxWidth: '55%',
-  },
-  navyPill: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primaryLight,
-  },
-  floatingBadgeDarkText: {
-    color: colors.textPrimary,
-    fontSize: 10,
-    fontWeight: typography.fontWeights.bold,
-    flexShrink: 1,
-  },
-  slideTextContainer: {
-    width: '100%',
-  },
-  badgeRow: {
-    marginBottom: spacing.xs,
-  },
-  badge: {
-    backgroundColor: 'rgba(16, 24, 40, 0.06)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
-    borderRadius: borderRadius.pill,
-    alignSelf: 'flex-start',
-  },
-  badgeText: {
-    color: colors.primary,
-    fontSize: 10,
-    fontWeight: typography.fontWeights.heavy,
-    letterSpacing: 0.8,
-  },
-  title: {
-    fontSize: typography.fontSizes.xxl,
-    fontWeight: typography.fontWeights.heavy,
-    color: colors.textPrimary,
-    marginBottom: spacing.xs,
-  },
-  subtitle: {
-    fontSize: typography.fontSizes.base,
-    fontWeight: typography.fontWeights.semibold,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
-  },
-  description: {
-    fontSize: typography.fontSizes.sm,
-    color: colors.textSecondary,
-    lineHeight: 20,
-  },
-  bottomControls: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.lg,
-    alignItems: 'center',
-  },
-  slideCounter: {
-    fontSize: typography.fontSizes.xs,
-    color: colors.textTertiary,
-    fontWeight: typography.fontWeights.semibold,
-    marginBottom: spacing.xs,
-    letterSpacing: 0.5,
-  },
-  indicatorContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  indicatorDot: {
-    height: 8,
-    borderRadius: 4,
-    marginHorizontal: 4,
-  },
-  indicatorActive: {
-    width: 32,
-    backgroundColor: colors.accent,
-  },
-  indicatorInactive: {
-    width: 8,
-    backgroundColor: colors.borderStrong,
-  },
-  buttonRow: {
-    width: '100%',
-  },
-  primaryBtn: {
-    width: '100%',
-  },
+ safe:{flex:1,width:'100%',maxWidth:560,alignSelf:'center',backgroundColor:'#F7FAFA'},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:22,paddingVertical:12},
+ brand:{flexDirection:'row',alignItems:'center',gap:6},logo:{color:'#102D40',fontWeight:'800',fontSize:17,letterSpacing:0.6},accent:{color:'#087D72'},
+ skip:{minHeight:44,justifyContent:'center',paddingHorizontal:8},skipText:{color:'#48636C',fontWeight:'600',fontSize:14},
+ body:{padding:22,gap:13,flexGrow:1,justifyContent:'center'},
+ art:{borderRadius:24,overflow:'hidden',backgroundColor:'#0C2C40',justifyContent:'center',alignItems:'center',marginBottom:6},
+ photo:{...StyleSheet.absoluteFill,width:'100%',height:'100%'},artTint:{...StyleSheet.absoluteFill,backgroundColor:'rgba(12,44,64,0.25)'},
+ artSymbol:{width:84,height:84,borderRadius:42,backgroundColor:'rgba(12,44,64,0.8)',alignItems:'center',justifyContent:'center'},
+ trustArt:{alignItems:'center',gap:17},shield:{width:100,height:100,borderRadius:50,backgroundColor:'#D7F2ED',alignItems:'center',justifyContent:'center'},
+ artFacts:{gap:8},fact:{flexDirection:'row',alignItems:'center',gap:8},factText:{fontSize:14,color:'#FFF',fontWeight:'600'},
+ title:{fontSize:29,lineHeight:35,fontWeight:'800',color:'#102D40',letterSpacing:-0.6},
+ subtitle:{fontSize:16,lineHeight:24,color:'#405C65'},note:{fontSize:13,lineHeight:19,color:'#07675F',fontWeight:'600'},
+ footer:{paddingHorizontal:22,paddingBottom:16,gap:10},progress:{alignItems:'center',gap:7},counter:{fontSize:12,color:'#48636C'},
+ dots:{flexDirection:'row',gap:6},dot:{width:8,height:8,borderRadius:4,backgroundColor:'#CAD9DB'},activeDot:{width:27,backgroundColor:'#087D72'},
+ button:{minHeight:52,borderRadius:15,backgroundColor:'#00665E',flexDirection:'row',justifyContent:'center',alignItems:'center',gap:10},buttonText:{fontSize:17,fontWeight:'700',color:'#FFF'},back:{alignItems:'center',minHeight:44,justifyContent:'center'},
 });
