@@ -71,6 +71,16 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_driver(cls, value):
+        # SQLAlchemy 2.1 defaults plain PostgreSQL URLs to psycopg (v3).
+        # The application installs and tests psycopg2; keep the supplied URI
+        # otherwise unchanged, including its encoded password and TLS options.
+        if isinstance(value, str) and value.startswith("postgresql://"):
+            return "postgresql+psycopg2://" + value[len("postgresql://"):]
+        return value
+
     @field_validator("ENVIRONMENT")
     @classmethod
     def validate_environment(cls, v: str) -> str:
@@ -163,7 +173,8 @@ class Settings(BaseSettings):
                         and db_url.username == f"postgres.{staging_ref}"
                     )
                     valid_db = (
-                        db_url.get_backend_name() == "postgresql"
+                        db_url.drivername == "postgresql+psycopg2"
+                        and set(db_url.query) == {"sslmode"}
                         and (direct or pooler)
                         and db_url.port == 5432
                         and db_url.database == "postgres"
