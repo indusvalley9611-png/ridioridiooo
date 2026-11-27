@@ -78,9 +78,8 @@ async function run() {
         await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
         await capture('onboarding');
         await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('2 / 3', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('3 / 3', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
+        await capture('onboarding-trust');
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
         await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
