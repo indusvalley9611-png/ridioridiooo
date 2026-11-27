@@ -114,6 +114,7 @@ export function ChattinessSelector({ level, onChange }: ChattinessSelectorProps)
               activeOpacity={0.8}
               accessibilityRole="radio"
               accessibilityState={{ checked: isSelected }}
+              aria-checked={isSelected}
               accessibilityLabel={`${opt.label} - ${opt.sub}`}
             >
               <View style={styles.segmentIconRow}>

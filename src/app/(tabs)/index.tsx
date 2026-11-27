@@ -1259,7 +1259,7 @@ const styles = StyleSheet.create({
     minWidth: 78,
   },
   quickDateChipActive: {
-    backgroundColor: '#0284C7',
+    backgroundColor: '#0369A1',
     borderColor: '#0284C7',
   },
   quickDateChipSub: {
@@ -1268,7 +1268,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   quickDateChipSubActive: {
-    color: '#E0F2FE',
+    color: '#FFFFFF',
   },
   quickDateChipMain: {
     fontSize: 13,
@@ -1337,7 +1337,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   calendarDaySelected: {
-    backgroundColor: '#0284C7',
+    backgroundColor: '#0369A1',
   },
   calendarDayToday: {
     borderWidth: 1.5,
