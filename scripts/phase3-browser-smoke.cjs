@@ -37,6 +37,43 @@ async function run() {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'horizontal page overflow');
       }
       try {
+        // Approved homepage: exercise actual controls, not a flattened mockup.
+        await context.grantPermissions(['geolocation'], { origin });
+        await context.setGeolocation({ latitude: 12.9716, longitude: 77.5946 });
+        await context.route('https://nominatim.openstreetmap.org/reverse?**', route => route.fulfill({
+          status: 200, contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
+        }));
+        await page.goto(origin + '/');
+        const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
+        const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
+        await pickupButton.waitFor({ state: 'visible' });
+        await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
+        await capture('approved-home');
+        await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+        await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
+        await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Select Chennai', exact: true }).click();
+        await destinationButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
+        await pickupButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
+        await destinationButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Choose departure date', exact: true }).click();
+        await page.getByText('Select Departure Date', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close date picker', exact: true }).click();
+        await page.getByRole('button', { name: 'Choose optional return date', exact: true }).click();
+        await page.getByText('Select Return Date', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close date picker', exact: true }).click();
+        await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).click();
+        await page.getByText('2 passengers', { exact: true }).click();
+        await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).getByText('2 passengers', { exact: true }).waitFor({ state: 'visible' });
+        await capture('approved-home-filled');
+        await page.getByRole('button', { name: 'Find a Ride', exact: true }).click();
+        await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
+        console.log('PASS approved home GPS fixture, destination picker, swap, calendar, passenger count and route at ' + viewport.width + 'px');
         await page.goto(origin + '/onboarding');
         await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
         await capture('onboarding');
