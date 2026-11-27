@@ -12,7 +12,7 @@ permissions:
 jobs:
   lint-typecheck-test-build:
     name: Frontend CI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -50,6 +50,21 @@ jobs:
 
       - name: Export web build
         run: npm run build
+
+      - name: Phase 2 isolated browser verification
+        if: github.head_ref == 'codex/india-phase1-security'
+        run: |
+          npm install --prefix /tmp/nexora-browser --no-audit --no-fund --save-exact playwright@1.51.1
+          /tmp/nexora-browser/node_modules/.bin/playwright install --with-deps chromium
+          PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase2-browser-smoke.cjs
+
+      - name: Preserve Phase 2 browser screenshots
+        if: always() && github.head_ref == 'codex/india-phase1-security'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-browser-evidence
+          path: phase2-browser-evidence/
+          if-no-files-found: ignore
 
       # Run after functional checks so existing security findings do not hide
       # build/test results. Include build and development tooling explicitly.
