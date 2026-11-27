@@ -1,4 +1,4 @@
-// Public-screen browser checks in an isolated static export; never contact live services.
+// Public-screen browser checks: isolated export or exact, allowlisted staging deployment.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
 const { createServer } = require('node:http');
@@ -18,22 +18,33 @@ const server = createServer((req, res) => {
   fs.createReadStream(filename).pipe(res);
 });
 async function run() {
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const origin = 'http://127.0.0.1:' + server.address().port;
+  const hosted = process.env.PHASE2_HOSTED === '1';
+  const expectedOrigin = 'https://ridioridiooo-qoq6u1zko-indusvalley9611-png.vercel.app';
+  const stagingOrigins = new Set(['https://sgbcfaeibbnrujoreapp.supabase.co', 'https://nexora-ride-staging-api.onrender.com']);
+  if (!hosted) await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = hosted ? expectedOrigin : 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   fs.mkdirSync('phase2-browser-evidence', { recursive: true });
   try {
     for (const viewport of [{ width: 360, height: 800 }, { width: 1440, height: 900 }]) {
       const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
-      await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await context.route('**/*', route => {
+        const request = route.request();
+        const target = new URL(request.url());
+        if (target.origin === origin && ['GET', 'HEAD'].includes(request.method())) return route.continue();
+        if (hosted && stagingOrigins.has(target.origin) && ['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
+        return route.abort();
+      });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       const visible = (label) => page.getByText(label, { exact: true }).first().waitFor({ state: 'visible', timeout: 20000 });
       const click = (label) => page.getByText(label, { exact: true }).first().click();
-      const capture = (name) => page.screenshot({ path: 'phase2-browser-evidence/' + viewport.width + '-' + name + '.png' });
+      const capture = (name) => page.screenshot({ path: 'phase2-browser-evidence/' + (hosted ? 'hosted-' : 'isolated-') + viewport.width + '-' + name + '.png' });
       try {
-        await page.goto(origin + '/onboarding');
+        const response = await page.goto(origin + '/onboarding');
+        assert.ok(response && response.ok(), 'Onboarding HTTP success required');
+        assert.equal(new URL(page.url()).origin, origin, 'Unexpected redirect');
         await visible('Skip');
         await click('Skip');
         await visible('One last thing');
@@ -67,7 +78,7 @@ async function run() {
         await visible('No published rides');
         await capture('ride-history-guest');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
-        console.log('PASS Phase 2 isolated browser smoke at ' + viewport.width + 'px: registration validation, country selection, guest navigation, driver gate and history');
+        console.log('PASS Phase 2 ' + (hosted ? 'hosted' : 'isolated') + ' browser smoke at ' + viewport.width + 'px: registration validation, country selection, guest navigation, driver gate and history');
       } catch (error) {
         await capture('failure').catch(() => {});
         throw error;
@@ -75,4 +86,4 @@ async function run() {
     }
   } finally { await browser.close(); }
 }
-run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());
+run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { if (server.listening) server.close(); });

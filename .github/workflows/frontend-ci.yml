@@ -58,6 +58,10 @@ jobs:
           /tmp/nexora-browser/node_modules/.bin/playwright install --with-deps chromium
           PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase2-browser-smoke.cjs
 
+      - name: Phase 2 hosted staging public browser verification
+        if: github.head_ref == 'codex/india-phase1-security'
+        run: PHASE2_HOSTED=1 PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase2-browser-smoke.cjs
+
       - name: Preserve Phase 2 browser screenshots
         if: always() && github.head_ref == 'codex/india-phase1-security'
         uses: actions/upload-artifact@v4
