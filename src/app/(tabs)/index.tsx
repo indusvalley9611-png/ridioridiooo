@@ -1197,6 +1197,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   datePickerSheet: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: '100%',
+    alignSelf: 'center',
+    flexShrink: 1,
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -1318,7 +1323,7 @@ const styles = StyleSheet.create({
   },
   calendarDayCell: {
     width: '14.28%',
-    aspectRatio: 1,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 2,
