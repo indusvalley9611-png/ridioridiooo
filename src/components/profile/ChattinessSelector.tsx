@@ -100,7 +100,7 @@ export function ChattinessSelector({ level, onChange }: ChattinessSelectorProps)
       </View>
 
       {/* ── 3-SEGMENT TRACK WITH SLIDING PILL ── */}
-      <View style={styles.segmentedControl}>
+      <View style={styles.segmentedControl} accessibilityRole="radiogroup" accessibilityLabel="Ride conversation preference">
         {/* Animated sliding background pill */}
         <Animated.View style={[styles.slidingPill, { left: leftPercent }]} />
 
@@ -113,7 +113,7 @@ export function ChattinessSelector({ level, onChange }: ChattinessSelectorProps)
               onPress={() => handleSelect(opt.id)}
               activeOpacity={0.8}
               accessibilityRole="radio"
-              accessibilityState={{ selected: isSelected }}
+              accessibilityState={{ checked: isSelected }}
               accessibilityLabel={`${opt.label} - ${opt.sub}`}
             >
               <View style={styles.segmentIconRow}>
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
   },
   liveDescription: {
     fontSize: 12,
-    color: '#0D9488',
+    color: '#08756C',
     fontWeight: '600',
     marginTop: 2,
   },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   segmentLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#526174',
     marginTop: 3,
   },
   segmentLabelSelected: {
@@ -262,12 +262,12 @@ const styles = StyleSheet.create({
   },
   segmentSub: {
     fontSize: 10.5,
-    color: '#94A3B8',
+    color: '#526174',
     fontWeight: '500',
     marginTop: 1,
   },
   segmentSubSelected: {
-    color: '#0D9488',
+    color: '#08756C',
     fontWeight: '600',
   },
 });

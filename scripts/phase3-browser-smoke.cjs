@@ -84,6 +84,7 @@ async function run() {
         await destinationButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Choose departure date', exact: true }).click();
         await page.getByText('Select Departure Date', { exact: true }).waitFor({ state: 'visible' });
+        if (process.env.AXE_SCRIPT) await capture('departure-calendar');
         await page.getByRole('button', { name: 'Close date picker', exact: true }).click();
         await page.getByRole('button', { name: 'Choose optional return date', exact: true }).click();
         await page.getByText('Select Return Date', { exact: true }).waitFor({ state: 'visible' });
@@ -91,6 +92,7 @@ async function run() {
         await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).click();
         await page.getByText('2 passengers', { exact: true }).click();
         await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).getByText('2 passengers', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close passenger picker', exact: true }).waitFor({ state: 'hidden' });
         await capture('approved-home-filled');
         await page.getByRole('button', { name: 'Find a Ride', exact: true }).click();
         await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
@@ -108,8 +110,11 @@ async function run() {
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
         await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
+        await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
+        if (process.env.AXE_SCRIPT) await capture('country-picker');
         await page.getByRole('button', { name: 'France, +33', exact: true }).click();
         await page.getByRole('button', { name: 'Country, France', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close country selection', exact: true }).waitFor({ state: 'hidden' });
         await capture('registration-france');
         const meta = await page.locator('meta[name=viewport]').getAttribute('content');
         assert.ok(!/user-scalable=no|maximum-scale=1(?:[, ]|$)/.test(meta), 'browser zoom disabled');

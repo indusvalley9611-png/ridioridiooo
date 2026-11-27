@@ -375,7 +375,7 @@ export default function WelcomeScreen() {
                 <Modal
                   visible={isCountryModalOpen}
                   transparent
-                  animationType="fade"
+                  animationType={Platform.OS === 'web' ? 'none' : 'fade'}
                   onRequestClose={() => setIsCountryModalOpen(false)}
                 >
                   <TouchableOpacity
@@ -390,6 +390,7 @@ export default function WelcomeScreen() {
                           onPress={() => setIsCountryModalOpen(false)}
                           accessibilityRole="button"
                           accessibilityLabel="Close country selection"
+                          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
                           hitSlop={10}
                         >
                           <Ionicons name="close" size={22} color="#64748B" />
@@ -737,6 +738,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   textInput: {
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     padding: 0,
@@ -864,6 +866,7 @@ const styles = StyleSheet.create({
   },
   phoneTextInput: {
     flex: 1,
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     paddingHorizontal: 12,
@@ -894,7 +897,7 @@ const styles = StyleSheet.create({
   },
   privacyNote: {
     fontSize: 11.5,
-    color: '#94A3B8',
+    color: '#526174',
     textAlign: 'center',
     lineHeight: 16,
     marginTop: 14,

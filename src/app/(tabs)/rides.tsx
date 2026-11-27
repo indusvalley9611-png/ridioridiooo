@@ -596,7 +596,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   guestBannerBtn: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#08756C',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,

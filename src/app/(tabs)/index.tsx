@@ -606,7 +606,7 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      <Modal visible={countryInfoVisible} transparent animationType="fade" onRequestClose={() => setCountryInfoVisible(false)}>
+      <Modal visible={countryInfoVisible} transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={() => setCountryInfoVisible(false)}>
         <SafeAreaView style={styles.modalBackdrop}><View style={styles.datePickerSheet}>
           <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Operating country</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close country information" onPress={() => setCountryInfoVisible(false)}><Ionicons name="close" size={24} color="#0F172A"/></TouchableOpacity></View>
           <Text style={styles.countryInfoText}>{isAuthenticated ? 'Your market is linked to your verified account.' : 'Select a country on the welcome screen to explore its rides.'}</Text>
@@ -617,7 +617,7 @@ export default function HomeScreen() {
       {/* ─── Location Picker Modal (Exhaustive Cities + Live Search) ─── */}
       <Modal
         visible={searchModalVisible}
-        animationType="slide"
+        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         transparent={false}
         onRequestClose={() => setSearchModalVisible(false)}
       >
@@ -754,7 +754,7 @@ export default function HomeScreen() {
       {/* ─── BlaBlaCar Interactive Calendar Date Picker Modal ─── */}
       <Modal
         visible={dateModalVisible}
-        animationType="slide"
+        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         transparent={true}
         onRequestClose={() => setDateModalVisible(false)}
       >
@@ -942,7 +942,7 @@ export default function HomeScreen() {
       {/* ─── Passenger Count Modal ─── */}
       <Modal
         visible={passengerModalVisible}
-        animationType="fade"
+        animationType={Platform.OS === 'web' ? 'none' : 'fade'}
         transparent={true}
         onRequestClose={() => setPassengerModalVisible(false)}
       >
@@ -1123,7 +1123,7 @@ const styles = StyleSheet.create({
   quickPillsLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.8,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -1239,7 +1239,7 @@ const styles = StyleSheet.create({
   sectionMiniLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.5,
     marginTop: 10,
     marginBottom: 8,
@@ -1315,7 +1315,7 @@ const styles = StyleSheet.create({
   weekdayHeaderText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
   },
   calendarGrid: {
     flexDirection: 'row',

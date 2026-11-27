@@ -794,11 +794,11 @@ export default function ProfileScreen() {
               size={16}
               color={displayPhone ? "#059669" : "#94A3B8"}
             />
-            <Text style={[styles.readOnlyPhoneText, !displayPhone && { color: '#94A3B8', fontStyle: 'italic' }]}>
+            <Text style={[styles.readOnlyPhoneText, !displayPhone && { color: '#526174', fontStyle: 'italic' }]}>
               {displayPhone || 'No phone number linked (Guest account)'}
             </Text>
             <View style={[styles.readOnlyBadge, !displayPhone && { backgroundColor: '#F1F5F9' }]}>
-              <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#64748B' }]}>
+              <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#526174' }]}>
                 {displayPhone ? 'Verified • Read-only' : 'Unlinked'}
               </Text>
             </View>
@@ -1038,7 +1038,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.8,
     marginBottom: 6,
   },
@@ -1058,7 +1058,7 @@ const styles = StyleSheet.create({
   addVehiclePillText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#08756C',
   },
   walletRightGroup: {
     alignItems: 'flex-end',
@@ -1254,7 +1254,7 @@ const styles = StyleSheet.create({
   },
   trustItemBody: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     lineHeight: 18,
     marginTop: 2,
   },
@@ -1299,7 +1299,7 @@ const styles = StyleSheet.create({
   },
   badgeSheetDesc: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   unlockedPill: {
@@ -1315,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   lockedHint: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: '#526174',
     fontWeight: '600',
   },
   editForm: {
@@ -1370,7 +1370,7 @@ const styles = StyleSheet.create({
   },
   readOnlyPhoneHint: {
     fontSize: 11.5,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 6,
     marginBottom: 4,
   },
@@ -1418,15 +1418,15 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   langSheetNativeActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   langSheetEng: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   langSheetEngActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   toggleAllLangsBtn: {
     flexDirection: 'row',
@@ -1439,7 +1439,7 @@ const styles = StyleSheet.create({
   toggleAllLangsText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: '#0D9488',
+    color: '#08756C',
   },
   logoutSheetContent: {
     gap: 10,
@@ -1488,18 +1488,18 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   langItemTextActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   langItemSub: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   guestSignInCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0D9488',
+    backgroundColor: '#08756C',
     paddingVertical: 12,
     borderRadius: 14,
     marginTop: 6,
