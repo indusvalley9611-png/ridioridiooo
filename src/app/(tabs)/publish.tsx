@@ -353,7 +353,7 @@ export default function PublishRideScreen() {
           {/* Header */}
           <View style={styles.header}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={styles.headerTitle}>{t('publish_ride')}</Text>
+              <Text accessibilityRole="header" style={styles.headerTitle}>{t('publish_ride')}</Text>
               <Text style={styles.headerSubtitle}>Share your journey · Split travel costs</Text>
             </View>
             <View style={styles.iconCircle}>

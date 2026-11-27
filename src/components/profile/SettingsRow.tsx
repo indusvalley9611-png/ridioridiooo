@@ -95,14 +95,14 @@ export function SettingsRow({
     </View>
   );
 
-  if (hasSwitch) {
+  if (hasSwitch || !onPress) {
     return <View style={styles.touchableWrapper}>{content}</View>;
   }
 
   return (
     <TouchableOpacity
       disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       onPress={onPress}
       activeOpacity={0.7}

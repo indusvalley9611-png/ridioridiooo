@@ -73,6 +73,12 @@ async function run() {
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
         await capture('approved-home');
+        if (process.env.AXE_SCRIPT) {
+          await page.getByRole('heading', { name: 'Shared Journeys', exact: true }).waitFor({ state: 'visible' });
+          await pickupButton.focus();
+          assert.ok(await pickupButton.evaluate(el => el === document.activeElement), 'Pickup control must accept keyboard focus');
+          console.log('PASS keyboard focus on pickup control at ' + viewport.width + 'px');
+        }
         await page.getByRole('button', { name: 'Use current location for pickup' }).click();
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
@@ -144,6 +150,12 @@ async function run() {
         await page.goto(origin + '/profile');
         await page.getByText('Exploring as Guest', { exact: true }).waitFor({ state: 'visible' });
         await capture('profile-guest');
+        if (process.env.AXE_SCRIPT) {
+          const preference = page.getByRole('radio', { name: 'Bla - Quiet', exact: true });
+          await preference.focus();
+          assert.ok(await preference.evaluate(el => el === document.activeElement), 'Radio control must accept keyboard focus');
+          assert.notEqual(await preference.getAttribute('aria-checked'), null, 'Radio must expose checked state');
+        }
         await page.goto(origin + '/rides');
         await page.getByRole('button', { name: 'Past', exact: true }).click();
         await page.getByRole('button', { name: 'Published', exact: true }).click();

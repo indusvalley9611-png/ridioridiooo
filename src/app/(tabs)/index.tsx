@@ -515,7 +515,7 @@ export default function HomeScreen() {
             <Path d="M0 170 Q80 210 180 230 L0 260 Z" fill="#07545A" opacity={0.65}/>
           </Svg>
           <View style={styles.greetingRow}>
-            <View style={styles.brandRow} accessibilityLabel="Nexora Ride">
+            <View style={styles.brandRow} accessibilityRole="image" accessibilityLabel="Nexora Ride">
               <Svg width={36} height={28} viewBox="0 0 44 32"><Path d="M6 26 L17 6 Q19 3 22 8 L30 24 L38 6" fill="none" stroke="#22D8C2" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round"/></Svg>
               <Text style={styles.brandName}>NEXORA <Text style={styles.brandAccent}>RIDE</Text></Text>
             </View>
@@ -526,7 +526,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.headlineContainer}>
-            <Text style={styles.mainHeadline}>Shared Journeys</Text>
+            <Text accessibilityRole="header" style={styles.mainHeadline}>Shared Journeys</Text>
             <Text style={styles.mainHeadline}>for a More <Text style={styles.heroAccent}>Connected {activeCountry === 'FR' ? 'France' : 'India'}</Text></Text>
             <View style={styles.heroTrust}>
               <Ionicons name="shield-checkmark-outline" size={17} color="#0C4050" />

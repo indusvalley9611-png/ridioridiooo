@@ -371,8 +371,8 @@ export default function MyRidesScreen() {
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <BrandLogo size="sm" variant="dark" />
-          <Text style={styles.headerTitle}>Your Rides</Text>
+          <BrandLogo size="sm" variant="light" showTagline={false} />
+          <Text accessibilityRole="header" style={styles.headerTitle}>Your Rides</Text>
         </View>
 
         {/* 3-Way Pill Tabs */}

@@ -353,7 +353,7 @@ export default function ProfileScreen() {
       >
         {/* Top bar title when at top */}
         <View style={styles.pageHeader}>
-          <Text style={styles.pageTitle}>{t('profile') || 'Profile'}</Text>
+          <Text accessibilityRole="header" style={styles.pageTitle}>{t('profile') || 'Profile'}</Text>
           <TouchableOpacity
             style={styles.pageHeaderGear}
             onPress={() => {
