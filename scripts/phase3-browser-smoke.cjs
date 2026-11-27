@@ -45,7 +45,8 @@ async function run() {
           headers: { 'Access-Control-Allow-Origin': '*' },
           body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
         }));
-        await page.goto(origin + '/');
+        await page.goto(origin + '/welcome');
+        await page.getByText('Explore without sign in instead', { exact: true }).first().click();
         const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
         const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
         await pickupButton.waitFor({ state: 'visible' });
