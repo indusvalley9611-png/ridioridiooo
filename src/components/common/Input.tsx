@@ -42,6 +42,7 @@ export const Input: React.FC<InputProps> = ({
     <View style={[styles.container, containerStyle]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <View
+        testID="rounded-input-shell"
         style={[
           styles.inputWrapper,
           isFocused && styles.inputWrapperFocused,

@@ -134,7 +134,34 @@ async function run() {
         await page.getByRole('button', { name: 'Next', exact: true }).click();
         await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
+        const nameInput = page.getByRole('textbox', { name: 'Full name', exact: true });
+        await nameInput.waitFor({ state: 'visible' });
+        async function assertRoundedFocus(field) {
+          const focus = await field.evaluate(el => {
+            const shell = el.closest('[data-testid="rounded-input-shell"]');
+            if (!shell) throw new Error('Missing input shell');
+            const inner = getComputedStyle(el);
+            const outer = getComputedStyle(shell);
+            return { focused: document.activeElement === el, inner: inner.outlineStyle,
+              outer: outer.outlineStyle, outerWidth: parseFloat(outer.outlineWidth),
+              radius: parseFloat(outer.borderTopLeftRadius) };
+          });
+          assert.ok(focus.focused, 'Editable field must retain focus');
+          assert.equal(focus.inner, 'none', 'Unexpected duplicate rectangular input outline');
+          assert.equal(focus.outer, 'solid', 'Missing accessible outer focus indicator');
+          assert.ok(focus.outerWidth >= 2 && focus.radius > 0, 'Outer focus must be visible and rounded');
+        }
+        await nameInput.click();
+        await assertRoundedFocus(nameInput);
+        await nameInput.fill('Synthetic Test');
+        assert.equal(await nameInput.inputValue(), 'Synthetic Test');
+        await nameInput.fill('');
+        const mobileInput = page.getByRole('textbox', { name: 'Mobile contact number', exact: true });
+        await mobileInput.focus();
+        await assertRoundedFocus(mobileInput);
+        await nameInput.focus();
+        await assertRoundedFocus(nameInput);
+        console.log('PASS rounded registration focus and typing at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
         await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('country-picker');
@@ -151,6 +178,8 @@ async function run() {
         await page.goto(origin + '/location-search');
         const pickup = page.getByRole('textbox', { name: 'Pickup location', exact: true });
         await pickup.waitFor({ state: 'visible' });
+        await pickup.focus();
+        await assertRoundedFocus(pickup);
         await pickup.fill('Bengaluru');
         await page.getByRole('button', { name: 'Clear pickup location', exact: true }).click();
         assert.equal(await pickup.inputValue(), '');

@@ -463,7 +463,7 @@ export default function LocationSearchScreen() {
         {/* Right Side: Inputs */}
         <View style={styles.inputsCol}>
           {/* Pickup Input */}
-          <View style={[styles.inputRow, activeField === 'pickup' && styles.inputRowFocused]}>
+          <View testID="rounded-input-shell" style={[styles.inputRow, activeField === 'pickup' && styles.inputRowFocused]}>
             <TextInput
               ref={pickupInputRef as any}
               accessibilityLabel={isFrance ? "Lieu de départ" : "Pickup location"}
@@ -532,7 +532,7 @@ export default function LocationSearchScreen() {
           <View style={styles.routeDivider} />
 
           {/* Drop Location Input */}
-          <View style={[styles.inputRow, activeField === 'destination' && styles.inputRowFocused]}>
+          <View testID="rounded-input-shell" style={[styles.inputRow, activeField === 'destination' && styles.inputRowFocused]}>
             <TextInput
               ref={dropInputRef as any}
               accessibilityLabel={isFrance ? "Destination" : "Drop location"}

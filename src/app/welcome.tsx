@@ -43,22 +43,6 @@ import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
-// Preserve visible keyboard focus across web forms; never globally suppress it.
-if (Platform.OS === 'web' && typeof document !== 'undefined') {
-  const styleId = 'nexora-keyboard-focus';
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement('style');
-    style.id = styleId;
-    style.textContent = `
-      :where(input, textarea, select, button, [role="button"], a):focus-visible {
-        outline: 2px solid #0284C7 !important;
-        outline-offset: 2px !important;
-      }
-    `;
-    document.head.appendChild(style);
-  }
-}
-
 type TextInputKeyPressEventData = { key: string };
 
 const OTP_LENGTH = 6;
@@ -327,6 +311,7 @@ export default function WelcomeScreen() {
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Full name *</Text>
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.inputWrapper,
                       focusedField === 'name' && styles.inputWrapperFocused,
@@ -446,7 +431,7 @@ export default function WelcomeScreen() {
                 {channel === 'email' ? (
                   <View style={styles.fieldGroup}>
                     <Text style={styles.fieldLabel}>Email address *</Text>
-                    <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
+                    <View testID="rounded-input-shell" style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
                       <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
                     </View>
                     <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
@@ -456,6 +441,7 @@ export default function WelcomeScreen() {
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
                   {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride&apos;s driver can see it for trip coordination.</Text>}
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.phoneInputRow,
                       focusedField === 'phone' && styles.inputWrapperFocused,
@@ -484,6 +470,7 @@ export default function WelcomeScreen() {
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Invite code (optional)</Text>
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.inputWrapper,
                       focusedField === 'invite' && styles.inputWrapperFocused,

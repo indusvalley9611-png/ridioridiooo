@@ -68,6 +68,26 @@ export default function RootLayout() {
         styleTag = document.createElement('style');
         styleTag.id = styleId;
         styleTag.textContent = `
+          /* Keep keyboard focus clear, without an inner rectangular box.
+             Standalone editable fields retain a rounded focus indicator. */
+          :where(select, button, [role="button"], a, [role="radio"], [role="checkbox"]):focus-visible {
+            outline: 2px solid #0284C7 !important;
+            outline-offset: 2px !important;
+          }
+          :where(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea):focus {
+            outline: 2px solid #087D72 !important;
+            outline-offset: -2px !important;
+            border-radius: 8px !important;
+          }
+          @supports selector(:has(*)) {
+            [data-testid="rounded-input-shell"]:has(:where(input, textarea):focus) {
+              outline: 2px solid #087D72 !important;
+              outline-offset: -2px !important;
+            }
+            [data-testid="rounded-input-shell"]:has(:where(input, textarea):focus) :where(input, textarea):focus {
+              outline: none !important;
+            }
+          }
           :root {
             --app-height: 100dvh;
           }
