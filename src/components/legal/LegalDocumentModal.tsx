@@ -28,6 +28,8 @@ interface Props {
 
 export function LegalDocumentModal({ visible, document, onClose, onAccept }: Props) {
   if (!document) return null;
+  const french = document.countryCode === 'FR';
+  const draft = /\b(?:draft|projet)\b/i.test(document.title + ' ' + document.version + ' ' + document.content.slice(0, 400));
 
   // Simple, robust native markdown renderer for legal clauses
   const renderFormattedContent = (rawText: string) => {
@@ -64,10 +66,10 @@ export function LegalDocumentModal({ visible, document, onClose, onAccept }: Pro
           <View key={idx} style={styles.calloutWarningBox}>
             <View style={styles.calloutHeaderRow}>
               <Ionicons name="warning-outline" size={18} color="#D97706" />
-              <Text style={styles.calloutTitle}>MANDATORY LEGAL NOTICE</Text>
+              <Text style={styles.calloutTitle}>{french ? 'AVERTISSEMENT JURIDIQUE' : 'MANDATORY LEGAL NOTICE'}</Text>
             </View>
             <Text style={styles.calloutText}>
-              DRAFT — REQUIRES FORMAL LEGAL REVIEW BY LICENSED ADVOCATE BEFORE COMMERCIAL LAUNCH.
+              {french ? 'PROJET — À faire valider par un avocat avant toute utilisation contractuelle.' : 'DRAFT — REQUIRES FORMAL LEGAL REVIEW BEFORE COMMERCIAL LAUNCH.'}
             </Text>
           </View>
         );
@@ -133,9 +135,9 @@ export function LegalDocumentModal({ visible, document, onClose, onAccept }: Pro
               <View style={styles.versionBadge}>
                 <Text style={styles.versionBadgeText}>v{document.version}</Text>
               </View>
-              <View style={styles.draftBadge}>
-                <Text style={styles.draftBadgeText}>LEGAL DRAFT</Text>
-              </View>
+              {draft && <View style={styles.draftBadge}>
+                <Text style={styles.draftBadgeText}>{french ? "PROJET" : "LEGAL DRAFT"}</Text>
+              </View>}
             </View>
             <Text style={styles.modalTitle} numberOfLines={1}>
               {document.title}
@@ -155,13 +157,13 @@ export function LegalDocumentModal({ visible, document, onClose, onAccept }: Pro
         {/* Footer Actions */}
         <View style={styles.footerContainer}>
           <TouchableOpacity style={styles.secondaryBtn} onPress={onClose} activeOpacity={0.8}>
-            <Text style={styles.secondaryBtnText}>Close</Text>
+            <Text style={styles.secondaryBtnText}>{french ? 'Fermer' : 'Close'}</Text>
           </TouchableOpacity>
 
-          {onAccept ? (
+          {onAccept && !draft ? (
             <TouchableOpacity style={styles.primaryBtn} onPress={onAccept} activeOpacity={0.88}>
               <Ionicons name="checkmark-done" size={18} color="#0A2500" />
-              <Text style={styles.primaryBtnText}>I Have Read & Agree</Text>
+              <Text style={styles.primaryBtnText}>{french ? 'J’ai lu et j’accepte' : 'I Have Read & Agree'}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
