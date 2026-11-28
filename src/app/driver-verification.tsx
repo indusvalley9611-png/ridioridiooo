@@ -179,10 +179,12 @@ export default function DriverVerificationScreen() {
   // Update country support status whenever country changes
   useEffect(() => {
     let active = true;
-    setIsCountrySupported(false);
-    setDeclarationTerms(false);
-    setTermsDoc(null); setPrivacyDoc(null); setTermsRead(false); setPrivacyRead(false);
-    void Promise.all([legalService.getActiveDocument(selectedCountry, 'driver_terms'), legalService.getActiveDocument(selectedCountry, 'privacy_policy')]).then(([terms, privacy]) => {
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      setIsCountrySupported(false);
+      setDeclarationTerms(false);
+      setTermsDoc(null); setPrivacyDoc(null); setTermsRead(false); setPrivacyRead(false);
+      const [terms, privacy] = await Promise.all([legalService.getActiveDocument(selectedCountry, 'driver_terms'), legalService.getActiveDocument(selectedCountry, 'privacy_policy')]);
       if (!active) return;
       setTermsDoc(terms); setPrivacyDoc(privacy);
       setIsCountrySupported(isAcceptableLegalDocument(terms) && isAcceptableLegalDocument(privacy));
