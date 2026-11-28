@@ -18,3 +18,6 @@ Photon documentation: https://github.com/komoot/photon/blob/master/docs/usage.md
 
 ## Current status
 App integration and standalone live acceptance probe are prepared. Dedicated hosting, bulk index import, recurring refresh, actual national coverage and live gateway tests are NOT completed. No paid resource created or production environment altered. Current seeds remain offline-only helpers, not a substitute for the index. A commercial India provider such as Mappls may supplement genuinely missing data, subject to pricing and map/caching license review.
+
+## Voice input correction
+The deployed Permissions-Policy previously denied microphone access entirely. Permit same-origin microphone access, still requiring browser/user consent. Added listening and failure feedback on both search screens, ignore obsolete speech events, and test mocked transcript delivery plus permission-denied guidance in browser CI. Physical microphone and external speech service remain unverified. Native speech recognition is not implemented. Nationwide live provider still requires a funded/approved service or host; public demo remains a fallback only.

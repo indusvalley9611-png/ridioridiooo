@@ -140,6 +140,29 @@ async function run() {
         await assertRoundedFocus(leavingSearch);
         // All external requests are blocked by the browser fixture: verify the
         // exact reported uppercase query works without a geocoding connection.
+        await page.evaluate(() => {
+          // No microphone recording: simulate browser speech events deterministically.
+          window.SpeechRecognition = class {
+            start() {
+              this.onstart?.();
+              this.onresult?.({results:[[{transcript:'PRESIDENCY UNIVERSITY'}]]});
+              this.onend?.();
+            }
+            abort() { this.onend?.(); }
+          };
+        });
+        await page.getByRole('button', { name: 'Voice search', exact: true }).click();
+        assert.equal(await leavingSearch.inputValue(), 'PRESIDENCY UNIVERSITY');
+        console.log('PASS voice transcript reaches location search at ' + viewport.width + 'px');
+        await page.evaluate(() => {
+          window.SpeechRecognition = class {
+            start() { this.onerror?.({error:'not-allowed'}); this.onend?.(); }
+            abort() {}
+          };
+        });
+        await page.getByRole('button', { name: 'Voice search', exact: true }).click();
+        await page.getByText('Allow microphone access in your browser site settings, then try again.', {exact:true}).waitFor({state:'visible'});
+        console.log('PASS microphone denial guidance at ' + viewport.width + 'px');
         await leavingSearch.fill('PRESIDENCY UNIVERSITY');
         await page.getByRole('button', { name: 'Select Presidency University (campus)', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
         await page.getByRole('button', { name: 'Select Presidency University Hostel', exact: true }).waitFor({ state: 'visible', timeout: 5000 });

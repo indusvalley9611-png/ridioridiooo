@@ -1,3 +1,4 @@
+import { voiceSearchError } from '@/services/voiceSearch';
 import { getCurrentPosition } from '@/services/locationPermission';
 /** NEXORA RIDE — approved original homepage design. */
 
@@ -162,6 +163,7 @@ export default function HomeScreen() {
 
   // Voice Search (Speech Recognition)
   const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const recognitionRef = useRef<any>(null);
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -298,61 +300,61 @@ export default function HomeScreen() {
   }, [activeCountry]);
 
   // ── Voice Search (Web Speech API) ──────────────────────────────────
+  const stopVoiceSearch = useCallback(() => {
+    const current = recognitionRef.current;
+    recognitionRef.current = null;
+    if (current) { try { current.abort(); } catch { /* already stopped */ } }
+    setIsListening(false);
+  }, []);
+
+  useEffect(() => {
+    if (!searchModalVisible) stopVoiceSearch();
+    return () => {
+      const current = recognitionRef.current;
+      recognitionRef.current = null;
+      if (current) { try { current.abort(); } catch { /* already stopped */ } }
+    };
+  }, [searchModalVisible, activeCountry, stopVoiceSearch]);
+
   const startVoiceSearch = useCallback(() => {
-    const SpeechRecognition =
-      (typeof window !== 'undefined' &&
-        ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
-      null;
-
+    setVoiceError('');
+    if (recognitionRef.current) { stopVoiceSearch(); return; }
+    const SpeechRecognition = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SpeechRecognition) {
-      Alert.alert(
-        'Voice Search Unavailable',
-        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
-        [{ text: 'OK' }]
-      );
+      setVoiceError(activeCountry === 'FR' ? 'Utilisez un navigateur compatible avec la recherche vocale.' : 'Voice search requires a supported browser, such as Chrome or Edge. You can still type your location.');
       return;
     }
-
-    // Stop any active session first
-    if (recognitionRef.current) {
-      recognitionRef.current.abort();
-      recognitionRef.current = null;
-    }
-
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognitionRef.current = recognition;
-
-    recognition.onstart = () => {
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
       setIsListening(true);
-    };
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setIsListening(false);
-      setModalSearchQuery(transcript);
-      handleQueryChange(transcript);
-    };
-
-    recognition.onerror = () => {
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognition.start();
-  }, [activeCountry, isListening, handleQueryChange]);
+      recognition.onresult = (event: any) => {
+        if (recognitionRef.current !== recognition) return;
+        const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+        if (transcript) handleQueryChange(transcript);
+        else setVoiceError(voiceSearchError('no-speech', activeCountry === 'FR'));
+      };
+      recognition.onerror = (event: any) => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        setIsListening(false);
+        if (event.error !== 'aborted') setVoiceError(voiceSearchError(event.error, activeCountry === 'FR'));
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        setIsListening(false);
+      };
+      recognition.start();
+    } catch {
+      stopVoiceSearch();
+      setVoiceError(voiceSearchError('not-allowed', activeCountry === 'FR'));
+    }
+  }, [activeCountry, handleQueryChange, stopVoiceSearch]);
 
   // Selecting a location
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
@@ -678,7 +680,7 @@ export default function HomeScreen() {
               placeholder={
                 activeCountry === 'FR'
                   ? 'Rechercher commune, village, code postal (75001)...'
-                  : 'Search any city, town, village or PIN code...'
+                  : 'Search street, college, hostel, building or PIN code...'
               }
               placeholderTextColor="#94A3B8"
               value={modalSearchQuery}
@@ -696,7 +698,9 @@ export default function HomeScreen() {
                 borderRadius: 20,
                 backgroundColor: isListening ? '#FEE2E2' : 'transparent',
               }}
-              accessibilityLabel="Voice search"
+              accessibilityRole="button"
+              accessibilityState={{ selected: isListening }}
+              accessibilityLabel={isListening ? "Stop voice search" : "Voice search"}
             >
               <Ionicons
                 name={isListening ? 'mic' : 'mic-outline'}
@@ -705,6 +709,9 @@ export default function HomeScreen() {
               />
             </TouchableOpacity>
           </View>
+
+          {!!voiceError && <Text accessibilityRole="alert" style={{ color: '#9B2930', marginHorizontal: 16, marginTop: 8 }}>{voiceError}</Text>}
+          {isListening && <Text accessibilityLiveRegion="polite" style={{ color: '#075D59', marginHorizontal: 16, marginTop: 8 }}>{activeCountry === 'FR' ? 'Écoute en cours…' : 'Listening… speak the location name.'}</Text>}
 
           {/* Quick Popular Cities Pills */}
           {!modalSearchQuery && (

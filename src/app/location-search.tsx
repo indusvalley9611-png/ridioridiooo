@@ -1,3 +1,4 @@
+import { voiceSearchError } from '@/services/voiceSearch';
 import { LoadingRing } from '@/components/common/PremiumLoading';
 /**
  * NEXORA RIDE — Comprehensive Country-Isolated Location Search Screen
@@ -89,31 +90,30 @@ export default function LocationSearchScreen() {
 
   // ── Voice Search State ─────────────────────────────────────────────────────
   const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const [listeningFor, setListeningFor] = useState<ActiveField | null>(null);
   const recognitionRef = useRef<any>(null);
   // Stable ref to handleQuerySearch so startVoiceSearch can call it without circular dep
   const handleQuerySearchRef = useRef<(text: string, country: CountryCode) => void>(() => {});
 
   const startVoiceSearch = useCallback((field: ActiveField) => {
-    // Web Speech API — works in Chrome/Edge on web
+    setVoiceError('');
+    // Web Speech API — works in supported browsers
     const SpeechRecognition =
       (typeof window !== 'undefined' &&
         ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
       null;
 
     if (!SpeechRecognition) {
-      Alert.alert(
-        'Voice Search Unavailable',
-        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
-        [{ text: 'OK' }]
-      );
+      setVoiceError(activeCountry === 'FR' ? 'Utilisez un navigateur compatible.' : 'Voice search requires a supported browser. You can still type your location.');
       return;
     }
 
     // Stop any active session first
     if (recognitionRef.current) {
-      recognitionRef.current.abort();
+      const current = recognitionRef.current;
       recognitionRef.current = null;
+      try { current.abort(); } catch { /* already stopped */ }
     }
 
     if (isListening && listeningFor === field) {
@@ -128,14 +128,19 @@ export default function LocationSearchScreen() {
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     recognitionRef.current = recognition;
+    setIsListening(true);
+    setListeningFor(field);
 
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
       setIsListening(true);
       setListeningFor(field);
     };
 
     recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
+      if (recognitionRef.current !== recognition) return;
+      const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+      if (!transcript) { setVoiceError(voiceSearchError('no-speech', activeCountry === 'FR')); return; }
       setIsListening(false);
       setListeningFor(null);
       if (field === 'pickup') {
@@ -151,17 +156,27 @@ export default function LocationSearchScreen() {
       }
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event: any) => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
       setIsListening(false);
       setListeningFor(null);
+      if (event.error !== 'aborted') setVoiceError(voiceSearchError(event.error, activeCountry === 'FR'));
     };
 
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
       setIsListening(false);
       setListeningFor(null);
     };
 
-    recognition.start();
+    try { recognition.start(); } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      setListeningFor(null);
+      setVoiceError(voiceSearchError('not-allowed', activeCountry === 'FR'));
+    }
   }, [isListening, listeningFor, activeCountry, setPickup, setDestination]);
 
   // Safe Back Navigation
@@ -632,6 +647,7 @@ export default function LocationSearchScreen() {
       </View>
 
       {/* ─── Listening Banner ─── */}
+      {!!voiceError && <Text accessibilityRole="alert" style={{ color: '#9B2930', marginHorizontal: 16, marginVertical: 8 }}>{voiceError}</Text>}
       {isListening && (
         <View style={styles.listeningBanner}>
           <Ionicons name="mic" size={18} color="#EF4444" />
