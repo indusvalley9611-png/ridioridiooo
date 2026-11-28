@@ -332,6 +332,11 @@ export class RealGeocodingProvider implements GeocodingProvider {
   /**
    * Instant local lookup from comprehensive seed locations
    */
+  getInstantMatches(query: string, country: CountryCode): PlaceSuggestion[] {
+    if (query.trim().length < 3) return [];
+    return this.findLocalMatches(query, country);
+  }
+
   private findLocalMatches(query: string, country: CountryCode): PlaceSuggestion[] {
     const normalized = normalizeText(query);
     const pool = country === 'FR' ? FRANCE_SEED_LOCATIONS : INDIA_SEED_LOCATIONS;

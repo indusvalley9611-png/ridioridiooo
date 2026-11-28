@@ -282,11 +282,13 @@ export default function HomeScreen() {
       return;
     }
 
+    const instant = activeCountry === 'IN' ? geocoder.getInstantMatches(text, activeCountry) : [];
+    setSearchResults(instant);
     setIsSearching(true);
     debounceTimer.current = setTimeout(async () => {
       try {
         const results = await geocoder.searchPlaces(text, activeCountry);
-        if (sequence === searchSequence.current) setSearchResults(results);
+        if (sequence === searchSequence.current) setSearchResults(results.length ? results : instant);
       } catch {
         if (sequence === searchSequence.current) setSearchError('Location search is temporarily unavailable. Please retry.');
       } finally {

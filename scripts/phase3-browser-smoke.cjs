@@ -138,6 +138,13 @@ async function run() {
         const leavingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
         await leavingSearch.focus();
         await assertRoundedFocus(leavingSearch);
+        // All external requests are blocked by the browser fixture: verify the
+        // exact reported uppercase query works without a geocoding connection.
+        await leavingSearch.fill('PRESIDENCY UNIVERSITY');
+        await page.getByRole('button', { name: 'Select Presidency University (campus)', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await page.getByRole('button', { name: 'Select Presidency University Hostel', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await page.getByRole('button', { name: 'Choose exact location on map', exact: true }).waitFor({ state: 'visible' });
+        console.log('PASS reported PRESIDENCY UNIVERSITY homepage query with external network blocked at ' + viewport.width + 'px');
         await leavingSearch.fill('Bengaluru');
         assert.equal(await leavingSearch.inputValue(), 'Bengaluru');
         await leavingSearch.fill('');

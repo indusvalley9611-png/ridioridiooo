@@ -237,21 +237,21 @@ export default function LocationSearchScreen() {
       return;
     }
 
-    // Never display stale locations while the new query is resolving.
-    setResults([]);
+    // Show local matches for this exact query without waiting for the remote provider.
+    const instant = country === 'IN' ? geocoder.getInstantMatches(text, country) : [];
+    setResults(instant);
     setIsSearching(true);
 
     debounceTimer.current = setTimeout(async () => {
       try {
         const suggestions = await geocoder.searchPlaces(text, country);
         if (seq === searchSeqRef.current) {
-          setResults(suggestions);
+          setResults(suggestions.length ? suggestions : instant);
         }
       } catch {
-        // A provider outage must not leave results for a different query on
-        // screen. Show the same empty state as a valid no-match search.
+        // Retain only matches for the current query when the provider fails.
         if (seq === searchSeqRef.current) {
-          setResults([]);
+          setResults(instant);
         }
       } finally {
         if (seq === searchSeqRef.current) {

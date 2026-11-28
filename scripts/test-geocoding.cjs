@@ -75,6 +75,11 @@ vm.runInNewContext(compiled, {
 
 async function main() {
   const geocoder = new moduleStub.exports.RealGeocodingProvider();
+  const instant = geocoder.getInstantMatches('PRESIDENCY UNIVERSITY', 'IN');
+  assert.ok(instant.some(p => p.name === 'Presidency University (campus)'));
+  assert.ok(instant.some(p => p.name === 'Presidency University Hostel'));
+  assert.ok(instant.every(p => p.countryCode === 'IN' && p.coordinates));
+  assert.equal(geocoder.getInstantMatches('PRESIDENCY UNIVERSITY', 'FR').length, 0);
   providerDown = true;
   await assert.rejects(geocoder.searchPlaces('Unseeded synthetic place', 'IN'), /temporarily unavailable/);
   const offline = await geocoder.searchPlaces('PRESIDENCY', 'IN');
