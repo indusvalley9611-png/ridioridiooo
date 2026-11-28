@@ -68,7 +68,8 @@
       "codex/phase3-ui-ux": false,
       "codex/phase4-e2e": false,
       "codex/phase5-launch-readiness": false,
-      "codex/phase6-performance": false
+      "codex/phase6-performance": false,
+      "codex/phase7-privacy-release": false
     }
   }
 }

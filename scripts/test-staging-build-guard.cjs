@@ -43,7 +43,9 @@ try {
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase5-launch-readiness', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase6-performance' }, 0);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase6-performance', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
-  console.log('Staging build isolation: 15/15 passed (synthetic settings only)');
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-privacy-release' }, 0);
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-privacy-release', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
+  console.log('Staging build isolation: 17/17 passed (synthetic settings only)');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

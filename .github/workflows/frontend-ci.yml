@@ -21,6 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -30,6 +31,12 @@ jobs:
 
       - name: Reject committed secrets and unsafe public environment variables
         run: node scripts/security-check.js --source --client-env
+
+      - name: Redacted historical exposure audit
+        if: github.head_ref == 'codex/phase7-privacy-release'
+        run: |
+          python3 scripts/test-phase7-history-audit.py
+          python3 scripts/phase7-history-audit.py
 
       - name: Verify staging build isolation
         run: node scripts/test-staging-build-guard.cjs
@@ -59,7 +66,7 @@ jobs:
         run: |
           npm install --prefix /tmp/nexora-browser --no-audit --no-fund --save-exact playwright@1.51.1 axe-core@4.10.3
           /tmp/nexora-browser/node_modules/.bin/playwright install --with-deps chromium
-          if [[ "$GITHUB_HEAD_REF" =~ ^codex/phase[456]- || "$GITHUB_REF_NAME" =~ ^codex/phase[456]- ]]; then
+          if [[ "$GITHUB_HEAD_REF" =~ ^codex/phase[4567]- || "$GITHUB_REF_NAME" =~ ^codex/phase[4567]- ]]; then
             export AXE_SCRIPT=/tmp/nexora-browser/node_modules/axe-core/axe.min.js
           fi
           PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase3-browser-smoke.cjs
@@ -71,6 +78,7 @@ jobs:
           name: phase3-browser-evidence
           path: phase3-browser-evidence/
           if-no-files-found: ignore
+          retention-days: 7
 
       # Run after functional checks so existing security findings do not hide
       # build/test results. Include build and development tooling explicitly.

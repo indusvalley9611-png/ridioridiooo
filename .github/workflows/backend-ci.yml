@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-and-lint:
     name: Backend CI
@@ -29,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -168,7 +173,7 @@ jobs:
           echo "PASS isolated synthetic backup and restore (data, schema revision, RLS, role grants)"
 
       - name: Verify live staging HTTP readiness and authentication boundaries
-        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance'
+        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance' || github.head_ref == 'codex/phase7-privacy-release'
         run: |
           python - <<'PY'
           import json

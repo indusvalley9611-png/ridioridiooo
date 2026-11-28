@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 import sys
 import time
 import uuid
@@ -39,8 +38,8 @@ async def lifespan(app: FastAPI):
     try:
         if settings.ENVIRONMENT not in {"production", "staging"}:
             Base.metadata.create_all(bind=engine)
-    except Exception as e:
-        logger.warning("Local SQLite table creation bypassed: %s", e)
+    except Exception as exc:
+        logger.warning("Local table creation bypassed (%s)", type(exc).__name__)
     yield
 
 
@@ -67,12 +66,9 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         start_time = time.monotonic()
 
-        # 1. Generate or extract X-Request-ID
-        raw_req_id = request.headers.get("X-Request-ID")
-        request_id = (
-            raw_req_id if raw_req_id and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw_req_id)
-            else uuid.uuid4().hex
-        )
+        # Use a server-generated identifier; never reflect caller-provided identifiers
+        # that may contain personal information or credentials into shared logs.
+        request_id = uuid.uuid4().hex
         request.state.request_id = request_id
 
         response = await call_next(request)
@@ -80,6 +76,7 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
         # 4. Attach response headers
         duration_ms = round((time.monotonic() - start_time) * 1000.0, 2)
         response.headers["X-Request-ID"] = request_id
+        response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"

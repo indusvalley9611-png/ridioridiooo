@@ -77,3 +77,22 @@ def test_private_backend_readiness_checks_revision(client: TestClient):
         patch("sqlalchemy.orm.Session.execute", side_effect=[MagicMock(), present, revision]),
     ):
         assert client.get("/ready").status_code == 200
+
+
+def test_server_request_id_does_not_reflect_caller_data(client: TestClient):
+    import uuid
+
+    supplied = "synthetic-caller-identifier"
+    first = client.get("/health", headers={"X-Request-ID": supplied})
+    second = client.get("/health", headers={"X-Request-ID": supplied})
+    assert first.status_code == second.status_code == 200
+    assert first.headers["X-Request-ID"] != supplied
+    assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]
+    assert uuid.UUID(hex=first.headers["X-Request-ID"]).hex == first.headers["X-Request-ID"]
+
+
+def test_api_responses_do_not_allow_caching(client: TestClient):
+    assert client.get("/health").headers["Cache-Control"] == "no-store"
+    denied = client.get("/api/v1/rides")
+    assert denied.status_code == 401
+    assert denied.headers["Cache-Control"] == "no-store"
