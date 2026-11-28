@@ -45,6 +45,8 @@ import { SupportedLanguage } from '@/services/i18nService';
 import { useAuth } from '@/context/AuthContext';
 import { authService } from '@/services/authService';
 import { countryService } from '@/services/countryService';
+import { legalService, type LegalDocument } from '@/services/legalService';
+import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
 
 // Redesigned profile subcomponents
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -88,6 +90,8 @@ export default function ProfileScreen() {
   const [isCountrySheetOpen, setIsCountrySheetOpen] = useState(false);
   const [isLogoutSheetOpen, setIsLogoutSheetOpen] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [profileLegalDoc, setProfileLegalDoc] = useState<LegalDocument | null>(null);
+  const [legalOpen, setLegalOpen] = useState(false);
 
   // Language sheet search
   const [langSearchQuery, setLangSearchQuery] = useState('');
@@ -291,6 +295,13 @@ export default function ProfileScreen() {
   const isFrance = market === 'FR';
   const countryLangData = getLanguagesForCountry(currentCountryCode);
   const activeLangName = supportedLanguages.find((l) => l.code === language)?.nativeName ?? 'English';
+
+  const openDriverTerms = async () => {
+    const country = await countryService.getActiveCountry();
+    const doc = await legalService.getActiveDocument(country, 'driver_terms');
+    if (doc && doc.countryCode === country) { setProfileLegalDoc(doc); setLegalOpen(true); }
+    else Alert.alert(country === 'FR' ? 'Conditions conducteurs' : 'Driver Terms', country === 'FR' ? 'Les conditions françaises ne sont pas encore publiées.' : 'The current driver terms have not yet been published.');
+  };
 
   // Filter languages for search
   const availableLangs = showAllLanguages ? [...countryLangData.languages, ...supportedLanguages.filter(l => !countryLangData.languages.some(p => p.code === l.code))] : countryLangData.languages;
@@ -624,7 +635,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => router.push('/driver-verification' as any)}
+              onPress={openDriverTerms}
               activeOpacity={0.8}
             >
               <Ionicons name="document-lock-outline" size={14} color="#0D9488" />
@@ -859,10 +870,10 @@ export default function ProfileScreen() {
             <Ionicons name="search-outline" size={16} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.langSearchInput}
-              accessibilityLabel="Search language"
+              accessibilityLabel={isFrance ? 'Rechercher une langue' : 'Search language'}
               value={langSearchQuery}
               onChangeText={setLangSearchQuery}
-              placeholder="Search language..."
+              placeholder={isFrance ? 'Rechercher une langue…' : 'Search language...'}
               placeholderTextColor="#94A3B8"
             />
             {langSearchQuery ? (
@@ -910,8 +921,8 @@ export default function ProfileScreen() {
             />
             <Text style={styles.toggleAllLangsText}>
               {showAllLanguages
-                ? `Show ${countryLangData.countryName} languages only`
-                : 'Browse all world languages'}
+                ? (isFrance ? 'Afficher les langues prioritaires' : `Show ${countryLangData.countryName} languages only`)
+                : (isFrance ? 'Toutes les langues disponibles' : 'Browse all world languages')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -946,6 +957,7 @@ export default function ProfileScreen() {
         </View>
       </ProfileBottomSheet>
 
+      <LegalDocumentModal visible={legalOpen} document={profileLegalDoc} onClose={() => setLegalOpen(false)} />
       {/* ── FLOATING TOAST FEEDBACK ── */}
       <Toast
         message={toastMessage}
