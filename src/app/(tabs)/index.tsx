@@ -639,10 +639,11 @@ export default function HomeScreen() {
           </View>
 
           {/* Search Box */}
-          <View style={styles.searchBarWrapper}>
+          <View testID="rounded-input-shell" style={styles.searchBarWrapper}>
             <Ionicons name="search" size={20} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               ref={searchInputRef}
+              accessibilityLabel={activeCountry === 'FR' ? 'Rechercher un lieu' : 'Search locations'}
               style={styles.modalSearchInput}
               placeholder={
                 activeCountry === 'FR'
@@ -1109,6 +1110,8 @@ const styles = StyleSheet.create({
   },
   modalSearchInput: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     fontWeight: '600',

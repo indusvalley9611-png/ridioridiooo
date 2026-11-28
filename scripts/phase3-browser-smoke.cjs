@@ -56,6 +56,21 @@ async function run() {
           console.log('ACCESSIBILITY SCAN ' + label + ': ' + report.passes.length + ' rules passed; ' + report.violations.length + ' failed; ' + report.incomplete.length + ' require manual review');
         }
       }
+        async function assertRoundedFocus(field) {
+          const focus = await field.evaluate(el => {
+            const shell = el.closest('[data-testid="rounded-input-shell"]');
+            if (!shell) throw new Error('Missing input shell');
+            const inner = getComputedStyle(el);
+            const outer = getComputedStyle(shell);
+            return { focused: document.activeElement === el, inner: inner.outlineStyle,
+              outer: outer.outlineStyle, outerWidth: parseFloat(outer.outlineWidth),
+              radius: parseFloat(outer.borderTopLeftRadius) };
+          });
+          assert.ok(focus.focused, 'Editable field must retain focus');
+          assert.equal(focus.inner, 'none', 'Unexpected duplicate rectangular input outline');
+          assert.equal(focus.outer, 'solid', 'Missing accessible outer focus indicator');
+          assert.ok(focus.outerWidth >= 2 && focus.radius > 0, 'Outer focus must be visible and rounded');
+        }
       try {
         // Approved homepage: exercise actual controls, not a flattened mockup.
         await context.grantPermissions(['geolocation'], { origin });
@@ -99,10 +114,24 @@ async function run() {
           assert.ok(await pickupButton.evaluate(el => el === document.activeElement), 'Pickup control must accept keyboard focus');
           console.log('PASS keyboard focus on pickup control at ' + viewport.width + 'px');
         }
+        await pickupButton.click();
+        await page.getByText('Leaving from', { exact: true }).waitFor({ state: 'visible' });
+        const leavingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
+        await leavingSearch.focus();
+        await assertRoundedFocus(leavingSearch);
+        await leavingSearch.fill('Bengaluru');
+        assert.equal(await leavingSearch.inputValue(), 'Bengaluru');
+        await leavingSearch.fill('');
+        await page.getByRole('button', { name: 'Close location search', exact: true }).click();
+        await leavingSearch.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Use current location for pickup' }).click();
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
         await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
+        const goingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
+        await goingSearch.focus();
+        await assertRoundedFocus(goingSearch);
+        console.log('PASS rounded homepage pickup and destination search at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Select Chennai', exact: true }).click();
         await destinationButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
@@ -136,21 +165,6 @@ async function run() {
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
         const nameInput = page.getByRole('textbox', { name: 'Full name', exact: true });
         await nameInput.waitFor({ state: 'visible' });
-        async function assertRoundedFocus(field) {
-          const focus = await field.evaluate(el => {
-            const shell = el.closest('[data-testid="rounded-input-shell"]');
-            if (!shell) throw new Error('Missing input shell');
-            const inner = getComputedStyle(el);
-            const outer = getComputedStyle(shell);
-            return { focused: document.activeElement === el, inner: inner.outlineStyle,
-              outer: outer.outlineStyle, outerWidth: parseFloat(outer.outlineWidth),
-              radius: parseFloat(outer.borderTopLeftRadius) };
-          });
-          assert.ok(focus.focused, 'Editable field must retain focus');
-          assert.equal(focus.inner, 'none', 'Unexpected duplicate rectangular input outline');
-          assert.equal(focus.outer, 'solid', 'Missing accessible outer focus indicator');
-          assert.ok(focus.outerWidth >= 2 && focus.radius > 0, 'Outer focus must be visible and rounded');
-        }
         await nameInput.click();
         await assertRoundedFocus(nameInput);
         await nameInput.fill('Synthetic Test');
