@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, borderRadius } from '@/theme/tokens';
 import { useLanguage } from '@/context/LanguageContext';
+import { MotionFeedback } from '@/components/common/MotionFeedback';
 
 export default function TabLayout() {
   const { t } = useLanguage();
@@ -54,11 +55,13 @@ export default function TabLayout() {
           ),
           tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+              <MotionFeedback active={focused} trigger={focused} testID={focused ? 'motion-active-tab' : undefined}>
               <Ionicons
                 name={focused ? 'search' : 'search-outline'}
                 size={20}
                 color="#075D59"
               />
+              </MotionFeedback>
             </View>
           ),
         }}
@@ -74,11 +77,13 @@ export default function TabLayout() {
           ),
           tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, styles.publishContainer, focused && styles.iconContainerActive]}>
+              <MotionFeedback active={focused} trigger={focused} testID={focused ? 'motion-active-tab' : undefined}>
               <Ionicons
                 name={focused ? 'add-circle' : 'add-circle-outline'}
                 size={22}
                 color={focused ? '#075D59' : '#087D72'}
               />
+              </MotionFeedback>
             </View>
           ),
         }}
@@ -94,11 +99,13 @@ export default function TabLayout() {
           ),
           tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+              <MotionFeedback active={focused} trigger={focused} testID={focused ? 'motion-active-tab' : undefined}>
               <MaterialCommunityIcons
                 name={focused ? 'ticket' : 'ticket-outline'}
                 size={20}
                 color={focused ? '#075D59' : '#64748B'}
               />
+              </MotionFeedback>
             </View>
           ),
         }}
@@ -114,11 +121,13 @@ export default function TabLayout() {
           ),
           tabBarIcon: ({ focused }) => (
             <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+              <MotionFeedback active={focused} trigger={focused} testID={focused ? 'motion-active-tab' : undefined}>
               <Ionicons
                 name={focused ? 'person' : 'person-outline'}
                 size={20}
                 color={focused ? '#075D59' : '#64748B'}
               />
+              </MotionFeedback>
             </View>
           ),
         }}

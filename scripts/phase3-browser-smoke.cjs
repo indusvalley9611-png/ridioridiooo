@@ -156,6 +156,13 @@ async function run() {
         await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
         await pickupButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
         await destinationButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        // The browser context requests reduced motion.
+        assert.ok(await page.getByTestId('motion-swap').evaluate(el => {
+          const transform = getComputedStyle(el).transform;
+          return transform === 'none' || new DOMMatrixReadOnly(transform).isIdentity;
+        }), 'Reduced motion must suppress swap animation');
+        assert.ok(await page.getByTestId('motion-brand-artwork').evaluate(el => Number(getComputedStyle(el).opacity) === 1), 'Reduced motion must keep logo visible');
+        console.log('PASS reduced-motion icon and logo at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Choose departure date', exact: true }).click();
         await page.getByText('Select Departure Date', { exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('departure-calendar');

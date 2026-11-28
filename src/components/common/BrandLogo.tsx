@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { MotionFeedback } from './MotionFeedback';
 
 interface BrandLogoProps {
   variant?: 'dark' | 'light';
@@ -38,10 +39,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           borderColor: variant === 'dark' ? '#43D9CA' : '#009E95',
         }]}
       >
+        <MotionFeedback kind="entrance" testID="motion-brand-artwork">
         <Svg width={width} height={width * 331 / 600} viewBox="0 0 600 331" accessible={false}>
           <Path d={NAVY} fill={variant === 'dark' ? '#FFFFFF' : '#06334D'} fillRule="evenodd" />
           <Path d={TEAL} fill={variant === 'dark' ? '#43D9CA' : '#009E95'} fillRule="evenodd" />
         </Svg>
+        </MotionFeedback>
       </View>
       {showTagline && (
         <Text style={[styles.tagline, variant === 'dark' && styles.darkTagline, { fontSize: size === 'sm' ? 9 : size === 'lg' ? 15 : 11 }]}>

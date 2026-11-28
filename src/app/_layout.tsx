@@ -7,6 +7,7 @@ import { TripProvider } from '@/context/TripContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { ReducedMotionProvider, useSystemReducedMotion } from '@/components/common/MotionFeedback';
 
 function RouteGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -51,6 +52,7 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
+  const reduceMotion = useSystemReducedMotion();
   // Mobile Web Dynamic Viewport Height & Safe Area Fix
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -162,6 +164,7 @@ export default function RootLayout() {
   }, []);
 
   return (
+    <ReducedMotionProvider value={reduceMotion}>
     <SafeAreaProvider>
       <ErrorBoundary>
         <AuthProvider>
@@ -172,24 +175,24 @@ export default function RootLayout() {
                 <Stack
                   screenOptions={{
                     headerShown: false,
-                    animation: 'fade',
+                    animation: reduceMotion ? 'none' : 'fade',
                     contentStyle: { backgroundColor: '#101828' },
                   }}
                 >
                   <Stack.Screen name="index" options={{ headerShown: false }} />
-                  <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="location-search" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
-                  <Stack.Screen name="ride-review" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="ride-status" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="driver-verification" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="admin/drivers" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="admin/terms" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: 'slide_from_right' }} />
-                  <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
-                  <Stack.Screen name="chat" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                  <Stack.Screen name="onboarding" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="welcome" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'fade' }} />
+                  <Stack.Screen name="location-search" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
+                  <Stack.Screen name="ride-review" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="ride-status" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="driver-verification" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="admin/drivers" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="admin/terms" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+                  <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
+                  <Stack.Screen name="chat" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
                 </Stack>
               </RouteGuard>
             </TripProvider>
@@ -197,6 +200,7 @@ export default function RootLayout() {
         </AuthProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
+    </ReducedMotionProvider>
   );
 }
 

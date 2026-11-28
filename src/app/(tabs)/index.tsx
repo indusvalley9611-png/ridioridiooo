@@ -23,6 +23,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import Svg, { Path, Circle, Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { MotionFeedback } from '@/components/common/MotionFeedback';
 import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
@@ -125,6 +126,7 @@ export default function HomeScreen() {
   const { isAuthenticated } = useAuth();
   const [countryInfoVisible, setCountryInfoVisible] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [swapMotion, setSwapMotion] = useState(0);
   const [locationError, setLocationError] = useState('');
   const locationRequest = useRef(0);
 
@@ -411,6 +413,7 @@ export default function HomeScreen() {
 
   // Swap From and To
   const handleSwap = () => {
+    setSwapMotion(value => value + 1);
     locationRequest.current++;
     setLocating(false);
     setLocationError('');
@@ -557,7 +560,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
               {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
-                {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" />}
+                {locating ? <ActivityIndicator color="#087D72" /> : <MotionFeedback active={!!fromLocation} trigger={fromLocation?.placeId ?? ''} testID="motion-pickup"><MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" /></MotionFeedback>}
               </TouchableOpacity>
             </View>
             {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
@@ -568,7 +571,9 @@ export default function HomeScreen() {
               </TouchableOpacity>
               {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear destination location" onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={fromLocation && toLocation ? 'Swap pickup and destination' : 'Open destination search'} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
-                <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
+                <MotionFeedback kind={fromLocation && toLocation ? 'swap' : 'selection'} trigger={swapMotion} testID="motion-swap">
+                  <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
+                </MotionFeedback>
               </TouchableOpacity>
             </View>
             <View style={styles.cardDivider} />

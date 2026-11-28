@@ -483,7 +483,7 @@ export default function WelcomeScreen() {
                   </View>
                 </View>
                 ) : (
-                  <TouchableOpacity style={styles.inviteToggle} accessibilityRole="button" accessibilityState={{ expanded: false }} onPress={() => setInviteExpanded(true)}>
+                  <TouchableOpacity style={styles.inviteToggle} accessibilityRole="button" accessibilityLabel="Add invite code (optional)" accessibilityState={{ expanded: false }} onPress={() => setInviteExpanded(true)}>
                     <Ionicons name="add-circle-outline" size={18} color="#075D59" />
                     <Text style={styles.inviteToggleText}>Add invite code (optional)</Text>
                   </TouchableOpacity>
@@ -494,6 +494,7 @@ export default function WelcomeScreen() {
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleSaveAndContinue}
                   accessibilityRole="button"
+                  accessibilityLabel={isLoading ? "Sending verification" : "Send verification code"}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
@@ -562,6 +563,7 @@ export default function WelcomeScreen() {
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleVerifyOtp}
                   accessibilityRole="button"
+                  accessibilityLabel={isLoading ? "Verifying" : "Verify & Continue"}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
