@@ -50,6 +50,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Google India benchmark offline contracts
+        run: node scripts/check-google-india.mjs
+
       - name: Typecheck
         run: npx tsc --noEmit
 

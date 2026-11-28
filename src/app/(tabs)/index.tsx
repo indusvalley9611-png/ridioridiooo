@@ -308,8 +308,10 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    if (!searchModalVisible) stopVoiceSearch();
+    let active = true;
+    void Promise.resolve().then(() => { if (active && !searchModalVisible) stopVoiceSearch(); });
     return () => {
+      active = false;
       const current = recognitionRef.current;
       recognitionRef.current = null;
       if (current) { try { current.abort(); } catch { /* already stopped */ } }
