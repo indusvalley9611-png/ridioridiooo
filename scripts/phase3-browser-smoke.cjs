@@ -77,7 +77,20 @@ async function run() {
         await pickupButton.waitFor({ state: 'visible' });
         console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
-        if (process.env.EXPECT_YANA === '1') await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+        if (process.env.EXPECT_YANA === '1') {
+          await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+          const emblem = page.getByTestId('yana-round-emblem').first();
+          await emblem.waitFor({ state: 'visible' });
+          const geometry = await emblem.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const css = getComputedStyle(el);
+            return { width: rect.width, height: rect.height, radius: parseFloat(css.borderTopLeftRadius), background: css.backgroundColor };
+          });
+          assert.ok(Math.abs(geometry.width - geometry.height) <= 1, 'YANA emblem must be square before rounding');
+          assert.ok(geometry.radius >= geometry.width / 2 - 1, 'YANA emblem must be circular');
+          assert.equal(geometry.background, 'rgba(0, 0, 0, 0)', 'YANA emblem must not have a pasted-on backing');
+          console.log('PASS circular transparent YANA emblem at ' + viewport.width + 'px');
+        }
         assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
         await capture('approved-home');
         if (process.env.AXE_SCRIPT) {
