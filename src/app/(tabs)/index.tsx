@@ -225,6 +225,7 @@ export default function HomeScreen() {
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
       if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
       const address = await geocoder.reverseGeocode(coordinates, market).catch(() => null);
+      if (!address) throw new Error('Choose your pickup manually. The address could not be verified.');
       const resolved: ResolvedLocation = {
         placeId: `gps-${coordinates.latitude}-${coordinates.longitude}`,
         name: 'Current location',
@@ -259,6 +260,10 @@ export default function HomeScreen() {
     setLocationError('');
     triggerHaptic.selection();
     setActiveSelectingField(field);
+    searchSequence.current++;
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    setIsSearching(false);
+    setSearchError('');
     setModalSearchQuery('');
     const countryConfig = countryService.getCountryConfig(activeCountry);
     setSearchResults(countryConfig.defaultCities);
@@ -723,6 +728,19 @@ export default function HomeScreen() {
             </View>
           )}
 
+          {activeCountry === 'IN' && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose exact location on map"
+              style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 48, gap: 8 }}
+              onPress={() => {
+                searchSequence.current++;
+                if (debounceTimer.current) clearTimeout(debounceTimer.current);
+                setSearchModalVisible(false);
+                router.push({ pathname: '/location-search', params: { mode: activeSelectingField === 'from' ? 'pickup' : 'destination', map: '1' } });
+              }}>
+              <Ionicons name="map-outline" size={20} color="#075D59" />
+              <Text style={{ color: '#075D59', fontSize: 15, fontWeight: '600' }}>Choose exact location on map</Text>
+            </TouchableOpacity>
+          )}
           {/* Results List */}
           <FlatList
             data={searchResults}

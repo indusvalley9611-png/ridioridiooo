@@ -648,14 +648,24 @@ export class RealGeocodingProvider implements GeocodingProvider {
             continue;
           }
 
-          const name = props.name || props.street || props.city || props.district || 'Location';
+          const road = typeof props.street === 'string' ? props.street.trim() : '';
+          const number = typeof props.housenumber === 'string' || typeof props.housenumber === 'number' ? String(props.housenumber).trim() : '';
+          const name = targetCountry === 'IN' && number && road && (!props.name || props.name === number)
+            ? [number, road].join(' ')
+            : props.name || road || props.city || props.district || 'Location';
           const city = props.city || props.town || props.village || '';
           const district = props.district || props.county || '';
           const state = props.state || '';
           const postcode = props.postcode || '';
 
           const parts = [name];
-          if (city && city !== name) parts.push(city);
+          if (targetCountry === 'IN') {
+            // A named shop/building and its road are different address fields.
+            for (const part of [number && road ? number + ' ' + road : road, props.locality, props.suburb, props.neighbourhood]) {
+              if (typeof part === 'string' && part.trim() && !parts.some(value => normalizeText(value) === normalizeText(part))) parts.push(part);
+            }
+          }
+          if (city && !parts.includes(city)) parts.push(city);
           if (district && district !== name) parts.push(district);
           if (state && state !== name) parts.push(state);
           if (postcode) parts.push(postcode);
@@ -674,7 +684,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
             district,
             state,
             postcode,
-            category: osmKey === 'highway' || osmValue === 'roundabout' ? 'street'
+            category: osmKey === 'highway' || osmValue === 'roundabout' || (targetCountry === 'IN' && !!road && (props.type === 'house' || props.type === 'street')) ? 'street'
               : osmKey === 'amenity' || osmKey === 'tourism' || osmKey === 'shop' || osmKey === 'building'
               ? 'amenity'
               : osmKey === 'railway' || osmValue === 'station' ? 'station'
@@ -872,14 +882,17 @@ export class RealGeocodingProvider implements GeocodingProvider {
       return null;
     }
 
-    const pId = `rev-${coordinates.latitude.toFixed(4)}-${coordinates.longitude.toFixed(4)}`;
+    const pId = `rev-${targetCountry}-${coordinates.latitude.toFixed(6)}-${coordinates.longitude.toFixed(6)}`;
     if (this.placeCache.has(pId)) {
-      return this.placeCache.get(pId)!;
+      return { ...this.placeCache.get(pId)!, coordinates };
     }
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?lat=${coordinates.latitude}&lon=${coordinates.longitude}&format=json&addressdetails=1`;
+      const url = `https://nominatim.openstreetmap.org/reverse?lat=${coordinates.latitude}&lon=${coordinates.longitude}&format=json&addressdetails=1&zoom=18`;
       const res = await fetch(url, {
+        signal: controller.signal,
         headers: {
           'User-Agent': 'NexoraRideCarpoolLocationEngine/3.0',
           'Accept-Language': targetCountry === 'FR' ? 'fr,en;q=0.8' : 'en-IN,en;q=0.8',
@@ -889,7 +902,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
       if (res.ok) {
         const item = await res.json();
         const addr = item.address || {};
+        const returnedCountry = String(addr.country_code || '').toUpperCase();
+        if (returnedCountry && returnedCountry !== targetCountry) return null;
+        // Indian pickup/drop points should display the road or entrance, not just a city.
+        const road = addr.road || addr.pedestrian || addr.residential || addr.footway || addr.path || '';
+        const streetAddress = [addr.house_number, road].filter(Boolean).join(' ');
         const shortName =
+          (targetCountry === 'IN' ? streetAddress || addr.building || addr.amenity || addr.neighbourhood : '') ||
           addr.village ||
           addr.hamlet ||
           addr.suburb ||
@@ -908,13 +927,16 @@ export class RealGeocodingProvider implements GeocodingProvider {
           district: addr.county || addr.state_district,
           state: addr.state,
           postcode: addr.postcode,
+          ...(targetCountry === 'IN' && road ? { category: 'street' as const } : {}),
         };
 
         this.placeCache.set(pId, resolved);
         return resolved;
       }
     } catch {
-      // Fallback
+      // A failed lookup must not fabricate a street name.
+    } finally {
+      clearTimeout(timeout);
     }
 
     return {

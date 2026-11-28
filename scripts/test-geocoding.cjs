@@ -26,6 +26,7 @@ const answers = {
   dbms: [feature('D.B.M.S. KADMA HIGH SCHOOL', 'IN', 'amenity', 'school', 86.18, 22.8, 'Jamshedpur')],
   'hopital necker paris': [feature('Hôpital Necker Enfants Malades', 'FR', 'amenity', 'hospital', 2.313, 48.846, 'Paris')],
   'rue de rivoli paris': [feature('Rue de Rivoli', 'FR', 'highway', 'residential', 2.35, 48.857, 'Paris')],
+  '12 main road indiranagar': [{ ...feature('12', 'IN', 'building', 'yes', 77.6401, 12.9781, 'Bengaluru'), properties: { ...feature('12', 'IN', 'building', 'yes', 77.6401, 12.9781, 'Bengaluru').properties, housenumber: '12', street: 'Main Road', locality: 'Indiranagar', type: 'house' } }],
   'main road': [
     feature('Main Road', 'IN', 'highway', 'residential', 77.6000, 12.9500, 'Bengaluru'),
     feature('Main Road', 'IN', 'highway', 'residential', 77.6005, 12.9500, 'Bengaluru'),
@@ -37,7 +38,9 @@ const fetchMock = async (url) => {
   const parsed = new URL(url);
   calls.push(parsed);
   if (parsed.hostname === 'nominatim.openstreetmap.org') {
-    throw Error('Public Nominatim must never be called by autocomplete');
+    if (parsed.pathname !== '/reverse') throw Error('Public Nominatim must never be called by autocomplete');
+    const lat = Number(parsed.searchParams.get('lat'));
+    return { ok: true, json: async () => ({ display_name: '12 Main Road, Indiranagar, Bengaluru, Karnataka, India', address: { house_number: '12', road: 'Main Road', suburb: 'Indiranagar', city: 'Bengaluru', state: 'Karnataka', postcode: '560038', country_code: lat === 12.99 ? 'fr' : 'in' } }) };
   }
   if (parsed.hostname === 'api-adresse.data.gouv.fr') {
     return { ok: true, json: async () => ({ features: Array.from({ length: 10 }, (_, i) => ({
@@ -95,6 +98,20 @@ async function main() {
   const nearby = await geocoder.searchPlaces('Main Road', 'IN');
   assert.equal(nearby.filter((p) => p.name === 'Main Road').length, 2);
   assert.ok(nearby.every((p) => p.countryCode === 'IN'));
+  const exact = await geocoder.searchPlaces('12 Main Road Indiranagar', 'IN');
+  assert.equal(exact[0].name, '12 Main Road');
+  assert.ok(exact[0].address.includes('Indiranagar'));
+  assert.equal(exact[0].coordinates.longitude, 77.6401);
+  const gps = { latitude: 12.978123, longitude: 77.640123 };
+  const street = await geocoder.reverseGeocode(gps, 'IN');
+  assert.equal(street.name, '12 Main Road');
+  assert.ok(street.address.includes('Indiranagar'));
+  assert.equal(street.coordinates.latitude, gps.latitude);
+  assert.equal(street.coordinates.longitude, gps.longitude);
+  const adjacent = await geocoder.reverseGeocode({ latitude: 12.978124, longitude: 77.640124 }, 'IN');
+  assert.equal(adjacent.coordinates.latitude, 12.978124);
+  assert.equal(await geocoder.reverseGeocode({ latitude: 12.99, longitude: 77.64 }, 'IN'), null);
+  console.log('PASS India street address, house number, locality, exact pin coordinates and reverse-country rejection');
   console.log('PASS location search: hostel, school alias, hospital, road, nearby POIs, country isolation, no autocomplete Nominatim');
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

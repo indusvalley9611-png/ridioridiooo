@@ -28,8 +28,9 @@ export interface NexoraMapProps {
   countryCode?: CountryCode;
 }
 
-function escapeHtml(str: string): string {
-  return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+function safePopupLabel(str: string): string {
+  const html = str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  return JSON.stringify('<b>' + html + '</b>').replace(/</g, '\\u003c');
 }
 
 export const NexoraMap: React.FC<NexoraMapProps> = ({
@@ -82,7 +83,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
     const defaultCenter = countryConfig.mapCenter;
     const centerLat = safePickup ? safePickup.latitude : safeDestination ? safeDestination.latitude : defaultCenter.latitude;
     const centerLng = safePickup ? safePickup.longitude : safeDestination ? safeDestination.longitude : defaultCenter.longitude;
-    const zoom = safePickup && safeDestination ? 8 : safePickup || safeDestination ? 13 : defaultCenter.zoom;
+    const zoom = safePickup && safeDestination ? 8 : safePickup || safeDestination ? (activeCountry === 'IN' && onMapPress ? 17 : 13) : defaultCenter.zoom;
 
     const bounds = countryConfig.leafletBounds;
     const boundsJson = JSON.stringify(bounds);
@@ -101,7 +102,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
         });
         L.marker([${safePickup.latitude}, ${safePickup.longitude}], { icon: pickupIcon })
           .addTo(map)
-          .bindPopup('<b>${escapeHtml(pickupLabel)}</b>');
+          .bindPopup(${safePopupLabel(pickupLabel)});
       `);
     }
 
@@ -116,7 +117,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
         });
         L.marker([${safeDestination.latitude}, ${safeDestination.longitude}], { icon: destIcon })
           .addTo(map)
-          .bindPopup('<b>${escapeHtml(destinationLabel)}</b>');
+          .bindPopup(${safePopupLabel(destinationLabel)});
       `);
     }
 
@@ -157,14 +158,15 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
     var countryBounds = L.latLngBounds(${boundsJson});
     var map = L.map('map', {
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
       minZoom: ${minZoom},
       maxBounds: countryBounds,
       maxBoundsViscosity: 0.8
     }).setView([${centerLat}, ${centerLng}], ${zoom});
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
     map.on('click', function (event) {
@@ -182,7 +184,7 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
   </script>
 </body>
 </html>`;
-  }, [safePickup, safeDestination, pickupLabel, destinationLabel, activeCountry, countryConfig]);
+  }, [safePickup, safeDestination, pickupLabel, destinationLabel, activeCountry, countryConfig, onMapPress]);
 
   if (loading) {
     return (

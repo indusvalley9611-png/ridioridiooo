@@ -56,7 +56,7 @@ interface LocationRowItem {
 
 export default function LocationSearchScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode: string }>();
+  const params = useLocalSearchParams<{ mode: string; map?: string }>();
   const initialMode: ActiveField = params.mode === 'destination' ? 'destination' : 'pickup';
 
   const { trip, setPickup, setDestination } = useTrip();
@@ -77,7 +77,7 @@ export default function LocationSearchScreen() {
   const [recents, setRecents] = useState<RecentSearch[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
-  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(params.map === '1');
   const [mapPin, setMapPin] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isResolvingPin, setIsResolvingPin] = useState(false);
 
@@ -389,8 +389,12 @@ export default function LocationSearchScreen() {
   const confirmMapPin = async () => {
     if (!mapPin || isResolvingPin) return;
     setIsResolvingPin(true);
+    const pin = mapPin;
+    const market = activeCountry;
+    const selection = ++searchSeqRef.current;
     try {
-      const resolved = await geocoder.reverseGeocode(mapPin, activeCountry);
+      const resolved = await geocoder.reverseGeocode(pin, market);
+      if (selection !== searchSeqRef.current || (await countryService.getActiveCountry()) !== market) return;
       if (!resolved || !countryService.isCoordinatesInCountry(mapPin, activeCountry)) {
         Alert.alert(
           activeCountry === 'FR' ? 'Lieu hors de France' : 'Location outside India',
@@ -399,7 +403,7 @@ export default function LocationSearchScreen() {
         return;
       }
       setShowMapPicker(false);
-      await handleSelectLocation({ ...resolved, coordinates: mapPin });
+      await handleSelectLocation({ ...resolved, coordinates: pin });
     } finally {
       setIsResolvingPin(false);
     }
@@ -740,13 +744,13 @@ export default function LocationSearchScreen() {
           ) : undefined
         }
       />
-      <Modal visible={showMapPicker} animationType="slide" onRequestClose={() => setShowMapPicker(false)}>
+      <Modal visible={showMapPicker} animationType="slide" onRequestClose={() =>  { searchSeqRef.current++; setShowMapPicker(false); }}>
         <SafeAreaView style={styles.mapPicker} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.mapPickerHeader}>
             <Text style={styles.mapPickerTitle}>
               {isFrance ? 'Placer le point exact' : 'Place the exact pin'}
             </Text>
-            <TouchableOpacity onPress={() => setShowMapPicker(false)} accessibilityLabel={isFrance ? 'Fermer la carte' : 'Close map'}>
+            <TouchableOpacity onPress={() =>  { searchSeqRef.current++; setShowMapPicker(false); }} accessibilityLabel={isFrance ? 'Fermer la carte' : 'Close map'}>
               <Ionicons name="close" size={26} color="#0F172A" />
             </TouchableOpacity>
           </View>
@@ -758,8 +762,8 @@ export default function LocationSearchScreen() {
           <SmartMap
             countryCode={activeCountry}
             pickup={mapPin || (activeField === 'pickup' ? trip.pickup?.coordinates : trip.destination?.coordinates) || results[0]?.coordinates}
-            pickupLabel={activeCountry === 'FR' ? 'Point choisi' : 'Chosen pin'}
-            onMapPress={setMapPin}
+            pickupLabel={activeCountry === 'FR' ? 'Point choisi' : mapPin ? 'Chosen pin' : (activeField === 'pickup' ? trip.pickup?.name : trip.destination?.name) || 'Chosen pin'}
+            onMapPress={(point) => { if (!isResolvingPin && countryService.isCoordinatesInCountry(point, activeCountry)) setMapPin(point); }}
             height={430}
           />
           <Text style={styles.mapPickerHint}>
