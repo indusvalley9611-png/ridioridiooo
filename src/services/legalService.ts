@@ -21,10 +21,11 @@ export interface LegalDocument {
   content: string;
   effectiveDate: string;
   isActive: boolean;
+  legalReviewedAt?: string | null;
 }
 
 export function isAcceptableLegalDocument(doc: LegalDocument | null): doc is LegalDocument {
-  return Boolean(doc?.isActive && doc.content.trim() && doc.effectiveDate &&
+  return Boolean(doc?.isActive && doc.legalReviewedAt && Number.isFinite(Date.parse(doc.legalReviewedAt)) && Date.parse(doc.legalReviewedAt) <= Date.now() && doc.content.trim() && doc.effectiveDate &&
     Number.isFinite(Date.parse(doc.effectiveDate)) && Date.parse(doc.effectiveDate) <= Date.now() &&
     !/\b(?:draft|projet)\b/i.test(doc.title + ' ' + doc.version + ' ' + doc.content.slice(0, 600)));
 }
@@ -315,6 +316,7 @@ class LegalService {
             content: data.content,
             effectiveDate: data.effective_date,
             isActive: data.is_active,
+            legalReviewedAt: data.legal_reviewed_at,
           };
         }
       } catch {
@@ -455,6 +457,7 @@ class LegalService {
             content: d.content,
             effectiveDate: d.effective_date,
             isActive: d.is_active,
+            legalReviewedAt: d.legal_reviewed_at,
           }));
         }
       } catch {
