@@ -33,6 +33,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
@@ -502,7 +503,7 @@ export default function WelcomeScreen() {
                   <Text style={styles.saveBtnText}>
                     {isLoading ? 'Sending verification...' : 'Send verification code'}
                   </Text>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                  {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
 
                 {/* Privacy Reassurance Note */}
@@ -571,7 +572,7 @@ export default function WelcomeScreen() {
                   <Text style={styles.saveBtnText}>
                     {isLoading ? 'Verifying...' : 'Verify & Continue'}
                   </Text>
-                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                  {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
 
                 {/* Resend row */}

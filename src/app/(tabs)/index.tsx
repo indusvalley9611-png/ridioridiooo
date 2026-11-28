@@ -10,7 +10,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  ActivityIndicator,
   Keyboard,
   Platform,
   Modal,
@@ -24,6 +23,7 @@ import * as Location from 'expo-location';
 import Svg, { Path, Circle, Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { MotionFeedback } from '@/components/common/MotionFeedback';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
@@ -565,7 +565,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
               {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
-                {locating ? <ActivityIndicator color="#087D72" /> : <MotionFeedback active={!!fromLocation} trigger={fromLocation?.placeId ?? ''} testID="motion-pickup"><MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" /></MotionFeedback>}
+                {locating ? <LoadingRing size={22} /> : <MotionFeedback active={!!fromLocation} trigger={fromLocation?.placeId ?? ''} testID="motion-pickup"><MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" /></MotionFeedback>}
               </TouchableOpacity>
             </View>
             {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
@@ -682,7 +682,7 @@ export default function HomeScreen() {
               autoFocus
               clearButtonMode="while-editing"
             />
-            {isSearching && <ActivityIndicator size="small" color="#0284C7" />}
+            {isSearching && <LoadingRing size={20} />}
             <TouchableOpacity
               onPress={startVoiceSearch}
               hitSlop={8}

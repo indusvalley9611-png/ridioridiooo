@@ -1,3 +1,4 @@
+import { LoadingRing } from '@/components/common/PremiumLoading';
 /**
  * NEXORA RIDE — Comprehensive Country-Isolated Location Search Screen
  *
@@ -17,7 +18,6 @@ import {
   TextInput,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
   Keyboard,
   Alert,
   Modal,
@@ -643,7 +643,7 @@ export default function LocationSearchScreen() {
       {/* ─── Search Loading Indicator ─── */}
       {isSearching && (
         <View style={styles.searchingRow}>
-          <ActivityIndicator size="small" color={colors.primary} />
+          <LoadingRing size={20} />
           <Text style={styles.searchingText}>
             {isFrance
               ? 'Recherche sur toute la France (communes, villages, codes postaux)...'

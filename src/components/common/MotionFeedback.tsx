@@ -35,6 +35,7 @@ export function useSystemReducedMotion(): boolean {
 
 const ReducedMotionContext = createContext(true);
 export const ReducedMotionProvider = ReducedMotionContext.Provider;
+export function useReducedMotionPreference() { return useContext(ReducedMotionContext); }
 
 type Props = {
   children: React.ReactNode;
@@ -48,7 +49,7 @@ type Props = {
 // One-shot transform/opacity only. No loops, timers or navigation delay.
 export function MotionFeedback({ children, kind = 'selection', trigger = 0, active = true, style, testID }: Props) {
   const reduce = useContext(ReducedMotionContext);
-  const progress = useRef(new Animated.Value(1)).current;
+  const [progress] = useState(() => new Animated.Value(1));
   const previous = useRef<{ trigger: Props['trigger']; active: boolean } | null>(null);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { BrandedLoading } from '@/components/common/PremiumLoading';
 import { useAuth } from '@/context/AuthContext';
 
 // No mandatory introduction: signed-out users see the existing sign-in screen.
@@ -8,15 +8,8 @@ import { useAuth } from '@/context/AuthContext';
 export default function AppEntry() {
   const { isLoading, isAuthenticated } = useAuth();
   if (isLoading) {
-    return (
-      <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel="Loading YANA">
-        <ActivityIndicator size="small" color="#087D72" />
-      </View>
-    );
+    return <BrandedLoading label="Getting YANA ready" />;
   }
   return <Redirect href={isAuthenticated ? "/(tabs)" : "/welcome"} />;
 }
 
-const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7FAFA' },
-});
