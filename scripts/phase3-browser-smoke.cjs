@@ -276,6 +276,25 @@ async function run() {
         await page.getByRole('button', { name: 'Past', exact: true }).click();
         await page.getByRole('button', { name: 'Published', exact: true }).click();
         await capture('rides-guest');
+        // Regression: selecting France must persist through guest profile, languages and reload.
+        await page.goto(origin + '/welcome');
+        await page.getByRole('button', { name: 'Country, India', exact: true }).click();
+        await page.getByRole('button', { name: 'France, +33', exact: true }).click();
+        await page.getByText('Explore as guest', { exact: true }).first().click();
+        await page.waitForURL(url => url.pathname !== '/welcome');
+        await page.goto(origin + '/profile');
+        await page.getByText('France • Covoiturage frais partagés (€)', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('India • 100% Free Community (₹)', { exact: true }).count(), 0);
+        await page.getByText('Langue de l’application', { exact: true }).first().click();
+        const french = page.getByRole('button', { name: 'Français, French', exact: true });
+        const english = page.getByRole('button', { name: 'English, English', exact: true });
+        await french.waitFor({ state: 'visible' });
+        await english.waitFor({ state: 'visible' });
+        assert.ok(await french.evaluate(el => Boolean(el.compareDocumentPosition(Array.from(document.querySelectorAll('[role=button],button')).find(b => b.getAttribute('aria-label') === 'English, English')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'French should precede English');
+        await capture('profile-france-language');
+        await page.reload();
+        await page.getByText('France • Covoiturage frais partagés (€)', { exact: true }).waitFor({ state: 'visible' });
+        console.log('PASS France guest profile, French-first languages and country persistence at ' + viewport.width + 'px');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
         console.log('PASS public browser smoke at ' + viewport.width + 'px (login-first entry and legacy redirect, contextual sign-in, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
       } catch (error) {
