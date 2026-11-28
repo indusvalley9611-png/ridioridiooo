@@ -45,6 +45,8 @@ import { SupportedLanguage } from '@/services/i18nService';
 import { useAuth } from '@/context/AuthContext';
 import { authService } from '@/services/authService';
 import { countryService } from '@/services/countryService';
+import { legalService, type LegalDocument } from '@/services/legalService';
+import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
 
 // Redesigned profile subcomponents
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -60,6 +62,14 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { language, setLanguage, t, supportedLanguages, getLanguagesForCountry } = useLanguage();
   const { user: authUser, signOut: authSignOut, updateProfile: authUpdateProfile } = useAuth();
+
+  const [market, setMarket] = useState<'IN' | 'FR'>(countryService.getActiveCountrySync());
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = countryService.subscribe(value => { if (active) setMarket(value); });
+    void countryService.getActiveCountry().then(value => { if (active) setMarket(value); });
+    return () => { active = false; unsubscribe(); };
+  }, [authUser]);
 
   // State
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
@@ -80,6 +90,8 @@ export default function ProfileScreen() {
   const [isCountrySheetOpen, setIsCountrySheetOpen] = useState(false);
   const [isLogoutSheetOpen, setIsLogoutSheetOpen] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [profileLegalDoc, setProfileLegalDoc] = useState<LegalDocument | null>(null);
+  const [legalOpen, setLegalOpen] = useState(false);
 
   // Language sheet search
   const [langSearchQuery, setLangSearchQuery] = useState('');
@@ -279,12 +291,20 @@ export default function ProfileScreen() {
   const hasDl = isKycVerified;
   const hasAadhaar = isKycVerified && Boolean(kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4);
 
-  const currentCountryCode = userProfile.country || 'IN';
+  const currentCountryCode = market;
+  const isFrance = market === 'FR';
   const countryLangData = getLanguagesForCountry(currentCountryCode);
   const activeLangName = supportedLanguages.find((l) => l.code === language)?.nativeName ?? 'English';
 
+  const openDriverTerms = async () => {
+    const country = await countryService.getActiveCountry();
+    const doc = await legalService.getActiveDocument(country, 'driver_terms');
+    if (doc && doc.countryCode === country) { setProfileLegalDoc(doc); setLegalOpen(true); }
+    else Alert.alert(country === 'FR' ? 'Conditions conducteurs' : 'Driver Terms', country === 'FR' ? 'Les conditions françaises ne sont pas encore publiées.' : 'The current driver terms have not yet been published.');
+  };
+
   // Filter languages for search
-  const availableLangs = showAllLanguages ? supportedLanguages : countryLangData.languages;
+  const availableLangs = showAllLanguages ? [...countryLangData.languages, ...supportedLanguages.filter(l => !countryLangData.languages.some(p => p.code === l.code))] : countryLangData.languages;
   const filteredLanguages = availableLangs.filter((lang) => {
     if (!langSearchQuery.trim()) return true;
     const q = langSearchQuery.toLowerCase();
@@ -377,9 +397,9 @@ export default function ProfileScreen() {
               <Ionicons name="person-circle-outline" size={26} color="#0D9488" />
             </View>
             <View style={styles.guestBannerContent}>
-              <Text style={styles.guestBannerTitle}>Exploring as Guest</Text>
+              <Text style={styles.guestBannerTitle}>{isFrance ? 'Navigation en tant qu’invité' : 'Exploring as Guest'}</Text>
               <Text style={styles.guestBannerSub}>
-                Sign in with mobile OTP to manage rides, vehicle KYC, and sync bookings.
+                {isFrance ? 'Connectez-vous pour gérer vos trajets, vos réservations et vos justificatifs.' : 'Sign in with mobile OTP to manage rides, vehicle KYC, and sync bookings.'}
               </Text>
             </View>
             <TouchableOpacity
@@ -387,7 +407,7 @@ export default function ProfileScreen() {
               onPress={() => router.push({ pathname: '/welcome', params: { redirect: '/(tabs)/profile' } })}
               activeOpacity={0.85}
             >
-              <Text style={styles.guestBannerBtnText}>Sign in / Register</Text>
+              <Text style={styles.guestBannerBtnText}>{isFrance ? 'Connexion / Inscription' : 'Sign in / Register'}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -435,24 +455,24 @@ export default function ProfileScreen() {
 
         {/* ── 4. ACCOUNT SECTION ── */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>ACCOUNT</Text>
+          <Text style={styles.sectionLabel}>{isFrance ? 'COMPTE' : 'ACCOUNT'}</Text>
 
           {/* My Vehicle */}
           <SettingsRow
             icon="car-sport-outline"
             iconBg="#F0FDFA"
             iconColor="#0D9488"
-            title="My Vehicle"
+            title={isFrance ? 'Mon véhicule' : 'My Vehicle'}
             subtitle={
               kycProfile?.vehicle?.registrationNumber
                 ? `${kycProfile.vehicle.make} ${kycProfile.vehicle.model} • ${kycProfile.vehicle.registrationNumber}`
-                : 'No vehicle added'
+                : isFrance ? 'Aucun véhicule ajouté' : 'No vehicle added'
             }
             onPress={() => router.push('/driver-verification' as any)}
             rightElement={
               !kycProfile?.vehicle?.registrationNumber ? (
                 <View style={styles.addVehiclePill}>
-                  <Text style={styles.addVehiclePillText}>Add Vehicle</Text>
+                  <Text style={styles.addVehiclePillText}>{isFrance ? 'Ajouter un véhicule' : 'Add Vehicle'}</Text>
                 </View>
               ) : undefined
             }
@@ -477,8 +497,8 @@ export default function ProfileScreen() {
             icon="globe-outline"
             iconBg="#EFF6FF"
             iconColor="#2563EB"
-            title="Language Settings"
-            subtitle={`${countryLangData.countryName} Regional & Global`}
+            title={isFrance ? 'Langue de l’application' : 'Language Settings'}
+            subtitle={isFrance ? 'Français, anglais et autres langues' : `${countryLangData.countryName} Regional & Global`}
             onPress={() => setIsLangSheetOpen(true)}
             rightElement={
               <View style={styles.langChipActive}>
@@ -514,14 +534,14 @@ export default function ProfileScreen() {
 
         {/* ── 6. PREFERENCES SECTION ── */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>PREFERENCES</Text>
+          <Text style={styles.sectionLabel}>{isFrance ? 'PRÉFÉRENCES' : 'PREFERENCES'}</Text>
 
           {/* Notifications */}
           <SettingsRow
             icon="notifications-outline"
             iconBg="#FEF3C7"
             iconColor="#D97706"
-            title="Push & SMS Notifications"
+            title={isFrance ? 'Notifications push et SMS' : 'Push & SMS Notifications'}
             subtitle={notificationsEnabled ? 'Local notification preference on' : 'Local notification preference off'}
             hasSwitch
             switchValue={notificationsEnabled}
@@ -538,7 +558,7 @@ export default function ProfileScreen() {
             icon="lock-closed-outline"
             iconBg="#F5F3FF"
             iconColor="#7C3AED"
-            title="Privacy & Security"
+            title={isFrance ? 'Confidentialité et sécurité' : 'Privacy & Security'}
             subtitle={
               displayPhone
                 ? 'Phone-based sign-in'
@@ -557,14 +577,14 @@ export default function ProfileScreen() {
 
         {/* ── 7. SUPPORT & COMPLIANCE SECTION ── */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>SUPPORT & COMPLIANCE</Text>
+          <Text style={styles.sectionLabel}>{isFrance ? 'ASSISTANCE ET CONFORMITÉ' : 'SUPPORT & COMPLIANCE'}</Text>
 
           <SettingsRow
             icon="shield-checkmark-outline"
             iconBg="#F0FDFA"
             iconColor="#0D9488"
-            title="Driver Verification & KYC"
-            subtitle="Submit licence, vehicle RC & accept country terms"
+            title={isFrance ? 'Vérification du conducteur' : 'Driver Verification & KYC'}
+            subtitle={isFrance ? 'Permis de conduire, certificat d’immatriculation et conditions françaises' : 'Submit licence, vehicle RC & accept country terms'}
             onPress={() => router.push('/driver-verification' as any)}
           />
 
@@ -588,8 +608,8 @@ export default function ProfileScreen() {
             icon="help-circle-outline"
             iconBg="#F1F5F9"
             iconColor="#475569"
-            title="Help & Support Centre"
-            subtitle="Support channels are not yet staffed. For emergencies, call 112."
+            title={isFrance ? 'Centre d’aide' : 'Help & Support Centre'}
+            subtitle={isFrance ? 'Assistance indisponible pour le moment. En cas d’urgence, appelez le 112.' : 'Support channels are not yet staffed. For emergencies, call 112.'}
             showChevron={false}
           />
 
@@ -601,7 +621,7 @@ export default function ProfileScreen() {
               activeOpacity={0.8}
             >
               <Ionicons name="chatbubble-ellipses-outline" size={14} color="#0D9488" />
-              <Text style={styles.supportChipText}>Chat with us</Text>
+              <Text style={styles.supportChipText}>{isFrance ? 'Nous contacter' : 'Chat with us'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -610,16 +630,16 @@ export default function ProfileScreen() {
               activeOpacity={0.8}
             >
               <Ionicons name="document-text-outline" size={14} color="#0D9488" />
-              <Text style={styles.supportChipText}>FAQs</Text>
+              <Text style={styles.supportChipText}>{isFrance ? 'Questions fréquentes' : 'FAQs'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => router.push('/driver-verification' as any)}
+              onPress={openDriverTerms}
               activeOpacity={0.8}
             >
               <Ionicons name="document-lock-outline" size={14} color="#0D9488" />
-              <Text style={styles.supportChipText}>Driver Terms</Text>
+              <Text style={styles.supportChipText}>{isFrance ? 'Conditions conducteurs' : 'Driver Terms'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -628,7 +648,7 @@ export default function ProfileScreen() {
               activeOpacity={0.8}
             >
               <Ionicons name="flag-outline" size={14} color="#EF4444" />
-              <Text style={[styles.supportChipText, { color: '#EF4444' }]}>Report issue</Text>
+              <Text style={[styles.supportChipText, { color: '#EF4444' }]}>{isFrance ? 'Signaler un problème' : 'Report issue'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -841,8 +861,8 @@ export default function ProfileScreen() {
       <ProfileBottomSheet
         visible={isLangSheetOpen}
         onClose={() => setIsLangSheetOpen(false)}
-        title="App Language"
-        subtitle={`Select preferred language for ${countryLangData.countryName} & English`}
+        title={isFrance ? 'Langue de l’application' : 'App Language'}
+        subtitle={isFrance ? 'Choisissez votre langue préférée' : `Select preferred language for ${countryLangData.countryName} & English`}
       >
         <View style={styles.langSheetContainer}>
           {/* Search bar */}
@@ -850,10 +870,10 @@ export default function ProfileScreen() {
             <Ionicons name="search-outline" size={16} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.langSearchInput}
-              accessibilityLabel="Search language"
+              accessibilityLabel={isFrance ? 'Rechercher une langue' : 'Search language'}
               value={langSearchQuery}
               onChangeText={setLangSearchQuery}
-              placeholder="Search language..."
+              placeholder={isFrance ? 'Rechercher une langue…' : 'Search language...'}
               placeholderTextColor="#94A3B8"
             />
             {langSearchQuery ? (
@@ -901,8 +921,8 @@ export default function ProfileScreen() {
             />
             <Text style={styles.toggleAllLangsText}>
               {showAllLanguages
-                ? `Show ${countryLangData.countryName} languages only`
-                : 'Browse all world languages'}
+                ? (isFrance ? 'Afficher les langues prioritaires' : `Show ${countryLangData.countryName} languages only`)
+                : (isFrance ? 'Toutes les langues disponibles' : 'Browse all world languages')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -937,6 +957,7 @@ export default function ProfileScreen() {
         </View>
       </ProfileBottomSheet>
 
+      <LegalDocumentModal visible={legalOpen} document={profileLegalDoc} onClose={() => setLegalOpen(false)} />
       {/* ── FLOATING TOAST FEEDBACK ── */}
       <Toast
         message={toastMessage}

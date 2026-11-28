@@ -1088,9 +1088,7 @@ class I18nService {
     languages: LanguageOption[];
   } {
     const countryConfig = COUNTRY_LANGUAGES[countryCode.toUpperCase()] || COUNTRY_LANGUAGES.IN;
-    const languages = ALL_SUPPORTED_LANGUAGES.filter((l) =>
-      countryConfig.languageCodes.includes(l.code)
-    );
+    const languages = countryConfig.languageCodes.flatMap(code => ALL_SUPPORTED_LANGUAGES.filter(l => l.code === code));
     return {
       countryName: countryConfig.countryName,
       flag: countryConfig.flag,

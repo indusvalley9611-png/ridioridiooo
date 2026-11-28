@@ -54,7 +54,12 @@ try {
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home' }, 0);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: '' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
-  console.log('Staging build isolation: 26/26 passed (synthetic settings only)');
+  for (const branch of ['codex/yana-france-localization', 'codex/yana-geoapify']) {
+    check({ VERCEL_GIT_COMMIT_REF: branch }, 0);
+    check({ VERCEL_GIT_COMMIT_REF: branch, EXPO_PUBLIC_APP_ENV: '' }, 1);
+    check({ VERCEL_GIT_COMMIT_REF: branch, EXPO_PUBLIC_APP_ENV: 'production' }, 1);
+  }
+  console.log('Staging build isolation: all checks passed (synthetic settings only)');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

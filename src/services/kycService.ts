@@ -14,7 +14,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
-import { legalService } from './legalService';
+import { legalService, isAcceptableLegalDocument, driverAgreementText } from './legalService';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'FR';
@@ -536,6 +536,10 @@ class KycService {
     vehiclePhotoExt?: string;
     declarationTruth: boolean;
     declarationTerms: boolean;
+    acceptedTermsId: string;
+    acceptedTermsVersion: string;
+    acknowledgedPrivacyId: string;
+    acknowledgedPrivacyVersion: string;
     declarationLicenceInsurance: boolean;
   }): Promise<{ success: boolean; profile?: DriverKycProfile; error?: string }> {
     const validationNotes: string[] = [];
@@ -567,6 +571,16 @@ class KycService {
         success: false,
         error: 'You must confirm all 3 required legal declarations and accept the country terms before submitting.',
       };
+    }
+
+    const [activeTerms, activePrivacy] = await Promise.all([
+      legalService.getActiveDocument(data.countryCode, 'driver_terms'),
+      legalService.getActiveDocument(data.countryCode, 'privacy_policy'),
+    ]);
+    if (!isAcceptableLegalDocument(activeTerms) || !isAcceptableLegalDocument(activePrivacy) ||
+        activeTerms.id !== data.acceptedTermsId || activeTerms.version !== data.acceptedTermsVersion ||
+        activePrivacy.id !== data.acknowledgedPrivacyId || activePrivacy.version !== data.acknowledgedPrivacyVersion) {
+      return { success: false, error: 'Legal documents are unavailable or have changed. Review the current versions and confirm again.' };
     }
 
     // 2. Validate Personal Details (Age 18+, Name, Phone, Address, City)
@@ -665,10 +679,15 @@ class KycService {
     }
 
     // 8. Record Legal Consents (Audit Proof)
-    const activeTerms = await legalService.getActiveDocument(data.countryCode, 'driver_terms');
-    const activePrivacy = await legalService.getActiveDocument(data.countryCode, 'privacy_policy');
-
-    if (!activeTerms || !activePrivacy) return { success: false, error: 'Current server legal documents are unavailable.' };
+    const [latestTerms, latestPrivacy] = await Promise.all([
+      legalService.getActiveDocument(data.countryCode, 'driver_terms'),
+      legalService.getActiveDocument(data.countryCode, 'privacy_policy'),
+    ]);
+    if (!isAcceptableLegalDocument(latestTerms) || !isAcceptableLegalDocument(latestPrivacy) ||
+        latestTerms.id !== activeTerms.id || latestTerms.version !== activeTerms.version ||
+        latestPrivacy.id !== activePrivacy.id || latestPrivacy.version !== activePrivacy.version) {
+      return { success: false, error: 'Legal documents changed during submission. Review and confirm again.' };
+    }
     const consentResults = await Promise.all([
       legalService.recordConsent({
         driverId: userId,
@@ -676,7 +695,7 @@ class KycService {
         documentVersion: activeTerms?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'driver_terms',
-        checkboxTextShown: `I have read and agree to the Driver Terms & Conditions and Privacy Policy for ${data.countryCode}.`,
+        checkboxTextShown: driverAgreementText(data.countryCode),
       }),
       legalService.recordConsent({
         driverId: userId,
@@ -684,7 +703,7 @@ class KycService {
         documentVersion: activePrivacy?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'privacy_policy',
-        checkboxTextShown: 'Driver Privacy Policy consent.',
+        checkboxTextShown: driverAgreementText(data.countryCode),
       }),
       legalService.recordConsent({
         driverId: userId,
