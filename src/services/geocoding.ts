@@ -245,7 +245,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
   readonly isDemo = false;
 
   // In-memory query result cache: key = `${countryCode}:${normalizedQuery}`
-  private queryCache = new Map<string, PlaceSuggestion[]>();
+  private queryCache = new Map<string, { results: PlaceSuggestion[]; expiresAt: number }>();
   private pendingSearches = new Map<string, Promise<PlaceSuggestion[]>>();
 
   // In-memory resolved location cache: key = placeId
@@ -287,9 +287,9 @@ export class RealGeocodingProvider implements GeocodingProvider {
       explicitCountry || (await countryService.getActiveCountry());
 
     const cacheKey = `${targetCountry}:${normalizeText(trimmed)}`;
-    if (this.queryCache.has(cacheKey)) {
-      return this.queryCache.get(cacheKey)!;
-    }
+    const cached = this.queryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.results;
+    this.queryCache.delete(cacheKey);
 
     const pending = this.pendingSearches.get(cacheKey);
     if (pending) return pending;
@@ -325,7 +325,10 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const deduplicated = this.deduplicatePlaces(merged, targetCountry);
 
     // Cache the top results
-    if (deduplicated.length) this.queryCache.set(cacheKey, deduplicated);
+    if (deduplicated.length) {
+      if (this.queryCache.size >= 200) this.queryCache.delete(this.queryCache.keys().next().value!);
+      this.queryCache.set(cacheKey, { results: deduplicated, expiresAt: Date.now() + 5 * 60 * 1000 });
+    }
     return deduplicated;
   }
 
@@ -629,14 +632,23 @@ export class RealGeocodingProvider implements GeocodingProvider {
   /**
    * Query Photon OSM with strict country filtering
    */
-  private async queryPhoton(query: string, targetCountry: CountryCode): Promise<PlaceSuggestion[]> {
+  private indiaPhotonEndpoint(): string | undefined {
+    const endpoint = process.env.EXPO_PUBLIC_INDIA_PHOTON_URL?.trim();
+    if (!endpoint) return undefined;
+    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_-]*)?$/i.test(endpoint)) throw new Error('India geocoding endpoint must be a valid HTTPS base URL');
+    return endpoint.replace(/\/+$/, '');
+  }
+
+  private async queryPhoton(query: string, targetCountry: CountryCode, reversePoint?: { latitude: number; longitude: number }): Promise<PlaceSuggestion[]> {
     const results: PlaceSuggestion[] = [];
     const encoded = encodeURIComponent(query.trim());
     const lang = targetCountry === 'FR' ? 'fr' : 'en';
     // Optional owner-managed Photon-compatible server; demo remains a development fallback.
-    const configuredIndia = process.env.EXPO_PUBLIC_INDIA_PHOTON_URL?.trim();
-    const baseUrl = targetCountry === 'IN' && configuredIndia && /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_-]*)?$/i.test(configuredIndia) ? configuredIndia.replace(/\/+$/, '') : 'https://photon.komoot.io';
-    const url = `${baseUrl}/api/?q=${encoded}&lang=${lang}&countrycode=${targetCountry}&limit=20`;
+    const baseUrl = (targetCountry === 'IN' ? this.indiaPhotonEndpoint() : undefined) || 'https://photon.komoot.io';
+    // No category restriction: roads, house numbers, institutions and all other indexed names.
+    const url = reversePoint
+      ? `${baseUrl}/reverse?lat=${reversePoint.latitude}&lon=${reversePoint.longitude}&radius=0.1&lang=${lang}&limit=5`
+      : `${baseUrl}/api/?q=${encoded}&lang=${lang}&countrycode=${targetCountry}&limit=20${targetCountry === 'IN' ? '&dedupe=0' : ''}`;
 
     const controller = new AbortController();
     // Photon permits a server query time of up to seven seconds by default.
@@ -696,8 +708,10 @@ export class RealGeocodingProvider implements GeocodingProvider {
           parts.push(targetCountry === 'FR' ? 'France' : 'India');
 
           const pId = `photon-${props.osm_type || 'N'}-${props.osm_id || `${lat.toFixed(6)}_${lon.toFixed(6)}`}`;
-          const osmKey = props.osm_key || '';
-          const osmValue = props.osm_value || '';
+          const osmCategory = Array.isArray(props.category) ? props.category.find((value: unknown) => typeof value === 'string' && value.startsWith('osm.')) : undefined;
+          const categoryParts = typeof osmCategory === 'string' ? osmCategory.split('.') : [];
+          const osmKey = props.osm_key || categoryParts[1] || '';
+          const osmValue = props.osm_value || categoryParts[2] || '';
           const suggestion: PlaceSuggestion = {
             placeId: pId,
             name,
@@ -909,6 +923,20 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const pId = `rev-${targetCountry}-${coordinates.latitude.toFixed(6)}-${coordinates.longitude.toFixed(6)}`;
     if (this.placeCache.has(pId)) {
       return { ...this.placeCache.get(pId)!, coordinates };
+    }
+
+    // Dedicated India service also resolves GPS/pins. Never send precise coordinates to a demo server when configured.
+    if (targetCountry === 'IN' && this.indiaPhotonEndpoint()) {
+      try {
+        const candidates = await this.queryPhoton('', 'IN', coordinates);
+        const nearest = candidates.find(item => item.coordinates && item.name !== 'Location');
+        if (nearest) {
+          const resolved: ResolvedLocation = { ...nearest, placeId: pId, coordinates, isDemo: false };
+          this.placeCache.set(pId, resolved);
+          return resolved;
+        }
+      } catch { /* A selected pin remains valid even if its label cannot be resolved. */ }
+      return { placeId: pId, name: 'Map Pin Location', address: `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)} — address unavailable`, coordinates, countryCode: 'IN', isDemo: false };
     }
 
     const controller = new AbortController();
