@@ -1,3 +1,4 @@
+import { getCurrentPosition } from '@/services/locationPermission';
 /** NEXORA RIDE — approved original homepage design. */
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -206,8 +207,8 @@ export default function HomeScreen() {
     });
   }, [trip.pickup, trip.destination]);
 
-  // GPS is requested only after an explicit tap. No automatic permission prompts.
-  const useCurrentPickup = async () => {
+  // Request foreground GPS once when pickup is empty; the OS still requires consent.
+  const handleCurrentPickup = useCallback(async () => {
     const request = ++locationRequest.current;
     const market = activeCountry;
     setLocating(true);
@@ -215,12 +216,20 @@ export default function HomeScreen() {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) throw new Error('Location permission denied. Choose your pickup manually.');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const position = await getCurrentPosition();
       if (request !== locationRequest.current) return;
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
       if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
-      const resolved = await geocoder.reverseGeocode(coordinates, market);
-      if (!resolved || ['Map Pin Location', 'Position sur la carte', 'Selected Location', 'Emplacement sélectionné'].includes(resolved.name)) throw new Error('Unable to find an address. Choose your pickup manually.');
+      const address = await geocoder.reverseGeocode(coordinates, market).catch(() => null);
+      const resolved: ResolvedLocation = {
+        placeId: `gps-${coordinates.latitude}-${coordinates.longitude}`,
+        name: 'Current location',
+        address: `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}`,
+        ...address,
+        coordinates,
+        countryCode: market,
+        isDemo: false,
+      };
       const currentMarket = await countryService.getActiveCountry();
       if (request !== locationRequest.current || currentMarket !== market) return;
       setFromLocation(resolved);
@@ -230,7 +239,14 @@ export default function HomeScreen() {
     } finally {
       if (request === locationRequest.current) setLocating(false);
     }
-  };
+  }, [activeCountry, setPickup]);
+
+  const requestedInitialLocation = useRef(false);
+  useEffect(() => {
+    if (requestedInitialLocation.current || trip.pickup) return;
+    requestedInitialLocation.current = true;
+    void handleCurrentPickup();
+  }, [trip.pickup, handleCurrentPickup]);
 
   // Open Search Modal for From / To
   const openLocationPicker = (field: SelectingField) => {
@@ -540,7 +556,7 @@ export default function HomeScreen() {
                 <View style={styles.rowTextCol}><Text style={styles.rowLabel}>From</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || 'City or place'}</Text></View>
               </TouchableOpacity>
               {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
-              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={useCurrentPickup}>
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
                 {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" />}
               </TouchableOpacity>
             </View>
