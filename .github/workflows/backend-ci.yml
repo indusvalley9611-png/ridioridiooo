@@ -80,6 +80,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-backend-preview.log' EXIT
           python scripts/backend_http_smoke.py
+          python scripts/phase6-api-baseline.py
 
       - name: Verify private backend schema against a conflicting public booking table
         env:
@@ -131,8 +132,39 @@ jobs:
           SQL
           echo "PASS private backend namespace, migrations, HTTP booking lifecycle, and public-table preservation"
 
+      - name: Verify isolated PostgreSQL backup and restore
+        env:
+          PGPASSWORD: nexora_ci_password
+        run: |
+          set -euo pipefail
+          backup=$(mktemp)
+          trap 'rm -f "$backup"; dropdb --if-exists --host=localhost --username=nexora nexora_restore_ci' EXIT
+          pg_dump --host=localhost --username=nexora --format=custom --file="$backup" nexora_private_backend
+          createdb --host=localhost --username=nexora nexora_restore_ci
+          pg_restore --exit-on-error --single-transaction --host=localhost --username=nexora --dbname=nexora_restore_ci "$backup"
+          psql --host=localhost --username=nexora --dbname=nexora_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check$ BEGIN
+            IF (SELECT count(*) FROM public.bookings) <> 1 OR
+              (SELECT count(*) FROM nexora_backend.bookings WHERE status='cancelled') <> 1 THEN
+              RAISE EXCEPTION 'Restored fixture data mismatch';
+            END IF;
+            IF (SELECT version_num FROM nexora_backend.alembic_version) <> 'b91f18cc8de2' THEN
+              RAISE EXCEPTION 'Restored schema version mismatch';
+            END IF;
+            IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='nexora_backend' AND c.relkind='r' AND NOT c.relrowsecurity) THEN
+              RAISE EXCEPTION 'Restored RLS missing';
+            END IF;
+            IF EXISTS (SELECT FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+              AND has_schema_privilege(r.oid,'nexora_backend','USAGE')) THEN
+              RAISE EXCEPTION 'Restored private schema exposed';
+            END IF;
+          END $check$;
+          SQL
+          echo "PASS isolated synthetic backup and restore (data, schema revision, RLS, role grants)"
+
       - name: Verify live staging HTTP readiness and authentication boundaries
-        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness'
+        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance'
         run: |
           python - <<'PY'
           import json

@@ -65,11 +65,17 @@ async function run() {
           headers: { 'Access-Control-Allow-Origin': '*' },
           body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
         }));
+        const welcomeStarted = Date.now();
         await page.goto(origin + '/welcome');
-        await page.getByText('Explore without sign in instead', { exact: true }).first().click();
+        const guestEntry = page.getByText('Explore without sign in instead', { exact: true }).first();
+        await guestEntry.waitFor({ state: 'visible' });
+        const welcomeReadyMs = Date.now() - welcomeStarted;
+        const guestStarted = Date.now();
+        await guestEntry.click();
         const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
         const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
         await pickupButton.waitFor({ state: 'visible' });
+        console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
         await capture('approved-home');

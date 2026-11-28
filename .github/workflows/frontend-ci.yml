@@ -52,11 +52,14 @@ jobs:
       - name: Export web build
         run: npm run build
 
+      - name: Measure static web export size
+        run: node scripts/phase6-web-baseline.cjs
+
       - name: Browser smoke on mobile and desktop viewports
         run: |
           npm install --prefix /tmp/nexora-browser --no-audit --no-fund --save-exact playwright@1.51.1 axe-core@4.10.3
           /tmp/nexora-browser/node_modules/.bin/playwright install --with-deps chromium
-          if [[ "$GITHUB_HEAD_REF" =~ ^codex/phase[45]- || "$GITHUB_REF_NAME" =~ ^codex/phase[45]- ]]; then
+          if [[ "$GITHUB_HEAD_REF" =~ ^codex/phase[456]- || "$GITHUB_REF_NAME" =~ ^codex/phase[456]- ]]; then
             export AXE_SCRIPT=/tmp/nexora-browser/node_modules/axe-core/axe.min.js
           fi
           PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase3-browser-smoke.cjs
