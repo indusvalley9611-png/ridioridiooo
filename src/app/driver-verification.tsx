@@ -44,7 +44,7 @@ import {
   validateVehicleRC,
   validateNationalId,
 } from '@/services/kycService';
-import { legalService, LegalDocument } from '@/services/legalService';
+import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreementText } from '@/services/legalService';
 import { adminService } from '@/services/adminService';
 import { privacyService } from '@/services/privacyService';
 import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
@@ -106,6 +106,10 @@ export default function DriverVerificationScreen() {
   const [isCountrySupported, setIsCountrySupported] = useState(false);
   const [declarationTruth, setDeclarationTruth] = useState(false);
   const [declarationTerms, setDeclarationTerms] = useState(false);
+  const [termsDoc, setTermsDoc] = useState<LegalDocument | null>(null);
+  const [privacyDoc, setPrivacyDoc] = useState<LegalDocument | null>(null);
+  const [termsRead, setTermsRead] = useState(false);
+  const [privacyRead, setPrivacyRead] = useState(false);
   const [declarationLicenceInsurance, setDeclarationLicenceInsurance] = useState(false);
 
   // Legal Document View Modal
@@ -177,9 +181,14 @@ export default function DriverVerificationScreen() {
     let active = true;
     setIsCountrySupported(false);
     setDeclarationTerms(false);
-    void legalService.isCountrySupported(selectedCountry).then(supported => { if (active) setIsCountrySupported(supported); });
+    setTermsDoc(null); setPrivacyDoc(null); setTermsRead(false); setPrivacyRead(false);
+    void Promise.all([legalService.getActiveDocument(selectedCountry, 'driver_terms'), legalService.getActiveDocument(selectedCountry, 'privacy_policy')]).then(([terms, privacy]) => {
+      if (!active) return;
+      setTermsDoc(terms); setPrivacyDoc(privacy);
+      setIsCountrySupported(isAcceptableLegalDocument(terms) && isAcceptableLegalDocument(privacy));
+    });
     return () => { active = false; };
-  }, [selectedCountry]);
+  }, [selectedCountry, step, authUser?.id]);
 
   // ─── File Pickers ──────────────────────────────────────────────────────────
   const pickFile = async (
@@ -350,7 +359,7 @@ export default function DriverVerificationScreen() {
 
   // ─── Open Legal Terms Modal ────────────────────────────────────────────────
   const handleOpenTerms = async (type: 'driver_terms' | 'privacy_policy') => {
-    const doc = await legalService.getActiveDocument(selectedCountry, type);
+    const doc = type === 'driver_terms' ? termsDoc : privacyDoc;
     if (!doc) {
       Alert.alert('Not Operating in Country', `We are not yet operating in ${selectedCountry}. Terms not available.`);
       return;
@@ -370,7 +379,7 @@ export default function DriverVerificationScreen() {
       return;
     }
 
-    if (!declarationTruth || !declarationTerms || !declarationLicenceInsurance) {
+    if (!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !termsRead || !privacyRead || !isAcceptableLegalDocument(termsDoc) || !isAcceptableLegalDocument(privacyDoc)) {
       Alert.alert(
         'Declarations Required',
         'You must tick all 3 checkboxes confirming your details, accepting country terms, and confirming valid insurance.'
@@ -427,6 +436,10 @@ export default function DriverVerificationScreen() {
         insuranceExpiry,
         declarationTruth,
         declarationTerms,
+        acceptedTermsId: termsDoc.id,
+        acceptedTermsVersion: termsDoc.version,
+        acknowledgedPrivacyId: privacyDoc.id,
+        acknowledgedPrivacyVersion: privacyDoc.version,
         declarationLicenceInsurance,
       });
 
@@ -1120,27 +1133,26 @@ export default function DriverVerificationScreen() {
                   </Text>
                 </TouchableOpacity>
 
-                {/* Checkbox 2 */}
+                <Text style={styles.declarationsHeader}>{isFrance ? 'Conditions et confidentialité' : 'Terms & Conditions'}</Text>
+                <TouchableOpacity accessibilityRole="button" onPress={() => handleOpenTerms('driver_terms')} style={styles.checkboxRow}>
+                  <Text style={styles.legalLink}>{isFrance ? 'Lire les conditions conducteurs' : 'Read Driver Terms & Conditions'} {termsRead ? '✓' : ''} · v{termsDoc?.version}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" onPress={() => handleOpenTerms('privacy_policy')} style={styles.checkboxRow}>
+                  <Text style={styles.legalLink}>{isFrance ? 'Lire la politique de confidentialité' : 'Read Privacy Policy'} {privacyRead ? '✓' : ''} · v{privacyDoc?.version}</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.checkboxRow}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: declarationTerms, disabled: !termsRead || !privacyRead }}
+                  disabled={!termsRead || !privacyRead}
                   onPress={() => setDeclarationTerms(!declarationTerms)}
-                  activeOpacity={0.8}
                 >
                   <View style={[styles.checkboxSquare, declarationTerms && styles.checkboxSquareChecked]}>
                     {declarationTerms && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
-                  <Text style={styles.checkboxText}>
-                    I have read and agree to the{' '}
-                    <Text style={styles.legalLink} onPress={() => handleOpenTerms('driver_terms')}>
-                      Driver Terms & Conditions
-                    </Text>{' '}
-                    and{' '}
-                    <Text style={styles.legalLink} onPress={() => handleOpenTerms('privacy_policy')}>
-                      Privacy Policy
-                    </Text>{' '}
-                    {isFrance ? 'pour la France.' : 'for India.'}
-                  </Text>
+                  <Text style={styles.checkboxText}>{driverAgreementText(selectedCountry)}</Text>
                 </TouchableOpacity>
+                {(!termsRead || !privacyRead) && <Text style={styles.cardSub}>{isFrance ? 'Ouvrez les deux documents avant de confirmer.' : 'Open and acknowledge both documents before ticking the box.'}</Text>}
 
                 {/* Checkbox 3 */}
                 <TouchableOpacity
@@ -1162,11 +1174,11 @@ export default function DriverVerificationScreen() {
             <TouchableOpacity
               style={[
                 styles.submitApplicationBtn,
-                (!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !isCountrySupported || submitting) &&
+                (!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !termsRead || !privacyRead || !isCountrySupported || submitting) &&
                   styles.btnDisabled,
               ]}
               onPress={handleSubmitApplication}
-              disabled={!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !isCountrySupported || submitting}
+              disabled={!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !termsRead || !privacyRead || !isCountrySupported || submitting}
               activeOpacity={0.88}
             >
               {submitting ? (
@@ -1174,7 +1186,7 @@ export default function DriverVerificationScreen() {
               ) : (
                 <>
                   <Ionicons name="shield-checkmark" size={20} color="#0A2500" />
-                  <Text style={styles.submitApplicationBtnText}>Submit Application for Verification</Text>
+                  <Text style={styles.submitApplicationBtnText}>{isFrance ? 'Envoyer la demande de vérification' : 'Submit Application for Verification'}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -1188,7 +1200,8 @@ export default function DriverVerificationScreen() {
         document={legalModalDoc}
         onClose={() => setIsLegalModalOpen(false)}
         onAccept={() => {
-          setDeclarationTerms(true);
+          if (legalModalDoc?.docType === 'driver_terms') setTermsRead(true);
+          if (legalModalDoc?.docType === 'privacy_policy') setPrivacyRead(true);
           setIsLegalModalOpen(false);
         }}
       />
