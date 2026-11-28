@@ -33,6 +33,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { colors, spacing, borderRadius, shadows, typography } from '@/theme/tokens';
 import { supabase } from '@/services/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
+import { countryService } from '@/services/countryService';
 import {
   kycService,
   DriverKycProfile,
@@ -70,7 +71,8 @@ export default function DriverVerificationScreen() {
   const [hasDraft, setHasDraft] = useState(false);
 
   // Step 1: Personal (India 🇮🇳 & France 🇫🇷)
-  const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IN');
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>(countryService.getActiveCountrySync());
+  const isFrance = selectedCountry === 'FR';
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [email, setEmail] = useState('');
@@ -81,7 +83,7 @@ export default function DriverVerificationScreen() {
   // Step 2: Documents
   const [dlNumber, setDlNumber] = useState('');
   const [dlExpiry, setDlExpiry] = useState('');
-  const [nationalIdType, setNationalIdType] = useState('aadhaar');
+  const [nationalIdType, setNationalIdType] = useState(countryService.getActiveCountrySync() === 'FR' ? 'national_id' : 'aadhaar');
   const [nationalIdRaw, setNationalIdRaw] = useState('');
   const [dlFile, setDlFile] = useState<DocumentFile | null>(null);
   const [idFile, setIdFile] = useState<DocumentFile | null>(null);
@@ -101,7 +103,7 @@ export default function DriverVerificationScreen() {
   const [vehiclePhotoFile, setVehiclePhotoFile] = useState<DocumentFile | null>(null);
 
   // Step 4: Legal Declarations & Country Terms
-  const [isCountrySupported, setIsCountrySupported] = useState(true);
+  const [isCountrySupported, setIsCountrySupported] = useState(false);
   const [declarationTruth, setDeclarationTruth] = useState(false);
   const [declarationTerms, setDeclarationTerms] = useState(false);
   const [declarationLicenceInsurance, setDeclarationLicenceInsurance] = useState(false);
@@ -121,8 +123,12 @@ export default function DriverVerificationScreen() {
   const loadInitialData = useCallback(async () => {
     setLoading(true);
     try {
+      const market = await countryService.getActiveCountry();
+      setSelectedCountry(market);
       const p = await kycService.getDriverProfile();
-      setProfile(p);
+      setProfile(p.countryCode === market ? p : null);
+      setNationalIdType(market === 'FR' ? (p.countryCode === market && ['national_id', 'passport', 'residence_permit'].includes(p.nationalIdType || '') ? p.nationalIdType! : 'national_id') : (p.countryCode === market && p.nationalIdType ? p.nationalIdType : 'aadhaar'));
+      if (p.countryCode && p.countryCode !== market) return;
 
       if (authUser?.phone) setPhone(authUser.phone);
 
@@ -133,7 +139,7 @@ export default function DriverVerificationScreen() {
       if (p.city) setCity(p.city);
       if (p.drivingLicenseNumber) setDlNumber(p.drivingLicenseNumber);
       if (p.drivingLicenseExpiry) setDlExpiry(p.drivingLicenseExpiry);
-      if (p.nationalIdMasked) setNationalIdRaw(p.nationalIdMasked.replace(/[^0-9]/g, ''));
+      if (p.nationalIdMasked) setNationalIdRaw(p.nationalIdMasked.replace(/[^A-Z0-9]/gi, ''));
       if (p.vehicle?.make) setMake(p.vehicle.make);
       if (p.vehicle?.model) setModel(p.vehicle.model);
       if (p.vehicle?.year) setYear(p.vehicle.year.toString());
@@ -155,7 +161,7 @@ export default function DriverVerificationScreen() {
       }
 
       // Check country support for selected country
-      const supported = await legalService.isCountrySupported(p.countryCode || 'IN');
+      const supported = await legalService.isCountrySupported(market);
       setIsCountrySupported(supported);
     } finally {
       setLoading(false);
@@ -168,10 +174,11 @@ export default function DriverVerificationScreen() {
 
   // Update country support status whenever country changes
   useEffect(() => {
-    (async () => {
-      const supported = await legalService.isCountrySupported(selectedCountry);
-      setIsCountrySupported(supported);
-    })();
+    let active = true;
+    setIsCountrySupported(false);
+    setDeclarationTerms(false);
+    void legalService.isCountrySupported(selectedCountry).then(supported => { if (active) setIsCountrySupported(supported); });
+    return () => { active = false; };
   }, [selectedCountry]);
 
   // ─── File Pickers ──────────────────────────────────────────────────────────
@@ -478,7 +485,7 @@ export default function DriverVerificationScreen() {
   const handleDeleteRequest = () => {
     Alert.alert(
       'Request Account & Data Deletion',
-      'Under DPDPA 2023 & GDPR, your profile will be scheduled for permanent erasure within 30 days, subject to statutory tax and insurance audit compliance. Continue?',
+      isFrance ? 'Vous pouvez demander l’effacement de vos données au titre du RGPD, sous réserve des exceptions légales. Continuer ?' : 'Request deletion of your data, subject to applicable legal retention requirements. Continue?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -572,7 +579,7 @@ export default function DriverVerificationScreen() {
                 ? 'Your Government Driving License and private vehicle RC have been approved. You are licensed to offer empty carpool seats.'
                 : profile.status === 'rejected'
                 ? profile.rejectionReason || 'Please review your uploaded documents and resubmit.'
-                : 'Our safety compliance team is verifying your Driving Licence with RTO registries. Estimated turnaround: 24-48 hours.'}
+                : (isFrance ? 'Vos justificatifs sont en cours d’examen.' : 'Your submitted driving documents are under review.')}
             </Text>
 
             {/* Stepper progress for under_review */}
@@ -584,7 +591,7 @@ export default function DriverVerificationScreen() {
                 </View>
                 <View style={styles.stepperRow}>
                   <ActivityIndicator size="small" color="#0284C7" style={{ marginRight: 4 }} />
-                  <Text style={styles.stepperLabelActive}>2. Regional RTO Verification in Progress</Text>
+                  <Text style={styles.stepperLabelActive}>{isFrance ? '2. Vérification des justificatifs en cours' : '2. Regional RTO Verification in Progress'}</Text>
                 </View>
                 <View style={styles.stepperRow}>
                   <Ionicons name="ellipse-outline" size={18} color="#94A3B8" />
@@ -644,7 +651,7 @@ export default function DriverVerificationScreen() {
 
             <View style={styles.summaryItem}>
               <Text style={styles.summaryLabel}>Vehicle Plate</Text>
-              <Text style={styles.summaryValue}>{profile.vehicle?.registrationNumber} (White Plate)</Text>
+              <Text style={styles.summaryValue}>{profile.vehicle?.registrationNumber}{isFrance ? '' : ' (White Plate)'}</Text>
             </View>
 
             <View style={styles.summaryItem}>
@@ -654,7 +661,7 @@ export default function DriverVerificationScreen() {
 
             <View style={styles.summaryItem}>
               <Text style={styles.summaryLabel}>Terms Version Consented</Text>
-              <Text style={styles.summaryValue}>{profile.termsVersionAccepted || '1.0.0 (IN)'}</Text>
+              <Text style={styles.summaryValue}>{profile.termsVersionAccepted || '—'}</Text>
             </View>
           </View>
 
@@ -726,7 +733,7 @@ export default function DriverVerificationScreen() {
         <Ionicons name="sparkles" size={15} color="#059669" />
         <Text style={styles.freeDriverBannerText}>
           {selectedCountry === 'FR'
-            ? 'France • Modèle 10 % Commission / 90 % Conducteur • Acompte & Paiement Intégral'
+            ? 'France • Covoiturage avec partage des frais'
             : '100% Free Verification in India • Zero Subscription • 0% Commission'}
         </Text>
       </View>
@@ -738,53 +745,17 @@ export default function DriverVerificationScreen() {
             <Text style={styles.cardTitle}>1. Personal Information</Text>
             <Text style={styles.cardSub}>Details must match your official Government Driving Licence.</Text>
 
-            {/* Operating Jurisdiction (India & France) */}
-            <Text style={styles.inputLabel}>OPERATING JURISDICTION *</Text>
-            <View style={{ gap: 8, marginBottom: spacing.md }}>
-              <TouchableOpacity
-                style={[styles.indiaLockedCard, selectedCountry === 'IN' && { borderColor: '#10B981', backgroundColor: '#F0FDF4' }]}
-                onPress={() => setSelectedCountry('IN')}
-                activeOpacity={0.8}
-              >
-                <View style={styles.indiaLockedHeader}>
-                  <Text style={styles.indiaFlag}>🇮🇳</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.indiaLockedTitle}>India (Domestic Intercity Carpool)</Text>
-                    <Text style={styles.indiaLockedSub}>
-                      Motor Vehicles Act, 1988 • Section 66 Non-Commercial Cost Sharing
-                    </Text>
-                  </View>
-                  <View style={styles.indiaFreePill}>
-                    <Text style={styles.indiaFreePillText}>100% Free</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.indiaLockedCard, selectedCountry === 'FR' && { borderColor: '#10B981', backgroundColor: '#F0FDF4' }]}
-                onPress={() => setSelectedCountry('FR')}
-                activeOpacity={0.8}
-              >
-                <View style={styles.indiaLockedHeader}>
-                  <Text style={styles.indiaFlag}>🇫🇷</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.indiaLockedTitle}>France (Covoiturage Intercités)</Text>
-                    <Text style={styles.indiaLockedSub}>
-                      Code des transports Art. L. 3132-1 • 10 % Commission / 90 % Reversement Net
-                    </Text>
-                  </View>
-                  <View style={[styles.indiaFreePill, { backgroundColor: '#E0F2FE' }]}>
-                    <Text style={[styles.indiaFreePillText, { color: '#0284C7' }]}>Modèle 10/90</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+            <Text style={styles.inputLabel}>{isFrance ? 'PAYS D’ACTIVITÉ' : 'OPERATING JURISDICTION'}</Text>
+            <View style={styles.indiaLockedCard}>
+              <Text style={styles.indiaLockedTitle}>{isFrance ? 'France — Covoiturage avec partage des frais' : 'India — Community carpooling'}</Text>
+              <Text style={styles.indiaLockedSub}>{isFrance ? 'Code des transports — articles L. 3132-1 et R. 3132-1' : 'Indian market — applicable local transport rules'}</Text>
             </View>
 
             {/* Full Name */}
             <Text style={styles.inputLabel}>FULL NAME (AS ON ID) *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Rahul Sharma"
+              placeholder={isFrance ? 'ex. Camille Martin' : 'e.g. Rahul Sharma'}
               placeholderTextColor="#94A3B8"
               value={fullName}
               onChangeText={setFullName}
@@ -804,7 +775,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>VERIFIED MOBILE NUMBER (READ-ONLY) *</Text>
             <View style={styles.readOnlyInput}>
               <Ionicons name="lock-closed" size={14} color="#64748B" style={{ marginRight: 6 }} />
-              <Text style={styles.readOnlyText}>{phone || authUser?.phone || '+91 ••••••••••'}</Text>
+              <Text style={styles.readOnlyText}>{phone || authUser?.phone || (isFrance ? '+33 •••••••••' : '+91 ••••••••••')}</Text>
               <View style={styles.verifiedTag}>
                 <Ionicons name="checkmark-circle" size={12} color="#059669" />
                 <Text style={styles.verifiedTagText}>Auth Verified</Text>
@@ -815,7 +786,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>CONTACT EMAIL *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. rahul.sharma@example.com"
+              placeholder={isFrance ? 'ex. camille.martin@example.com' : 'e.g. rahul.sharma@example.com'}
               placeholderTextColor="#94A3B8"
               value={email}
               onChangeText={setEmail}
@@ -827,7 +798,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>RESIDENTIAL STREET ADDRESS *</Text>
             <TextInput
               style={[styles.textInput, { height: 60 }]}
-              placeholder="e.g. 42 Indiranagar, 100ft Road"
+              placeholder={isFrance ? 'ex. 12 rue de la République' : 'e.g. 42 Indiranagar, 100ft Road'}
               placeholderTextColor="#94A3B8"
               value={address}
               onChangeText={setAddress}
@@ -838,7 +809,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>CITY *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Bengaluru"
+              placeholder={isFrance ? 'ex. Lyon' : 'e.g. Bengaluru'}
               placeholderTextColor="#94A3B8"
               value={city}
               onChangeText={setCity}
@@ -862,7 +833,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>DRIVING LICENCE (DL) NUMBER *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. KA0120180012345"
+              placeholder={isFrance ? 'Numéro de permis de conduire' : 'e.g. KA0120180012345'}
               placeholderTextColor="#94A3B8"
               value={dlNumber}
               onChangeText={(t) => setDlNumber(t.toUpperCase())}
@@ -889,14 +860,14 @@ export default function DriverVerificationScreen() {
             {/* National ID Type */}
             <Text style={styles.inputLabel}>GOVERNMENT ID TYPE *</Text>
             <View style={styles.idTypeRow}>
-              {['aadhaar', 'passport', 'national_id'].map((t) => (
+              {(isFrance ? ['national_id', 'passport', 'residence_permit'] : ['aadhaar', 'passport', 'national_id']).map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.idTypeChip, nationalIdType === t && styles.idTypeChipActive]}
                   onPress={() => setNationalIdType(t)}
                 >
                   <Text style={[styles.idTypeChipText, nationalIdType === t && styles.idTypeChipTextActive]}>
-                    {t === 'aadhaar' ? 'Aadhaar (IN)' : t === 'passport' ? 'Passport' : 'Govt ID'}
+                    {isFrance ? (t === 'national_id' ? 'Carte d’identité' : t === 'passport' ? 'Passeport' : 'Titre de séjour') : (t === 'aadhaar' ? 'Aadhaar (IN)' : t === 'passport' ? 'Passport' : 'Govt ID')}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -906,12 +877,12 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>NATIONAL ID NUMBER (LAST 4 DIGITS STORED ONLY) *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Last 4 digits (8842) or 12 digits"
+              placeholder={isFrance ? '4 derniers caractères' : 'e.g. Last 4 digits (8842) or 12 digits'}
               placeholderTextColor="#94A3B8"
               value={nationalIdRaw}
               onChangeText={setNationalIdRaw}
-              keyboardType="number-pad"
-              maxLength={12}
+              keyboardType={isFrance ? 'default' : 'number-pad'}
+              maxLength={isFrance ? 4 : 12}
             />
             {nationalIdRaw.length >= 4 && (
               <Text style={styles.maskPreview}>
@@ -944,13 +915,13 @@ export default function DriverVerificationScreen() {
         {step === 3 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>3. Vehicle Information</Text>
-            <Text style={styles.cardSub}>Private White-Plate passenger vehicle only (commercial taxis prohibited).</Text>
+            <Text style={styles.cardSub}>{isFrance ? 'Véhicule utilisé pour un trajet personnel avec partage des frais, sans bénéfice.' : 'Private White-Plate passenger vehicle only (commercial taxis prohibited).'}</Text>
 
             {/* Make & Model */}
             <Text style={styles.inputLabel}>VEHICLE MAKE *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Maruti Suzuki, Hyundai, Honda"
+              placeholder={isFrance ? 'ex. Renault, Peugeot, Citroën' : 'e.g. Maruti Suzuki, Hyundai, Honda'}
               placeholderTextColor="#94A3B8"
               value={make}
               onChangeText={setMake}
@@ -959,7 +930,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>VEHICLE MODEL *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Swift, i20, Nexon, City"
+              placeholder={isFrance ? 'ex. Clio, 208, C3' : 'e.g. Swift, i20, Nexon, City'}
               placeholderTextColor="#94A3B8"
               value={model}
               onChangeText={setModel}
@@ -995,7 +966,7 @@ export default function DriverVerificationScreen() {
             <Text style={styles.inputLabel}>REGISTRATION NUMBER (PLATE) *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. KA01AB1234 (White Plate)"
+              placeholder={isFrance ? 'ex. AA-123-BB' : 'e.g. KA01AB1234 (White Plate)'}
               placeholderTextColor="#94A3B8"
               value={plateNumber}
               onChangeText={(t) => setPlateNumber(t.toUpperCase())}
@@ -1088,7 +1059,7 @@ export default function DriverVerificationScreen() {
               <Text style={styles.reviewRow}>DOB: <Text style={styles.reviewRowBold}>{dateOfBirth}</Text></Text>
               <Text style={styles.reviewRow}>Phone: <Text style={styles.reviewRowBold}>{phone}</Text></Text>
               <Text style={styles.reviewRow}>Address: <Text style={styles.reviewRowBold}>{address}, {city}</Text></Text>
-              <Text style={styles.reviewRow}>Jurisdiction: <Text style={styles.reviewRowBold}>India 🇮🇳 (100% Free Model)</Text></Text>
+              <Text style={styles.reviewRow}>Jurisdiction: <Text style={styles.reviewRowBold}>{isFrance ? 'France — Covoiturage' : 'India 🇮🇳 (100% Free Model)'}</Text></Text>
             </View>
 
             {/* Summary Section 2: Documents */}
@@ -1114,7 +1085,7 @@ export default function DriverVerificationScreen() {
                 </TouchableOpacity>
               </View>
               <Text style={styles.reviewRow}>Vehicle: <Text style={styles.reviewRowBold}>{make} {model} ({year})</Text></Text>
-              <Text style={styles.reviewRow}>Plate: <Text style={styles.reviewRowBold}>{plateNumber} (White Plate)</Text></Text>
+              <Text style={styles.reviewRow}>Plate: <Text style={styles.reviewRowBold}>{plateNumber}{isFrance ? '' : ' (White Plate)'}</Text></Text>
               <Text style={styles.reviewRow}>Seats: <Text style={styles.reviewRowBold}>{seatCount} passenger seats</Text></Text>
               <Text style={styles.reviewRow}>Insurance Valid: <Text style={styles.reviewRowBold}>{insuranceExpiry}</Text></Text>
             </View>
@@ -1126,7 +1097,7 @@ export default function DriverVerificationScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.countryBlockedTitle}>We are not yet operating in your country</Text>
                   <Text style={styles.countryBlockedSub}>
-                    NEXORA RIDE does not currently support driver operations in {selectedCountry}. Driver submission is blocked until local regulatory terms are formally approved.
+                    {isFrance ? 'Les inscriptions de conducteurs sont bloquées tant que les conditions françaises ne sont pas approuvées.' : 'Driver submission is blocked until local regulatory terms are formally approved.'}
                   </Text>
                 </View>
               </View>
@@ -1167,7 +1138,7 @@ export default function DriverVerificationScreen() {
                     <Text style={styles.legalLink} onPress={() => handleOpenTerms('privacy_policy')}>
                       Privacy Policy
                     </Text>{' '}
-                    for India.
+                    {isFrance ? 'pour la France.' : 'for India.'}
                   </Text>
                 </TouchableOpacity>
 
@@ -1181,7 +1152,7 @@ export default function DriverVerificationScreen() {
                     {declarationLicenceInsurance && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.
+                    {isFrance ? 'Je confirme disposer d’un permis valable en France, d’une assurance adaptée et du contrôle technique requis, le cas échéant.' : 'I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.'}
                   </Text>
                 </TouchableOpacity>
               </View>
