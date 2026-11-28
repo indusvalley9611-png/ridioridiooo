@@ -82,7 +82,7 @@ async function run() {
         }));
         const welcomeStarted = Date.now();
         await page.goto(origin + '/');
-        const guestEntry = page.getByText('Explore without sign in instead', { exact: true }).first();
+        const guestEntry = page.getByText('Explore as guest', { exact: true }).first();
         await guestEntry.waitFor({ state: 'visible' });
         await page.waitForURL(url => url.pathname === '/welcome');
         const welcomeReadyMs = Date.now() - welcomeStarted;
@@ -92,7 +92,19 @@ async function run() {
         assert.equal(await page.getByRole('button', { name: 'Skip onboarding', exact: true }).count(), 0);
         await page.reload();
         await guestEntry.waitFor({ state: 'visible' });
+        await page.getByRole('heading', { name: 'Welcome to YANA', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Send verification code', exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByRole('textbox', { name: 'Invite code (optional)', exact: true }).count(), 0);
+        await page.getByRole('button', { name: 'Add invite code (optional)', exact: true }).click();
+        const invite = page.getByRole('textbox', { name: 'Invite code (optional)', exact: true });
+        await invite.fill('TEST');
+        assert.equal(await invite.inputValue(), 'TEST');
+        await invite.fill('');
+        await page.reload();
+        await guestEntry.waitFor({ state: 'visible' });
         await capture('entry-login');
+        console.log('PASS branded registration and optional invite expansion at ' + viewport.width + 'px');
         const guestStarted = Date.now();
         await guestEntry.click();
         await pickupButton.waitFor({ state: 'visible' });
