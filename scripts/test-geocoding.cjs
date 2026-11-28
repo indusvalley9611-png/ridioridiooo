@@ -12,6 +12,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 
 const calls = [];
+let providerDown = false;
 const feature = (name, countrycode, osm_key, osm_value, longitude, latitude, city) => ({
   type: 'Feature',
   geometry: { coordinates: [longitude, latitude] },
@@ -32,6 +33,7 @@ const answers = {
   ],
 };
 const fetchMock = async (url) => {
+  if (providerDown) return { ok: false, status: 503 };
   const parsed = new URL(url);
   calls.push(parsed);
   if (parsed.hostname === 'nominatim.openstreetmap.org') {
@@ -69,6 +71,11 @@ vm.runInNewContext(compiled, {
 
 async function main() {
   const geocoder = new moduleStub.exports.RealGeocodingProvider();
+  providerDown = true;
+  await assert.rejects(geocoder.searchPlaces('Presidency University Hostel', 'IN'), /temporarily unavailable/);
+  providerDown = false;
+  const recovered = await geocoder.searchPlaces('Presidency University Hostel', 'IN');
+  assert.equal(recovered[0].name, 'Presidency University Hostel', 'Provider failures must not be cached as empty results');
   const hostel = await geocoder.searchPlaces('presidency university girls and boys hostel', 'IN');
   assert.equal(hostel[0].name, 'Presidency University Hostel');
   assert.equal(hostel[0].category, 'amenity');

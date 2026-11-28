@@ -297,7 +297,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
         liveResults = await this.searchIndia(trimmed);
       }
     } catch {
-      // Live search failed, rely on local matches
+      if (!localMatches.length) throw new Error('Location search is temporarily unavailable. Please retry.');
+      return localMatches;
     }
 
     // 3. Combine and Deduplicate
@@ -310,7 +311,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const deduplicated = this.deduplicatePlaces(merged, targetCountry);
 
     // Cache the top results
-    this.queryCache.set(cacheKey, deduplicated);
+    if (deduplicated.length) this.queryCache.set(cacheKey, deduplicated);
     return deduplicated;
   }
 
@@ -469,7 +470,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
     try {
       results.push(...await this.queryPhoton(query, 'IN'));
     } catch {
-      // Keep PIN matches during a Photon outage.
+      if (!results.length) throw new Error('Location search is temporarily unavailable. Please retry.');
+      return results;
     }
 
     // Provider 3: Intelligent Query Relaxation (if 0 results found for long/descriptive query)
@@ -616,9 +618,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2800);
 
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
-
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!res.ok) throw new Error('Location search provider unavailable');
     if (res.ok) {
       const data = await res.json();
       if (data && Array.isArray(data.features)) {
@@ -633,8 +639,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
           // Strict country code check
           const countryMatch =
             targetCountry === 'IN'
-              ? props.countrycode === 'IN' || props.country === 'India'
-              : props.countrycode === 'FR' || props.country === 'France';
+              ? String(props.countrycode || '').toUpperCase() === 'IN' || props.country === 'India'
+              : String(props.countrycode || '').toUpperCase() === 'FR' || props.country === 'France';
 
           if (!countryMatch) continue;
 

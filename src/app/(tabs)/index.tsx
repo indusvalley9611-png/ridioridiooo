@@ -145,6 +145,8 @@ export default function HomeScreen() {
   const [modalSearchQuery, setModalSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlaceSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchSequence = useRef(0);
   const [recentList, setRecentList] = useState<RecentSearch[]>([]);
 
   // Operating Country ('IN' | 'FR')
@@ -265,7 +267,10 @@ export default function HomeScreen() {
 
   // Live Location Search
   const handleQueryChange = useCallback((text: string) => {
+    const sequence = ++searchSequence.current;
     setModalSearchQuery(text);
+    setSearchError('');
+    setSearchResults([]);
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
     if (!text.trim()) {
@@ -279,11 +284,11 @@ export default function HomeScreen() {
     debounceTimer.current = setTimeout(async () => {
       try {
         const results = await geocoder.searchPlaces(text, activeCountry);
-        setSearchResults(results);
+        if (sequence === searchSequence.current) setSearchResults(results);
       } catch {
-        // Fallback
+        if (sequence === searchSequence.current) setSearchError('Location search is temporarily unavailable. Please retry.');
       } finally {
-        setIsSearching(false);
+        if (sequence === searchSequence.current) setIsSearching(false);
       }
     }, DEBOUNCE_MS);
   }, [activeCountry]);
@@ -755,15 +760,16 @@ export default function HomeScreen() {
               !isSearching && modalSearchQuery ? (
                 <View style={styles.emptyList}>
                   <Text style={styles.emptyListText}>
-                    {activeCountry === 'FR'
+                    {searchError || (activeCountry === 'FR'
                       ? `Aucun lieu trouvé pour "${modalSearchQuery}"`
-                      : `No locations found for "${modalSearchQuery}"`}
+                      : `No locations found for "${modalSearchQuery}"`)}
                   </Text>
                   <Text style={styles.emptyListSub}>
-                    {activeCountry === 'FR'
+                    {searchError ? 'The search service did not respond. This does not mean the place is missing.' : activeCountry === 'FR'
                       ? 'Vérifiez l\'orthographe ou tapez un code postal ou une commune voisine.'
                       : 'Check spelling or search for nearby district, town, or PIN code.'}
                   </Text>
+                  {searchError ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry location search" onPress={() => handleQueryChange(modalSearchQuery)}><Text style={styles.emptyListText}>Retry search</Text></TouchableOpacity> : null}
                 </View>
               ) : undefined
             }
