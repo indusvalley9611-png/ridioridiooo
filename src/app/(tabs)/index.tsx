@@ -36,7 +36,7 @@ import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/t
 import { countryService, type CountryCode } from '@/services/countryService';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 150;
+const DEBOUNCE_MS = 450; // avoid flooding the shared provider with intermediate keystrokes
 
 // ── Date Formatting Helpers & Constants ──
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -227,9 +227,6 @@ export default function HomeScreen() {
       const address = await geocoder.reverseGeocode(coordinates, market).catch(() => null);
       if (!address) throw new Error('Choose your pickup manually. The address could not be verified.');
       const resolved: ResolvedLocation = {
-        placeId: `gps-${coordinates.latitude}-${coordinates.longitude}`,
-        name: 'Current location',
-        address: `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}`,
         ...address,
         coordinates,
         countryCode: market,

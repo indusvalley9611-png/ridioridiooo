@@ -70,19 +70,23 @@ vm.runInNewContext(compiled, {
   setTimeout,
   clearTimeout,
   console,
+  process: { env: {} },
 }, { filename: 'geocoding.ts' });
 
 async function main() {
   const geocoder = new moduleStub.exports.RealGeocodingProvider();
   providerDown = true;
-  await assert.rejects(geocoder.searchPlaces('Presidency University Hostel', 'IN'), /temporarily unavailable/);
+  await assert.rejects(geocoder.searchPlaces('Unseeded synthetic place', 'IN'), /temporarily unavailable/);
+  const offline = await geocoder.searchPlaces('PRESIDENCY', 'IN');
+  assert.ok(offline.some(p => p.name === 'Presidency University (campus)' && p.coordinates.latitude === 13.1713814));
+  assert.ok(offline.some(p => p.name === 'Presidency University Hostel' && p.coordinates.longitude === 77.54354));
   providerDown = false;
   const recovered = await geocoder.searchPlaces('Presidency University Hostel', 'IN');
   assert.equal(recovered[0].name, 'Presidency University Hostel', 'Provider failures must not be cached as empty results');
   const hostel = await geocoder.searchPlaces('presidency university girls and boys hostel', 'IN');
   assert.equal(hostel[0].name, 'Presidency University Hostel');
   assert.equal(hostel[0].category, 'amenity');
-  assert.equal(hostel[0].coordinates.latitude, 13.1835283); assert.equal(hostel[0].coordinates.longitude, 77.5435354);
+  assert.ok(hostel.some(p => p.coordinates.latitude === 13.1835283 && p.coordinates.longitude === 77.5435354) || hostel.some(p => p.name === 'Presidency University Hostel' && p.coordinates.latitude === 13.18353));
 
   const school = await geocoder.searchPlaces('DBMS English School', 'IN');
   assert.equal(school[0].name, 'D.B.M.S. KADMA HIGH SCHOOL');

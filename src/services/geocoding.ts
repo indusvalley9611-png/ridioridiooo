@@ -75,6 +75,11 @@ function getRelaxedQueries(rawQuery: string): string[] {
 // ─── BUILT-IN GEOGRAPHICAL SEED DATA (0ms Instant Pre-Render) ───────────────
 
 export const INDIA_SEED_LOCATIONS: PlaceSuggestion[] = [
+  // Verified campus reference points (not claimed to be exact pickup gates).
+  // University contact page campus map center: https://presidencyuniversity.in/contact
+  { placeId: 'in-verified-presidency-bengaluru-campus', name: 'Presidency University (campus)', address: 'Rajanukunte, Yelahanka, Bengaluru, Karnataka 560119, India — campus reference, confirm exact pickup on map', coordinates: { latitude: 13.1713814, longitude: 77.5337984 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', district: 'Bengaluru Urban', postcode: '560119', category: 'amenity' },
+  // OSM way 1303226384 centroid, https://mapcarta.com/W1303226384 (OSM contributors, ODbL).
+  { placeId: 'in-osm-way-1303226384', name: 'Presidency University Hostel', address: 'Near Adde Vishwanathapura Lake, Bengaluru North, Karnataka, India — mapped building, confirm exact entrance', coordinates: { latitude: 13.18353, longitude: 77.54354 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', district: 'Bengaluru Urban', category: 'amenity' },
   // ── States & Union Territories (36) ──
   { placeId: 'in-state-ka', name: 'Karnataka', address: 'State in South India', coordinates: { latitude: 15.3173, longitude: 75.7139 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', category: 'state' },
   { placeId: 'in-state-mh', name: 'Maharashtra', address: 'State in West India', coordinates: { latitude: 19.7515, longitude: 75.7139 }, isDemo: false, countryCode: 'IN', state: 'Maharashtra', category: 'state' },
@@ -241,6 +246,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
   // In-memory query result cache: key = `${countryCode}:${normalizedQuery}`
   private queryCache = new Map<string, PlaceSuggestion[]>();
+  private pendingSearches = new Map<string, Promise<PlaceSuggestion[]>>();
 
   // In-memory resolved location cache: key = placeId
   private placeCache = new Map<string, ResolvedLocation>();
@@ -285,7 +291,15 @@ export class RealGeocodingProvider implements GeocodingProvider {
       return this.queryCache.get(cacheKey)!;
     }
 
-    // 1. Instant 0ms Local Matching from Seed Data
+    const pending = this.pendingSearches.get(cacheKey);
+    if (pending) return pending;
+    const request = this.fetchSearchResults(trimmed, targetCountry, cacheKey);
+    this.pendingSearches.set(cacheKey, request);
+    try { return await request; } finally { this.pendingSearches.delete(cacheKey); }
+  }
+
+  private async fetchSearchResults(trimmed: string, targetCountry: CountryCode, cacheKey: string): Promise<PlaceSuggestion[]> {
+    // 1. Instant local matching from seed data
     const localMatches = this.findLocalMatches(trimmed, targetCountry);
 
     // 2. Fetch Live Country-Specific Results
@@ -345,7 +359,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
         normName.includes(normalized) ||
         normAddr.includes(normalized) ||
         normState.includes(normalized) ||
-        normDistrict.includes(normalized)
+        normDistrict.includes(normalized) ||
+        (country === 'IN' && normalized.split(/\s+/).length > 1 && normalized.split(/\s+/).every(word => (normName + ' ' + normAddr).includes(word)))
       ) {
         containsMatches.push(item);
       }
@@ -613,10 +628,14 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const results: PlaceSuggestion[] = [];
     const encoded = encodeURIComponent(query.trim());
     const lang = targetCountry === 'FR' ? 'fr' : 'en';
-    const url = `https://photon.komoot.io/api/?q=${encoded}&lang=${lang}&countrycode=${targetCountry}&limit=20`;
+    // Optional owner-managed Photon-compatible server; demo remains a development fallback.
+    const configuredIndia = process.env.EXPO_PUBLIC_INDIA_PHOTON_URL?.trim();
+    const baseUrl = targetCountry === 'IN' && configuredIndia && /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_-]*)?$/i.test(configuredIndia) ? configuredIndia.replace(/\/+$/, '') : 'https://photon.komoot.io';
+    const url = `${baseUrl}/api/?q=${encoded}&lang=${lang}&countrycode=${targetCountry}&limit=20`;
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2800);
+    // Photon permits a server query time of up to seven seconds by default.
+    const timeout = setTimeout(() => controller.abort(), targetCountry === 'IN' ? 8500 : 2800);
 
     let res: Response;
     try {

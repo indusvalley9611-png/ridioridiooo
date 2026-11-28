@@ -37,7 +37,7 @@ import { triggerHaptic } from '@/utils/haptics';
 import { SmartMap } from '@/components/map/SmartMap';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 180; // Optimal balance for responsiveness and API rate-limits
+const DEBOUNCE_MS = 450; // reduce shared-provider load
 
 type ActiveField = 'pickup' | 'destination';
 
