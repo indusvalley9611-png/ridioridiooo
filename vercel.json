@@ -70,7 +70,8 @@
       "codex/phase5-launch-readiness": false,
       "codex/phase6-performance": false,
       "codex/phase7-privacy-release": false,
-      "codex/phase7-integrated-release": false
+      "codex/phase7-integrated-release": false,
+      "codex/yana-transparent-logo": false
     }
   }
 }
