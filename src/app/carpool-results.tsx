@@ -19,12 +19,12 @@ import {
   FlatList,
   TouchableOpacity,
   ScrollView,
-  Animated,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LoadingPlaceholderGroup, LoadingRing } from '@/components/common/PremiumLoading';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
 import type { CarpoolRide } from '@/models/carpool';
@@ -47,21 +47,8 @@ function getInitials(name: string): string {
 
 // ─── Skeleton Loader ─────────────────────────────────────────────────────────
 function RideCardSkeleton() {
-  const [opacity] = useState(() => new Animated.Value(0.3));
-
-  useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.3, duration: 700, useNativeDriver: true }),
-      ])
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [opacity]);
-
   return (
-    <Animated.View style={[skStyles.card, { opacity }]}>
+    <View style={skStyles.card}>
       <View style={skStyles.topRow}>
         <View style={skStyles.avatar} />
         <View style={skStyles.nameBlock}>
@@ -87,7 +74,7 @@ function RideCardSkeleton() {
         <View style={skStyles.chip} />
         <View style={skStyles.chip} />
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -528,9 +515,15 @@ export default function CarpoolResultsScreen() {
       {/* ── Main Content ── */}
       {isLoading ? (
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-          <RideCardSkeleton />
-          <RideCardSkeleton />
-          <RideCardSkeleton />
+          <View accessibilityRole="progressbar" accessibilityLabel="Finding available rides" accessibilityState={{ busy: true }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+            <LoadingRing size={20} />
+            <Text style={{ color: '#526174', fontSize: 14 }}>Finding available rides</Text>
+          </View>
+          <LoadingPlaceholderGroup>
+            <RideCardSkeleton />
+            <RideCardSkeleton />
+            <RideCardSkeleton />
+          </LoadingPlaceholderGroup>
         </ScrollView>
       ) : loadError ? (
         <View style={styles.emptyContainer}>

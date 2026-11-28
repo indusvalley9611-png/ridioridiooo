@@ -90,8 +90,14 @@ class AuthService {
 
   async sendOtp(rawPhone: string, countryCode = '+91'): Promise<SendOtpResult> {
     const phone = this.formatPhone(rawPhone, countryCode);
-    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone)) {
-      return { success: false, message: 'Phone verification is unavailable or the mobile number is invalid.' };
+    if (!/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone)) {
+      return { success: false, message: 'Enter a valid mobile number for the selected country.' };
+    }
+    if (process.env.EXPO_PUBLIC_APP_ENV === 'staging') {
+      return { success: false, message: 'SMS verification is disabled in this test preview. Explore without signing in instead.' };
+    }
+    if (!isSupabaseConfigured()) {
+      return { success: false, message: 'Phone verification is temporarily unavailable. Explore without signing in or try again later.' };
     }
     try {
       const { error } = await supabase.auth.signInWithOtp({ phone });
@@ -104,7 +110,13 @@ class AuthService {
 
   async verifyOtp(rawPhone: string, enteredCode: string, userName?: string, countryCode = '+91'): Promise<VerifyOtpResult> {
     const phone = this.formatPhone(rawPhone, countryCode);
-    if (!isSupabaseConfigured() || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone) || !/^\d{6}$/.test(enteredCode.trim())) {
+    if (process.env.EXPO_PUBLIC_APP_ENV === 'staging') {
+      return { verified: false, error: 'SMS verification is disabled in this test preview.' };
+    }
+    if (!isSupabaseConfigured()) {
+      return { verified: false, error: 'Phone verification is temporarily unavailable. Please try again later.' };
+    }
+    if (!/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(phone) || !/^\d{6}$/.test(enteredCode.trim())) {
       return { verified: false, error: 'Enter a valid mobile number and SMS verification code.' };
     }
     let verifiedSession = false;

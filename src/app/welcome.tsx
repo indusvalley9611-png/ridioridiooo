@@ -32,6 +32,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { BrandLogo } from '@/components/common/BrandLogo';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 import { colors, spacing, borderRadius, shadows } from '@/theme/tokens';
 import { validateIndianMobileNumber } from '@/utils/validation';
 import { authService } from '@/services/authService';
@@ -42,22 +44,6 @@ import { kycService } from '@/services/kycService';
 import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
-
-// Preserve visible keyboard focus across web forms; never globally suppress it.
-if (Platform.OS === 'web' && typeof document !== 'undefined') {
-  const styleId = 'nexora-keyboard-focus';
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement('style');
-    style.id = styleId;
-    style.textContent = `
-      :where(input, textarea, select, button, [role="button"], a):focus-visible {
-        outline: 2px solid #0284C7 !important;
-        outline-offset: 2px !important;
-      }
-    `;
-    document.head.appendChild(style);
-  }
-}
 
 type TextInputKeyPressEventData = { key: string };
 
@@ -88,6 +74,7 @@ export default function WelcomeScreen() {
   const [emailAddress, setEmailAddress] = useState('');
   const [channel, setChannel] = useState<OtpChannel>(EMAIL_OTP_ENABLED ? 'email' : 'sms');
   const [inviteCode, setInviteCode] = useState('');
+  const [inviteExpanded, setInviteExpanded] = useState(false);
 
   const [focusedField, setFocusedField] = useState<'name' | 'phone' | 'email' | 'invite' | null>(null);
 
@@ -295,24 +282,15 @@ export default function WelcomeScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ─── Top Avatar Icon ─── */}
-          <View style={styles.avatarHeaderArea}>
-            <View style={styles.avatarCircleOuter}>
-              <View style={styles.avatarCircleInner}>
-                <Ionicons name="person-outline" size={32} color="#10B981" />
-              </View>
-            </View>
-          </View>
-
-          {/* ─── Main Card ─── */}
           <View style={styles.mainCard}>
+            <View style={styles.brandHeader}><BrandLogo variant="light" size="sm" showTagline={false} /></View>
             {step === 'details' ? (
               <>
                 {/* Title */}
                 <View style={styles.titleSection}>
-                  <Text style={styles.headline}>One last thing</Text>
+                  <Text style={styles.headline} accessibilityRole="header">Welcome to YANA</Text>
                   <Text style={styles.subheadline}>
-                    {EMAIL_OTP_ENABLED ? 'Verify your email or mobile number to sign in' : 'Verify your phone number to book and offer rides'}
+                    {EMAIL_OTP_ENABLED ? 'Sign in or create your account with a verification code.' : 'Sign in or create your account.'}
                   </Text>
                 </View>
 
@@ -327,6 +305,7 @@ export default function WelcomeScreen() {
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Full name *</Text>
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.inputWrapper,
                       focusedField === 'name' && styles.inputWrapperFocused,
@@ -335,7 +314,7 @@ export default function WelcomeScreen() {
                     <TextInput
                       style={styles.textInput}
                       placeholder={selectedCountryCode === 'FR' ? 'ex. Jean Dupont' : 'e.g. Rahul Sharma'}
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#526174"
                       accessibilityLabel="Full name"
                       value={fullName}
                       onChangeText={(t) => {
@@ -446,8 +425,8 @@ export default function WelcomeScreen() {
                 {channel === 'email' ? (
                   <View style={styles.fieldGroup}>
                     <Text style={styles.fieldLabel}>Email address *</Text>
-                    <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
-                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#94A3B8" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
+                    <View testID="rounded-input-shell" style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
+                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#526174" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
                     </View>
                     <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
                   </View>
@@ -456,6 +435,7 @@ export default function WelcomeScreen() {
                   <Text style={styles.fieldLabel}>Mobile number *</Text>
                   {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride&apos;s driver can see it for trip coordination.</Text>}
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.phoneInputRow,
                       focusedField === 'phone' && styles.inputWrapperFocused,
@@ -467,7 +447,7 @@ export default function WelcomeScreen() {
                     <TextInput
                       style={styles.phoneTextInput}
                       placeholder={selectedCountryCode === 'FR' ? '6 12 34 56 78' : '98765 43210'}
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#526174"
                       value={phoneNumber}
                       onChangeText={handlePhoneChange}
                       onFocus={() => setFocusedField('phone')}
@@ -480,10 +460,11 @@ export default function WelcomeScreen() {
                 </View>
 
 
-                {/* 4. Invite code */}
+                {inviteExpanded ? (
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Invite code (optional)</Text>
                   <View
+                    testID="rounded-input-shell"
                     style={[
                       styles.inputWrapper,
                       focusedField === 'invite' && styles.inputWrapperFocused,
@@ -491,8 +472,8 @@ export default function WelcomeScreen() {
                   >
                     <TextInput
                       style={styles.textInput}
-                      placeholder="If a friend invited you"
-                      placeholderTextColor="#94A3B8"
+                      placeholder="Enter invite code"
+                      placeholderTextColor="#526174"
                       accessibilityLabel="Invite code (optional)"
                       value={inviteCode}
                       onChangeText={setInviteCode}
@@ -502,25 +483,32 @@ export default function WelcomeScreen() {
                     />
                   </View>
                 </View>
+                ) : (
+                  <TouchableOpacity style={styles.inviteToggle} accessibilityRole="button" accessibilityLabel="Add invite code (optional)" accessibilityState={{ expanded: false }} onPress={() => setInviteExpanded(true)}>
+                    <Ionicons name="add-circle-outline" size={18} color="#075D59" />
+                    <Text style={styles.inviteToggleText}>Add invite code (optional)</Text>
+                  </TouchableOpacity>
+                )}
 
                 {/* Save and Continue Button */}
                 <TouchableOpacity
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleSaveAndContinue}
                   accessibilityRole="button"
+                  accessibilityLabel={isLoading ? "Sending verification" : "Send verification code"}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
                   <Text style={styles.saveBtnText}>
-                    {isLoading ? 'Sending verification...' : 'Save and continue'}
+                    {isLoading ? 'Sending verification...' : 'Send verification code'}
                   </Text>
-                  <Ionicons name="arrow-forward" size={18} color="#0A2500" />
+                  {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
 
                 {/* Privacy Reassurance Note */}
                 <Text style={styles.privacyNote}>
-                  {channel === 'email' ? 'Your email is used to verify access to your account.' : 'Your mobile number is used for account verification.'}
+                  {channel === 'email' ? 'Your email is used to verify access to your account.' : 'Your number is used for verification.'}
                 </Text>
 
                 {/* Explore Instead */}
@@ -530,14 +518,14 @@ export default function WelcomeScreen() {
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.signOutLinkText}>Explore without sign in instead</Text>
+                  <Text style={styles.signOutLinkText}>Explore as guest</Text>
                 </TouchableOpacity>
               </>
             ) : (
               /* ─── Step 2: OTP Verification Screen ─── */
               <>
                 <View style={styles.titleSection}>
-                  <Text style={styles.headline}>Enter verification code</Text>
+                  <Text style={styles.headline} accessibilityRole="header">Verify your account</Text>
                   <Text style={styles.subheadline}>
                     {channel === 'email' ? `Check your email: ${emailAddress.trim()}` : `Code sent via SMS to ${selectedCountry.phoneCode} ${phoneNumber}`}
                   </Text>
@@ -576,6 +564,7 @@ export default function WelcomeScreen() {
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleVerifyOtp}
                   accessibilityRole="button"
+                  accessibilityLabel={isLoading ? "Verifying" : "Verify & Continue"}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
@@ -583,7 +572,7 @@ export default function WelcomeScreen() {
                   <Text style={styles.saveBtnText}>
                     {isLoading ? 'Verifying...' : 'Verify & Continue'}
                   </Text>
-                  <Ionicons name="checkmark-circle" size={18} color="#0A2500" />
+                  {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
 
                 {/* Resend row */}
@@ -614,7 +603,7 @@ export default function WelcomeScreen() {
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.signOutLinkText}>Explore without sign in instead</Text>
+                  <Text style={styles.signOutLinkText}>Explore as guest</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -628,44 +617,22 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   keyboardContainer: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
     paddingHorizontal: 20,
     paddingTop: 24,
-    paddingBottom: 40,
+    paddingBottom: 24,
     alignItems: 'center',
   },
-  avatarHeaderArea: {
-    marginBottom: 20,
-    alignItems: 'center',
-  },
-  avatarCircleOuter: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: '#ECFDF5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#A7F3D0',
-  },
-  avatarCircleInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
+  brandHeader: { alignItems: 'center', marginBottom: 12 },
+  inviteToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 4, alignSelf: 'flex-start' },
+  inviteToggleText: { color: '#075D59', fontSize: 14, fontWeight: '600' },
   mainCard: {
     width: '100%',
     maxWidth: 420,
@@ -673,27 +640,31 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     paddingHorizontal: 20,
     paddingVertical: 24,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 3,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#DCE6E3',
+    shadowColor: '#102A3A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 16,
+    elevation: 2,
   },
   titleSection: {
-    marginBottom: 20,
+    marginBottom: 22,
+    alignItems: 'center',
   },
   headline: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.4,
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#102A3A',
+    letterSpacing: -0.6,
+    textAlign: 'center',
   },
   subheadline: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4,
+    fontSize: 15,
+    color: '#526174',
+    marginTop: 6,
+    lineHeight: 21,
+    textAlign: 'center',
   },
   errorBanner: {
     flexDirection: 'row',
@@ -717,24 +688,22 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#334155',
-    marginBottom: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#102A3A',
+    marginBottom: 7,
   },
   inputWrapper: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
+    borderColor: '#AABCBF',
+    borderRadius: 12,
     paddingHorizontal: 14,
-    height: 48,
+    height: 50,
     justifyContent: 'center',
   },
   inputWrapperFocused: {
-    borderColor: '#10B981',
+    borderColor: '#075D59',
     backgroundColor: '#FFFFFF',
   },
   textInput: {
@@ -747,12 +716,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
+    borderColor: '#AABCBF',
+    borderRadius: 12,
     paddingHorizontal: 14,
-    height: 48,
+    height: 50,
   },
   countryPickerLeft: {
     flexDirection: 'row',
@@ -809,14 +778,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: '#AABCBF',
     gap: 12,
   },
   countryModalItemActive: {
     backgroundColor: '#F0FDF4',
-    borderColor: '#10B981',
+    borderColor: '#075D59',
   },
   countryModalFlag: {
     fontSize: 22,
@@ -843,11 +812,11 @@ const styles = StyleSheet.create({
   phoneInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    height: 48,
+    borderColor: '#AABCBF',
+    borderRadius: 12,
+    height: 50,
     overflow: 'hidden',
   },
   phoneCodeBoxFixed: {
@@ -876,24 +845,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#C7F36B',
-    borderRadius: 16,
-    height: 50,
-    marginTop: 8,
-    shadowColor: '#C7F36B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    backgroundColor: '#075D59',
+    borderRadius: 12,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    marginTop: 4,
   },
   btnDisabled: {
     opacity: 0.6,
   },
   saveBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0A2500',
-    letterSpacing: -0.2,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
   },
   privacyNote: {
     fontSize: 11.5,
@@ -903,12 +868,14 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   signOutLink: {
-    marginTop: 18,
+    marginTop: 6,
+    minHeight: 44,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   signOutLinkText: {
-    fontSize: 13,
-    color: '#64748B',
+    fontSize: 14,
+    color: '#075D59',
     fontWeight: '600',
   },
   fallbackOtpCard: {
@@ -939,15 +906,18 @@ const styles = StyleSheet.create({
   otpRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 6,
     marginVertical: 18,
   },
   otpBox: {
-    width: 44,
+    flex: 1,
+    minWidth: 0,
+    maxWidth: 48,
     height: 52,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: '#AABCBF',
+    backgroundColor: '#FFFFFF',
     fontSize: 22,
     fontWeight: '700',
     color: '#0F172A',
@@ -960,7 +930,7 @@ const styles = StyleSheet.create({
     lineHeight: 52,
   },
   otpBoxFilled: {
-    borderColor: '#10B981',
+    borderColor: '#075D59',
     backgroundColor: '#FFFFFF',
   },
   otpBoxError: {
@@ -987,6 +957,6 @@ const styles = StyleSheet.create({
   resendTimer: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#526174',
   },
 });

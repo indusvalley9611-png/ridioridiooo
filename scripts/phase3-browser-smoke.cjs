@@ -56,6 +56,21 @@ async function run() {
           console.log('ACCESSIBILITY SCAN ' + label + ': ' + report.passes.length + ' rules passed; ' + report.violations.length + ' failed; ' + report.incomplete.length + ' require manual review');
         }
       }
+        async function assertRoundedFocus(field) {
+          const focus = await field.evaluate(el => {
+            const shell = el.closest('[data-testid="rounded-input-shell"]');
+            if (!shell) throw new Error('Missing input shell');
+            const inner = getComputedStyle(el);
+            const outer = getComputedStyle(shell);
+            return { focused: document.activeElement === el, inner: inner.outlineStyle,
+              outer: outer.outlineStyle, outerWidth: parseFloat(outer.outlineWidth),
+              radius: parseFloat(outer.borderTopLeftRadius) };
+          });
+          assert.ok(focus.focused, 'Editable field must retain focus');
+          assert.equal(focus.inner, 'none', 'Unexpected duplicate rectangular input outline');
+          assert.equal(focus.outer, 'solid', 'Missing accessible outer focus indicator');
+          assert.ok(focus.outerWidth >= 2 && focus.radius > 0, 'Outer focus must be visible and rounded');
+        }
       try {
         // Approved homepage: exercise actual controls, not a flattened mockup.
         await context.grantPermissions(['geolocation'], { origin });
@@ -66,18 +81,50 @@ async function run() {
           body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
         }));
         const welcomeStarted = Date.now();
-        await page.goto(origin + '/welcome');
-        const guestEntry = page.getByText('Explore without sign in instead', { exact: true }).first();
+        await page.goto(origin + '/');
+        const guestEntry = page.getByText('Explore as guest', { exact: true }).first();
         await guestEntry.waitFor({ state: 'visible' });
+        await page.waitForURL(url => url.pathname === '/welcome');
         const welcomeReadyMs = Date.now() - welcomeStarted;
-        const guestStarted = Date.now();
-        await guestEntry.click();
         const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
         const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
+        assert.equal(await pickupButton.count(), 0, 'Signed-out users should see registration first');
+        assert.equal(await page.getByRole('button', { name: 'Skip onboarding', exact: true }).count(), 0);
+        await page.reload();
+        await guestEntry.waitFor({ state: 'visible' });
+        await page.getByRole('heading', { name: 'Welcome to YANA', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Send verification code', exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByRole('textbox', { name: 'Invite code (optional)', exact: true }).count(), 0);
+        await page.getByRole('button', { name: 'Add invite code (optional)', exact: true }).click();
+        const invite = page.getByRole('textbox', { name: 'Invite code (optional)', exact: true });
+        await invite.fill('TEST');
+        assert.equal(await invite.inputValue(), 'TEST');
+        await invite.fill('');
+        await page.reload();
+        await guestEntry.waitFor({ state: 'visible' });
+        await capture('entry-login');
+        console.log('PASS branded registration and optional invite expansion at ' + viewport.width + 'px');
+        const guestStarted = Date.now();
+        await guestEntry.click();
         await pickupButton.waitFor({ state: 'visible' });
         console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
+        console.log('PASS login-first launch and explicit guest access at ' + viewport.width + 'px');
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
-        if (process.env.EXPECT_YANA === '1') await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+        if (process.env.EXPECT_YANA === '1') {
+          await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+          const emblem = page.getByTestId('yana-round-emblem').first();
+          await emblem.waitFor({ state: 'visible' });
+          const geometry = await emblem.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const css = getComputedStyle(el);
+            return { width: rect.width, height: rect.height, radius: parseFloat(css.borderTopLeftRadius), background: css.backgroundColor };
+          });
+          assert.ok(Math.abs(geometry.width - geometry.height) <= 1, 'YANA emblem must be square before rounding');
+          assert.ok(geometry.radius >= geometry.width / 2 - 1, 'YANA emblem must be circular');
+          assert.equal(geometry.background, 'rgba(0, 0, 0, 0)', 'YANA emblem must not have a pasted-on backing');
+          console.log('PASS circular transparent YANA emblem at ' + viewport.width + 'px');
+        }
         assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
         await capture('approved-home');
         if (process.env.AXE_SCRIPT) {
@@ -86,15 +133,66 @@ async function run() {
           assert.ok(await pickupButton.evaluate(el => el === document.activeElement), 'Pickup control must accept keyboard focus');
           console.log('PASS keyboard focus on pickup control at ' + viewport.width + 'px');
         }
+        await pickupButton.click();
+        await page.getByText('Leaving from', { exact: true }).waitFor({ state: 'visible' });
+        const leavingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
+        await leavingSearch.focus();
+        await assertRoundedFocus(leavingSearch);
+        // All external requests are blocked by the browser fixture: verify the
+        // exact reported uppercase query works without a geocoding connection.
+        await page.evaluate(() => {
+          // No microphone recording: simulate browser speech events deterministically.
+          window.SpeechRecognition = class {
+            start() {
+              this.onstart?.();
+              this.onresult?.({results:[[{transcript:'PRESIDENCY UNIVERSITY'}]]});
+              this.onend?.();
+            }
+            abort() { this.onend?.(); }
+          };
+        });
+        await page.getByRole('button', { name: 'Voice search', exact: true }).click();
+        assert.equal(await leavingSearch.inputValue(), 'PRESIDENCY UNIVERSITY');
+        console.log('PASS voice transcript reaches location search at ' + viewport.width + 'px');
+        await page.evaluate(() => {
+          window.SpeechRecognition = class {
+            start() { this.onerror?.({error:'not-allowed'}); this.onend?.(); }
+            abort() {}
+          };
+        });
+        await page.getByRole('button', { name: 'Voice search', exact: true }).click();
+        await page.getByText('Allow microphone access in your browser site settings, then try again.', {exact:true}).waitFor({state:'visible'});
+        console.log('PASS microphone denial guidance at ' + viewport.width + 'px');
+        await leavingSearch.fill('PRESIDENCY UNIVERSITY');
+        await page.getByRole('button', { name: 'Select Presidency University (campus)', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await page.getByRole('button', { name: 'Select Presidency University Hostel', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await page.getByRole('button', { name: 'Choose exact location on map', exact: true }).waitFor({ state: 'visible' });
+        console.log('PASS reported PRESIDENCY UNIVERSITY homepage query with external network blocked at ' + viewport.width + 'px');
+        await leavingSearch.fill('Bengaluru');
+        assert.equal(await leavingSearch.inputValue(), 'Bengaluru');
+        await leavingSearch.fill('');
+        await page.getByRole('button', { name: 'Close location search', exact: true }).click();
+        await leavingSearch.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Use current location for pickup' }).click();
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
         await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
+        const goingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
+        await goingSearch.focus();
+        await assertRoundedFocus(goingSearch);
+        console.log('PASS rounded homepage pickup and destination search at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Select Chennai', exact: true }).click();
         await destinationButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
         await pickupButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
         await destinationButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        // The browser context requests reduced motion.
+        assert.ok(await page.getByTestId('motion-swap').evaluate(el => {
+          const transform = getComputedStyle(el).transform;
+          return transform === 'none' || new DOMMatrixReadOnly(transform).isIdentity;
+        }), 'Reduced motion must suppress swap animation');
+        assert.ok(await page.getByTestId('motion-brand-artwork').evaluate(el => Number(getComputedStyle(el).opacity) === 1), 'Reduced motion must keep logo visible');
+        console.log('PASS reduced-motion icon and logo at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Choose departure date', exact: true }).click();
         await page.getByText('Select Departure Date', { exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('departure-calendar');
@@ -111,17 +209,26 @@ async function run() {
         await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
         console.log('PASS approved home GPS fixture, destination picker, swap, calendar, passenger count and route at ' + viewport.width + 'px');
         await page.goto(origin + '/onboarding');
-        await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
-        await capture('onboarding');
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await capture('onboarding-trust');
-        await page.getByRole('button', { name: 'Previous onboarding page', exact: true }).click();
-        await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Get Started', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
+        await guestEntry.waitFor({ state: 'visible' });
+        await page.waitForURL(url => url.pathname === '/welcome');
+        assert.equal(await page.getByRole('button', { name: 'Skip onboarding', exact: true }).count(), 0);
+        console.log('PASS legacy onboarding URL redirects to login at ' + viewport.width + 'px');
+        await page.goto(origin + '/profile');
+        await page.getByText('Exploring as Guest', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Sign in / Register', { exact: true }).click();
+        const nameInput = page.getByRole('textbox', { name: 'Full name', exact: true });
+        await nameInput.waitFor({ state: 'visible' });
+        await nameInput.click();
+        await assertRoundedFocus(nameInput);
+        await nameInput.fill('Synthetic Test');
+        assert.equal(await nameInput.inputValue(), 'Synthetic Test');
+        await nameInput.fill('');
+        const mobileInput = page.getByRole('textbox', { name: 'Mobile contact number', exact: true });
+        await mobileInput.focus();
+        await assertRoundedFocus(mobileInput);
+        await nameInput.focus();
+        await assertRoundedFocus(nameInput);
+        console.log('PASS rounded registration focus and typing at ' + viewport.width + 'px');
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
         await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('country-picker');
@@ -138,6 +245,8 @@ async function run() {
         await page.goto(origin + '/location-search');
         const pickup = page.getByRole('textbox', { name: 'Pickup location', exact: true });
         await pickup.waitFor({ state: 'visible' });
+        await pickup.focus();
+        await assertRoundedFocus(pickup);
         await pickup.fill('Bengaluru');
         await page.getByRole('button', { name: 'Clear pickup location', exact: true }).click();
         assert.equal(await pickup.inputValue(), '');
@@ -168,7 +277,7 @@ async function run() {
         await page.getByRole('button', { name: 'Published', exact: true }).click();
         await capture('rides-guest');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
-        console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding progression, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
+        console.log('PASS public browser smoke at ' + viewport.width + 'px (login-first entry and legacy redirect, contextual sign-in, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
       } catch (error) {
         await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-failure.png' }).catch(() => {});
         throw error;

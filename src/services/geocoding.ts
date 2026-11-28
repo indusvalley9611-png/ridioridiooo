@@ -3,8 +3,7 @@
  *
  * Implements full country-specific geographical coverage for India & France:
  * 1. INDIA:
- *    - OpenStreetMap Nominatim with countrycodes=in for complete village, town, city, district, state & PIN code coverage
- *    - Photon OSM fuzzy search with strict India filtering for instant typo tolerance
+ *    - Photon OSM place search with strict India filtering and typo tolerance
  *    - India Post PIN code resolution for all 6-digit postal codes
  *    - Alternative spelling & regional aliases (e.g. Bengaluru/Bangalore, Mumbai/Bombay, Prayagraj/Allahabad)
  *    - Comprehensive built-in database of all 36 States/UTs, 750+ districts, and transit hubs
@@ -12,8 +11,7 @@
  * 2. FRANCE:
  *    - Official French Government Base Adresse Nationale (BAN - api-adresse.data.gouv.fr)
  *      Covers 100% of French communes (34,900+), rural hamlets (lieux-dits), streets, postal codes, and DOM-TOM
- *    - OpenStreetMap Nominatim with countrycodes=fr for stations, airports, and geographical POIs
- *    - Photon OSM with countrycodes=fr
+ *    - Photon OSM for named landmarks, roads, stations and other mapped POIs
  *    - Built-in database of all 18 Regions, 101 Departments with codes, and major communes
  *
  * 3. COUNTRY ISOLATION & VALIDATION:
@@ -29,10 +27,9 @@ import { countryService, type CountryCode, INDIA_CONFIG, FRANCE_CONFIG } from '.
 
 // ─── QUERY RELAXATION HELPERS (Handles long or descriptive queries like 'presidency university girls and boys hostel') ───
 const NOISE_TOKENS = new Set([
-  'girls', 'boys', 'hostel', 'hostels', 'pg', 'mess', 'canteen', 'campus',
+  'girls', 'boys', 'and', '&', 'near', 'opp', 'opposite', 'behind', 'beside', 'front',
   'gate', 'gates', 'block', 'blocks', 'tower', 'towers', 'building', 'buildings',
-  'phase', 'stage', 'floor', 'room', 'and', '&', 'near', 'opp', 'opposite',
-  'behind', 'beside', 'front', 'platform', 'terminal', 'entry', 'exit',
+  'phase', 'stage', 'floor', 'room', 'platform', 'terminal', 'entry', 'exit',
   'dept', 'department', 'wing', 'branch'
 ]);
 
@@ -53,11 +50,23 @@ function getRelaxedQueries(rawQuery: string): string[] {
     candidates.push(relaxed1);
   }
 
-  // 2. If more than 2 words, take top 2 keywords (e.g. 'presidency university')
+  // Keep place types such as school, hospital, hostel and road in the first
+  // relaxed query. Dropping them can move the pin to a different building.
+  const placeType = filtered.find((w) => /^(school|college|university|hostel|hospital|hotel|road|street|rue|hopital|hôpital)$/.test(w));
+  if (filtered.length > 2 && placeType && filtered[filtered.length - 1] !== placeType) {
+    candidates.push(`${filtered.slice(0, 2).join(' ')} ${placeType}`);
+  }
+
+  // 2. Broaden to distinctive keywords only if the precise query missed.
   if (filtered.length > 2) {
     candidates.push(filtered.slice(0, 2).join(' '));
   } else if (words.length > 2) {
     candidates.push(words.slice(0, 2).join(' '));
+  }
+
+  // Initialisms often have punctuation in OSM names (DBMS -> D.B.M.S.).
+  if (/^[a-z]{3,8}$/i.test(words[0]) && words.length > 1) {
+    candidates.push(words[0]);
   }
 
   return Array.from(new Set(candidates));
@@ -66,6 +75,11 @@ function getRelaxedQueries(rawQuery: string): string[] {
 // ─── BUILT-IN GEOGRAPHICAL SEED DATA (0ms Instant Pre-Render) ───────────────
 
 export const INDIA_SEED_LOCATIONS: PlaceSuggestion[] = [
+  // Verified campus reference points (not claimed to be exact pickup gates).
+  // University contact page campus map center: https://presidencyuniversity.in/contact
+  { placeId: 'in-verified-presidency-bengaluru-campus', name: 'Presidency University (campus)', address: 'Rajanukunte, Yelahanka, Bengaluru, Karnataka 560119, India — campus reference, confirm exact pickup on map', coordinates: { latitude: 13.1713814, longitude: 77.5337984 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', district: 'Bengaluru Urban', postcode: '560119', category: 'amenity' },
+  // OSM way 1303226384 centroid, https://mapcarta.com/W1303226384 (OSM contributors, ODbL).
+  { placeId: 'in-osm-way-1303226384', name: 'Presidency University Hostel', address: 'Near Adde Vishwanathapura Lake, Bengaluru North, Karnataka, India — mapped building, confirm exact entrance', coordinates: { latitude: 13.18353, longitude: 77.54354 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', district: 'Bengaluru Urban', category: 'amenity' },
   // ── States & Union Territories (36) ──
   { placeId: 'in-state-ka', name: 'Karnataka', address: 'State in South India', coordinates: { latitude: 15.3173, longitude: 75.7139 }, isDemo: false, countryCode: 'IN', state: 'Karnataka', category: 'state' },
   { placeId: 'in-state-mh', name: 'Maharashtra', address: 'State in West India', coordinates: { latitude: 19.7515, longitude: 75.7139 }, isDemo: false, countryCode: 'IN', state: 'Maharashtra', category: 'state' },
@@ -195,11 +209,44 @@ function normalizeText(text: string): string {
     .trim();
 }
 
+function compactName(text: string): string {
+  return normalizeText(text).replace(/[^a-z0-9]/g, '');
+}
+
+function relevance(item: PlaceSuggestion, query: string): number {
+  const words = normalizeText(query).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !NOISE_TOKENS.has(w));
+  const name = normalizeText(item.name);
+  const address = normalizeText(item.address);
+  const compact = compactName(item.name);
+  let score = 0;
+  if (words[0] && !compact.includes(words[0]) && !address.includes(words[0])) {
+    score -= 30;
+  }
+  for (const word of words) {
+    if (name.includes(word) || compact.includes(word)) score += 12;
+    else if (address.includes(word)) score += 3;
+  }
+  if (name === normalizeText(query) || compact === compactName(query)) score += 50;
+  else if (name.startsWith(normalizeText(query))) score += 20;
+  if (/\b(school|college|university|hostel|hospital|hotel|h[oô]pital)\b/i.test(query) &&
+      (item.category === 'amenity' || item.category === 'poi')) score += 8;
+  if (/\b(road|street|rue|avenue|roundabout)\b/i.test(query) && item.category === 'street') score += 8;
+  return score;
+}
+
+function hasPrimaryMatch(results: PlaceSuggestion[], query: string): boolean {
+  const first = normalizeText(query).split(/[^a-z0-9]+/).find((w) => w.length > 2 && !NOISE_TOKENS.has(w));
+  if (!first) return results.length > 0;
+  return results.some((item) => compactName(item.name).includes(first) ||
+    normalizeText(item.address).includes(first));
+}
+
 export class RealGeocodingProvider implements GeocodingProvider {
   readonly isDemo = false;
 
   // In-memory query result cache: key = `${countryCode}:${normalizedQuery}`
-  private queryCache = new Map<string, PlaceSuggestion[]>();
+  private queryCache = new Map<string, { results: PlaceSuggestion[]; expiresAt: number }>();
+  private pendingSearches = new Map<string, Promise<PlaceSuggestion[]>>();
 
   // In-memory resolved location cache: key = placeId
   private placeCache = new Map<string, ResolvedLocation>();
@@ -227,8 +274,9 @@ export class RealGeocodingProvider implements GeocodingProvider {
   /**
    * Main Search Entrypoint.
    * Strictly enforces operating country isolation and queries authoritative sources:
-   * - France: BAN (Base Adresse Nationale) -> Nominatim FR -> Photon FR
-   * - India: Nominatim IN -> Photon IN -> India Post PIN API
+   * - France: BAN addresses + Photon named places
+   * - India: Photon named places + India Post PIN lookup
+   * Public Nominatim is not used for autocomplete: its usage policy forbids it.
    */
   async searchPlaces(query: string, explicitCountry?: CountryCode): Promise<PlaceSuggestion[]> {
     const trimmed = query.trim();
@@ -239,11 +287,19 @@ export class RealGeocodingProvider implements GeocodingProvider {
       explicitCountry || (await countryService.getActiveCountry());
 
     const cacheKey = `${targetCountry}:${normalizeText(trimmed)}`;
-    if (this.queryCache.has(cacheKey)) {
-      return this.queryCache.get(cacheKey)!;
-    }
+    const cached = this.queryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.results;
+    this.queryCache.delete(cacheKey);
 
-    // 1. Instant 0ms Local Matching from Seed Data
+    const pending = this.pendingSearches.get(cacheKey);
+    if (pending) return pending;
+    const request = this.fetchSearchResults(trimmed, targetCountry, cacheKey);
+    this.pendingSearches.set(cacheKey, request);
+    try { return await request; } finally { this.pendingSearches.delete(cacheKey); }
+  }
+
+  private async fetchSearchResults(trimmed: string, targetCountry: CountryCode, cacheKey: string): Promise<PlaceSuggestion[]> {
+    // 1. Instant local matching from seed data
     const localMatches = this.findLocalMatches(trimmed, targetCountry);
 
     // 2. Fetch Live Country-Specific Results
@@ -255,24 +311,35 @@ export class RealGeocodingProvider implements GeocodingProvider {
         liveResults = await this.searchIndia(trimmed);
       }
     } catch {
-      // Live search failed, rely on local matches
+      if (!localMatches.length) throw new Error('Location search is temporarily unavailable. Please retry.');
+      return localMatches;
     }
 
     // 3. Combine and Deduplicate
     // IMPORTANT: DO NOT deduplicate solely by name!
     // Multiple villages/towns in different districts have the same name (e.g. Rampur in UP vs Rampur in HP; Saint-Denis in 93 vs 974).
     // Disambiguate by (name + district/department + coordinates proximity).
-    const merged = [...localMatches, ...liveResults];
+    const merged = [...localMatches, ...liveResults].sort(
+      (a, b) => relevance(b, trimmed) - relevance(a, trimmed)
+    );
     const deduplicated = this.deduplicatePlaces(merged, targetCountry);
 
     // Cache the top results
-    this.queryCache.set(cacheKey, deduplicated);
+    if (deduplicated.length) {
+      if (this.queryCache.size >= 200) this.queryCache.delete(this.queryCache.keys().next().value!);
+      this.queryCache.set(cacheKey, { results: deduplicated, expiresAt: Date.now() + 5 * 60 * 1000 });
+    }
     return deduplicated;
   }
 
   /**
    * Instant local lookup from comprehensive seed locations
    */
+  getInstantMatches(query: string, country: CountryCode): PlaceSuggestion[] {
+    if (query.trim().length < 3) return [];
+    return this.findLocalMatches(query, country);
+  }
+
   private findLocalMatches(query: string, country: CountryCode): PlaceSuggestion[] {
     const normalized = normalizeText(query);
     const pool = country === 'FR' ? FRANCE_SEED_LOCATIONS : INDIA_SEED_LOCATIONS;
@@ -300,7 +367,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
         normName.includes(normalized) ||
         normAddr.includes(normalized) ||
         normState.includes(normalized) ||
-        normDistrict.includes(normalized)
+        normDistrict.includes(normalized) ||
+        (country === 'IN' && normalized.split(/\s+/).length > 1 && normalized.split(/\s+/).every(word => (normName + ' ' + normAddr).includes(word)))
       ) {
         containsMatches.push(item);
       }
@@ -312,8 +380,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
   /**
    * FRANCE LOCATION SEARCH:
    * 1. Official French BAN API (api-adresse.data.gouv.fr) — 100% communes, hamlets, streets, postal codes
-   * 2. Nominatim with countrycodes=fr (fallback / POIs / transit stations)
-   * 3. Photon with country filtering
+   * 2. Photon with country filtering for named POIs and roads
    */
   private async searchFrance(query: string): Promise<PlaceSuggestion[]> {
     const results: PlaceSuggestion[] = [];
@@ -378,68 +445,21 @@ export class RealGeocodingProvider implements GeocodingProvider {
       // BAN timeout or network hiccup, fallback to Nominatim FR
     }
 
-    // If BAN returned 0 or few results (e.g. searching for a train station or airport), query Nominatim FR
-    if (results.length < 5) {
-      try {
-        const osmResults = await this.queryNominatim(query, 'fr', 'FR');
-        results.push(...osmResults);
-      } catch {
-        // Fallback to Photon
-      }
-    }
-
-    // If still low, query Photon with France filter
-    if (results.length < 3) {
-      try {
-        const photonResults = await this.queryPhoton(query, 'FR');
-        results.push(...photonResults);
-      } catch {
-        // Safe fallback
-      }
+    // BAN indexes addresses, not every named school, hospital or hotel. Always
+    // include Photon even if BAN returned many similarly named streets.
+    try {
+      results.push(...await this.queryPhoton(query, 'FR'));
+    } catch {
+      // Keep BAN results during a Photon outage.
     }
 
     // Query Relaxation for France (same as India — handles descriptive queries)
-    if (results.length === 0) {
+    if (!hasPrimaryMatch(results, query)) {
       const relaxedQueries = getRelaxedQueries(query);
       for (const relaxed of relaxedQueries) {
         try {
-          const banUrl = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(relaxed)}&limit=10&autocomplete=1`;
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 3200);
-          const res = await fetch(banUrl, { signal: controller.signal });
-          clearTimeout(timeout);
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.features?.length > 0) {
-              for (const feat of data.features) {
-                const props = feat.properties || {};
-                const coords = feat.geometry?.coordinates;
-                if (!coords || coords.length < 2) continue;
-                const lat = coords[1];
-                const lon = coords[0];
-                if (!countryService.isCoordinatesInCountry({ latitude: lat, longitude: lon }, 'FR')) continue;
-                const name = props.name || props.city || props.label;
-                const postcode = props.postcode || '';
-                const city = props.city || '';
-                const context = props.context || '';
-                let displayAddress = props.label || `${name}, ${context}, France`;
-                if (context) displayAddress = `${postcode ? postcode + ' ' : ''}${city || name}, ${context}, France`;
-                results.push({
-                  placeId: `ban-${props.id || `${lat.toFixed(4)}_${lon.toFixed(4)}`}`,
-                  name,
-                  address: displayAddress,
-                  coordinates: { latitude: lat, longitude: lon },
-                  isDemo: false,
-                  countryCode: 'FR',
-                  district: context.split(',')[1]?.trim() || context.split(',')[0]?.trim(),
-                  state: context.split(',')[2]?.trim() || context,
-                  postcode,
-                  category: props.type === 'municipality' ? 'commune' : props.type === 'locality' ? 'village' : 'street',
-                });
-              }
-              if (results.length > 0) break;
-            }
-          }
+          results.push(...await this.queryPhoton(relaxed, 'FR'));
+          if (results.some((r) => relevance(r, query) >= 12)) break;
         } catch {
           // Continue to next candidate
         }
@@ -451,9 +471,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
   /**
    * INDIA LOCATION SEARCH:
-   * 1. OpenStreetMap Nominatim with countrycodes=in & addressdetails=1
-   * 2. High-speed Photon OSM with countrycodes=in filter
-   * 3. India Post PIN code API (for 6-digit numeric postal codes)
+   * 1. Photon OSM with countrycodes=in filter for POIs and roads
+   * 2. India Post PIN code API (for 6-digit numeric postal codes)
    */
   private async searchIndia(query: string): Promise<PlaceSuggestion[]> {
     const results: PlaceSuggestion[] = [];
@@ -471,48 +490,26 @@ export class RealGeocodingProvider implements GeocodingProvider {
       }
     }
 
-    // Provider 1: Nominatim OpenStreetMap (India only)
     try {
-      const osmResults = await this.queryNominatim(query, 'in', 'IN');
-      results.push(...osmResults);
+      results.push(...await this.queryPhoton(query, 'IN'));
     } catch {
-      // Nominatim failed, fallback to Photon
-    }
-
-    // Provider 2: Photon OSM (India only)
-    if (results.length < 6) {
-      try {
-        const photonResults = await this.queryPhoton(query, 'IN');
-        results.push(...photonResults);
-      } catch {
-        // Safe fallback
-      }
+      if (!results.length) throw new Error('Location search is temporarily unavailable. Please retry.');
+      return results;
     }
 
     // Provider 3: Intelligent Query Relaxation (if 0 results found for long/descriptive query)
     // Resolves queries like "presidency university girls and boys hostel" -> "presidency university"
-    if (results.length === 0) {
+    if (!hasPrimaryMatch(results, query)) {
       const relaxedQueries = getRelaxedQueries(query);
       for (const relaxed of relaxedQueries) {
         try {
-          const relaxedResults = await this.queryNominatim(relaxed, 'in', 'IN');
+          const relaxedResults = await this.queryPhoton(relaxed, 'IN');
           if (relaxedResults.length > 0) {
             results.push(...relaxedResults);
-            break;
+            if (relaxedResults.some((r) => relevance(r, query) >= 12)) break;
           }
         } catch {
           // Continue to next candidate
-        }
-      }
-
-      if (results.length === 0 && relaxedQueries.length > 0) {
-        try {
-          const photonRelaxed = await this.queryPhoton(relaxedQueries[0], 'IN');
-          if (photonRelaxed.length > 0) {
-            results.push(...photonRelaxed);
-          }
-        } catch {
-          // Safe fallback
         }
       }
     }
@@ -635,18 +632,35 @@ export class RealGeocodingProvider implements GeocodingProvider {
   /**
    * Query Photon OSM with strict country filtering
    */
-  private async queryPhoton(query: string, targetCountry: CountryCode): Promise<PlaceSuggestion[]> {
+  private indiaPhotonEndpoint(): string | undefined {
+    const endpoint = process.env.EXPO_PUBLIC_INDIA_PHOTON_URL?.trim();
+    if (!endpoint) return undefined;
+    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9/_-]*)?$/i.test(endpoint)) throw new Error('India geocoding endpoint must be a valid HTTPS base URL');
+    return endpoint.replace(/\/+$/, '');
+  }
+
+  private async queryPhoton(query: string, targetCountry: CountryCode, reversePoint?: { latitude: number; longitude: number }): Promise<PlaceSuggestion[]> {
     const results: PlaceSuggestion[] = [];
     const encoded = encodeURIComponent(query.trim());
     const lang = targetCountry === 'FR' ? 'fr' : 'en';
-    const url = `https://photon.komoot.io/api/?q=${encoded}&lang=${lang}&limit=12`;
+    // Optional owner-managed Photon-compatible server; demo remains a development fallback.
+    const baseUrl = (targetCountry === 'IN' ? this.indiaPhotonEndpoint() : undefined) || 'https://photon.komoot.io';
+    // No category restriction: roads, house numbers, institutions and all other indexed names.
+    const url = reversePoint
+      ? `${baseUrl}/reverse?lat=${reversePoint.latitude}&lon=${reversePoint.longitude}&radius=0.1&lang=${lang}&limit=5`
+      : `${baseUrl}/api/?q=${encoded}&lang=${lang}&countrycode=${targetCountry}&limit=20${targetCountry === 'IN' ? '&dedupe=0' : ''}`;
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2800);
+    // Photon permits a server query time of up to seven seconds by default.
+    const timeout = setTimeout(() => controller.abort(), targetCountry === 'IN' ? 8500 : 2800);
 
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
-
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!res.ok) throw new Error('Location search provider unavailable');
     if (res.ok) {
       const data = await res.json();
       if (data && Array.isArray(data.features)) {
@@ -661,8 +675,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
           // Strict country code check
           const countryMatch =
             targetCountry === 'IN'
-              ? props.countrycode === 'IN' || props.country === 'India'
-              : props.countrycode === 'FR' || props.country === 'France';
+              ? String(props.countrycode || '').toUpperCase() === 'IN' || props.country === 'India'
+              : String(props.countrycode || '').toUpperCase() === 'FR' || props.country === 'France';
 
           if (!countryMatch) continue;
 
@@ -670,18 +684,34 @@ export class RealGeocodingProvider implements GeocodingProvider {
             continue;
           }
 
-          const name = props.name || props.city || props.district || 'Location';
+          const road = typeof props.street === 'string' ? props.street.trim() : '';
+          const number = typeof props.housenumber === 'string' || typeof props.housenumber === 'number' ? String(props.housenumber).trim() : '';
+          const name = targetCountry === 'IN' && number && road && (!props.name || props.name === number)
+            ? [number, road].join(' ')
+            : props.name || road || props.city || props.district || 'Location';
+          const city = props.city || props.town || props.village || '';
           const district = props.district || props.county || '';
           const state = props.state || '';
           const postcode = props.postcode || '';
 
           const parts = [name];
+          if (targetCountry === 'IN') {
+            // A named shop/building and its road are different address fields.
+            for (const part of [number && road ? number + ' ' + road : road, props.locality, props.suburb, props.neighbourhood]) {
+              if (typeof part === 'string' && part.trim() && !parts.some(value => normalizeText(value) === normalizeText(part))) parts.push(part);
+            }
+          }
+          if (city && !parts.includes(city)) parts.push(city);
           if (district && district !== name) parts.push(district);
           if (state && state !== name) parts.push(state);
           if (postcode) parts.push(postcode);
           parts.push(targetCountry === 'FR' ? 'France' : 'India');
 
-          const pId = `photon-${props.osm_id || `${lat.toFixed(4)}_${lon.toFixed(4)}`}`;
+          const pId = `photon-${props.osm_type || 'N'}-${props.osm_id || `${lat.toFixed(6)}_${lon.toFixed(6)}`}`;
+          const osmCategory = Array.isArray(props.category) ? props.category.find((value: unknown) => typeof value === 'string' && value.startsWith('osm.')) : undefined;
+          const categoryParts = typeof osmCategory === 'string' ? osmCategory.split('.') : [];
+          const osmKey = props.osm_key || categoryParts[1] || '';
+          const osmValue = props.osm_value || categoryParts[2] || '';
           const suggestion: PlaceSuggestion = {
             placeId: pId,
             name,
@@ -692,7 +722,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
             district,
             state,
             postcode,
-            category: props.type === 'locality' ? 'locality' : 'city',
+            category: osmKey === 'highway' || osmValue === 'roundabout' || (targetCountry === 'IN' && !!road && (props.type === 'house' || props.type === 'street')) ? 'street'
+              : osmKey === 'amenity' || osmKey === 'tourism' || osmKey === 'shop' || osmKey === 'building'
+              ? 'amenity'
+              : osmKey === 'railway' || osmValue === 'station' ? 'station'
+              : osmKey === 'aeroway' ? 'airport'
+              : props.type === 'locality' ? 'locality'
+              : props.type === 'city' ? 'city' : 'poi',
           };
 
           this.cacheResolvedLocation(suggestion);
@@ -774,11 +810,12 @@ export class RealGeocodingProvider implements GeocodingProvider {
       }
       seenIds.add(item.placeId);
 
-      // Unique geo signature: name + district/state OR rounded coordinates (within 0.005 deg ~ 500m)
+      // Keep distinct buildings and road segments even when they are within
+      // the same neighbourhood; the old 0.01-degree grid removed nearby POIs.
       let geoSig = '';
       if (item.coordinates) {
-        const latRound = item.coordinates.latitude.toFixed(2);
-        const lonRound = item.coordinates.longitude.toFixed(2);
+        const latRound = item.coordinates.latitude.toFixed(4);
+        const lonRound = item.coordinates.longitude.toFixed(4);
         geoSig = `${normalizeText(item.name)}_${latRound}_${lonRound}`;
       } else {
         geoSig = `${normalizeText(item.name)}_${normalizeText(item.district || '')}_${normalizeText(item.state || '')}`;
@@ -883,14 +920,31 @@ export class RealGeocodingProvider implements GeocodingProvider {
       return null;
     }
 
-    const pId = `rev-${coordinates.latitude.toFixed(4)}-${coordinates.longitude.toFixed(4)}`;
+    const pId = `rev-${targetCountry}-${coordinates.latitude.toFixed(6)}-${coordinates.longitude.toFixed(6)}`;
     if (this.placeCache.has(pId)) {
-      return this.placeCache.get(pId)!;
+      return { ...this.placeCache.get(pId)!, coordinates };
     }
 
+    // Dedicated India service also resolves GPS/pins. Never send precise coordinates to a demo server when configured.
+    if (targetCountry === 'IN' && this.indiaPhotonEndpoint()) {
+      try {
+        const candidates = await this.queryPhoton('', 'IN', coordinates);
+        const nearest = candidates.find(item => item.coordinates && item.name !== 'Location');
+        if (nearest) {
+          const resolved: ResolvedLocation = { ...nearest, placeId: pId, coordinates, isDemo: false };
+          this.placeCache.set(pId, resolved);
+          return resolved;
+        }
+      } catch { /* A selected pin remains valid even if its label cannot be resolved. */ }
+      return { placeId: pId, name: 'Map Pin Location', address: `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)} — address unavailable`, coordinates, countryCode: 'IN', isDemo: false };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?lat=${coordinates.latitude}&lon=${coordinates.longitude}&format=json&addressdetails=1`;
+      const url = `https://nominatim.openstreetmap.org/reverse?lat=${coordinates.latitude}&lon=${coordinates.longitude}&format=json&addressdetails=1&zoom=18`;
       const res = await fetch(url, {
+        signal: controller.signal,
         headers: {
           'User-Agent': 'NexoraRideCarpoolLocationEngine/3.0',
           'Accept-Language': targetCountry === 'FR' ? 'fr,en;q=0.8' : 'en-IN,en;q=0.8',
@@ -900,7 +954,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
       if (res.ok) {
         const item = await res.json();
         const addr = item.address || {};
+        const returnedCountry = String(addr.country_code || '').toUpperCase();
+        if (returnedCountry && returnedCountry !== targetCountry) return null;
+        // Indian pickup/drop points should display the road or entrance, not just a city.
+        const road = addr.road || addr.pedestrian || addr.residential || addr.footway || addr.path || '';
+        const streetAddress = [addr.house_number, road].filter(Boolean).join(' ');
         const shortName =
+          (targetCountry === 'IN' ? streetAddress || addr.building || addr.amenity || addr.neighbourhood : '') ||
           addr.village ||
           addr.hamlet ||
           addr.suburb ||
@@ -919,13 +979,16 @@ export class RealGeocodingProvider implements GeocodingProvider {
           district: addr.county || addr.state_district,
           state: addr.state,
           postcode: addr.postcode,
+          ...(targetCountry === 'IN' && road ? { category: 'street' as const } : {}),
         };
 
         this.placeCache.set(pId, resolved);
         return resolved;
       }
     } catch {
-      // Fallback
+      // A failed lookup must not fabricate a street name.
+    } finally {
+      clearTimeout(timeout);
     }
 
     return {

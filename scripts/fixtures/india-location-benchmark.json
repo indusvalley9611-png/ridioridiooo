@@ -1,0 +1,962 @@
+[
+  {
+    "id": "IN-001",
+    "region": "Andhra Pradesh",
+    "city": "Visakhapatnam",
+    "category": "education",
+    "query": "Andhra University Visakhapatnam",
+    "expected": "Andhra University"
+  },
+  {
+    "id": "IN-002",
+    "region": "Andhra Pradesh",
+    "city": "Visakhapatnam",
+    "category": "street",
+    "query": "Beach Road Visakhapatnam",
+    "expected": "Beach Road"
+  },
+  {
+    "id": "IN-003",
+    "region": "Andhra Pradesh",
+    "city": "Visakhapatnam",
+    "category": "poi",
+    "query": "INS Kursura Submarine Museum Visakhapatnam",
+    "expected": "INS Kursura Submarine Museum"
+  },
+  {
+    "id": "IN-004",
+    "region": "Arunachal Pradesh",
+    "city": "Itanagar",
+    "category": "education",
+    "query": "Rajiv Gandhi University Doimukh Itanagar",
+    "expected": "Rajiv Gandhi University Doimukh"
+  },
+  {
+    "id": "IN-005",
+    "region": "Arunachal Pradesh",
+    "city": "Itanagar",
+    "category": "street",
+    "query": "NH 415 Itanagar",
+    "expected": "NH 415"
+  },
+  {
+    "id": "IN-006",
+    "region": "Arunachal Pradesh",
+    "city": "Itanagar",
+    "category": "poi",
+    "query": "Ita Fort Itanagar",
+    "expected": "Ita Fort"
+  },
+  {
+    "id": "IN-007",
+    "region": "Assam",
+    "city": "Guwahati",
+    "category": "education",
+    "query": "Gauhati University Guwahati",
+    "expected": "Gauhati University"
+  },
+  {
+    "id": "IN-008",
+    "region": "Assam",
+    "city": "Guwahati",
+    "category": "street",
+    "query": "GS Road Guwahati",
+    "expected": "GS Road"
+  },
+  {
+    "id": "IN-009",
+    "region": "Assam",
+    "city": "Guwahati",
+    "category": "poi",
+    "query": "Guwahati Railway Station Guwahati",
+    "expected": "Guwahati Railway Station"
+  },
+  {
+    "id": "IN-010",
+    "region": "Bihar",
+    "city": "Patna",
+    "category": "education",
+    "query": "Patna University Patna",
+    "expected": "Patna University"
+  },
+  {
+    "id": "IN-011",
+    "region": "Bihar",
+    "city": "Patna",
+    "category": "street",
+    "query": "Bailey Road Patna",
+    "expected": "Bailey Road"
+  },
+  {
+    "id": "IN-012",
+    "region": "Bihar",
+    "city": "Patna",
+    "category": "poi",
+    "query": "Patna Junction Patna",
+    "expected": "Patna Junction"
+  },
+  {
+    "id": "IN-013",
+    "region": "Chhattisgarh",
+    "city": "Raipur",
+    "category": "education",
+    "query": "NIT Raipur Raipur",
+    "expected": "NIT Raipur"
+  },
+  {
+    "id": "IN-014",
+    "region": "Chhattisgarh",
+    "city": "Raipur",
+    "category": "street",
+    "query": "GE Road Raipur",
+    "expected": "GE Road"
+  },
+  {
+    "id": "IN-015",
+    "region": "Chhattisgarh",
+    "city": "Raipur",
+    "category": "poi",
+    "query": "AIIMS Raipur Raipur",
+    "expected": "AIIMS Raipur"
+  },
+  {
+    "id": "IN-016",
+    "region": "Goa",
+    "city": "Panaji",
+    "category": "education",
+    "query": "Goa University Panaji",
+    "expected": "Goa University"
+  },
+  {
+    "id": "IN-017",
+    "region": "Goa",
+    "city": "Panaji",
+    "category": "street",
+    "query": "18th June Road Panaji",
+    "expected": "18th June Road"
+  },
+  {
+    "id": "IN-018",
+    "region": "Goa",
+    "city": "Panaji",
+    "category": "poi",
+    "query": "Goa Medical College Bambolim Panaji",
+    "expected": "Goa Medical College Bambolim"
+  },
+  {
+    "id": "IN-019",
+    "region": "Gujarat",
+    "city": "Ahmedabad",
+    "category": "education",
+    "query": "Gujarat University Ahmedabad",
+    "expected": "Gujarat University"
+  },
+  {
+    "id": "IN-020",
+    "region": "Gujarat",
+    "city": "Ahmedabad",
+    "category": "street",
+    "query": "CG Road Ahmedabad",
+    "expected": "CG Road"
+  },
+  {
+    "id": "IN-021",
+    "region": "Gujarat",
+    "city": "Ahmedabad",
+    "category": "poi",
+    "query": "Civil Hospital Ahmedabad Ahmedabad",
+    "expected": "Civil Hospital Ahmedabad"
+  },
+  {
+    "id": "IN-022",
+    "region": "Haryana",
+    "city": "Gurugram",
+    "category": "education",
+    "query": "Gurugram University Gurugram",
+    "expected": "Gurugram University"
+  },
+  {
+    "id": "IN-023",
+    "region": "Haryana",
+    "city": "Gurugram",
+    "category": "street",
+    "query": "Golf Course Road Gurugram",
+    "expected": "Golf Course Road"
+  },
+  {
+    "id": "IN-024",
+    "region": "Haryana",
+    "city": "Gurugram",
+    "category": "poi",
+    "query": "Medanta The Medicity Gurugram",
+    "expected": "Medanta The Medicity"
+  },
+  {
+    "id": "IN-025",
+    "region": "Himachal Pradesh",
+    "city": "Shimla",
+    "category": "education",
+    "query": "Himachal Pradesh University Shimla",
+    "expected": "Himachal Pradesh University"
+  },
+  {
+    "id": "IN-026",
+    "region": "Himachal Pradesh",
+    "city": "Shimla",
+    "category": "street",
+    "query": "Mall Road Shimla",
+    "expected": "Mall Road"
+  },
+  {
+    "id": "IN-027",
+    "region": "Himachal Pradesh",
+    "city": "Shimla",
+    "category": "poi",
+    "query": "Indira Gandhi Medical College Shimla",
+    "expected": "Indira Gandhi Medical College"
+  },
+  {
+    "id": "IN-028",
+    "region": "Jharkhand",
+    "city": "Jamshedpur",
+    "category": "education",
+    "query": "DBMS Kadma High School Jamshedpur",
+    "expected": "DBMS Kadma High School"
+  },
+  {
+    "id": "IN-029",
+    "region": "Jharkhand",
+    "city": "Jamshedpur",
+    "category": "street",
+    "query": "Sakchi Main Road Jamshedpur",
+    "expected": "Sakchi Main Road"
+  },
+  {
+    "id": "IN-030",
+    "region": "Jharkhand",
+    "city": "Jamshedpur",
+    "category": "poi",
+    "query": "Tata Main Hospital Jamshedpur",
+    "expected": "Tata Main Hospital"
+  },
+  {
+    "id": "IN-031",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "education",
+    "query": "Presidency University Rajanukunte Bengaluru",
+    "expected": "Presidency University Rajanukunte"
+  },
+  {
+    "id": "IN-032",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "street",
+    "query": "MG Road Bengaluru",
+    "expected": "MG Road"
+  },
+  {
+    "id": "IN-033",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "poi",
+    "query": "Vidhana Soudha Bengaluru",
+    "expected": "Vidhana Soudha"
+  },
+  {
+    "id": "IN-034",
+    "region": "Kerala",
+    "city": "Kochi",
+    "category": "education",
+    "query": "Cochin University of Science and Technology Kochi",
+    "expected": "Cochin University of Science and Technology"
+  },
+  {
+    "id": "IN-035",
+    "region": "Kerala",
+    "city": "Kochi",
+    "category": "street",
+    "query": "MG Road Kochi",
+    "expected": "MG Road"
+  },
+  {
+    "id": "IN-036",
+    "region": "Kerala",
+    "city": "Kochi",
+    "category": "poi",
+    "query": "Ernakulam Junction Kochi",
+    "expected": "Ernakulam Junction"
+  },
+  {
+    "id": "IN-037",
+    "region": "Madhya Pradesh",
+    "city": "Bhopal",
+    "category": "education",
+    "query": "Barkatullah University Bhopal",
+    "expected": "Barkatullah University"
+  },
+  {
+    "id": "IN-038",
+    "region": "Madhya Pradesh",
+    "city": "Bhopal",
+    "category": "street",
+    "query": "Hoshangabad Road Bhopal",
+    "expected": "Hoshangabad Road"
+  },
+  {
+    "id": "IN-039",
+    "region": "Madhya Pradesh",
+    "city": "Bhopal",
+    "category": "poi",
+    "query": "AIIMS Bhopal Bhopal",
+    "expected": "AIIMS Bhopal"
+  },
+  {
+    "id": "IN-040",
+    "region": "Maharashtra",
+    "city": "Pune",
+    "category": "education",
+    "query": "Savitribai Phule Pune University Pune",
+    "expected": "Savitribai Phule Pune University"
+  },
+  {
+    "id": "IN-041",
+    "region": "Maharashtra",
+    "city": "Pune",
+    "category": "street",
+    "query": "FC Road Pune",
+    "expected": "FC Road"
+  },
+  {
+    "id": "IN-042",
+    "region": "Maharashtra",
+    "city": "Pune",
+    "category": "poi",
+    "query": "Shaniwar Wada Pune",
+    "expected": "Shaniwar Wada"
+  },
+  {
+    "id": "IN-043",
+    "region": "Manipur",
+    "city": "Imphal",
+    "category": "education",
+    "query": "Manipur University Imphal",
+    "expected": "Manipur University"
+  },
+  {
+    "id": "IN-044",
+    "region": "Manipur",
+    "city": "Imphal",
+    "category": "street",
+    "query": "Tiddim Road Imphal",
+    "expected": "Tiddim Road"
+  },
+  {
+    "id": "IN-045",
+    "region": "Manipur",
+    "city": "Imphal",
+    "category": "poi",
+    "query": "Regional Institute of Medical Sciences Imphal",
+    "expected": "Regional Institute of Medical Sciences"
+  },
+  {
+    "id": "IN-046",
+    "region": "Meghalaya",
+    "city": "Shillong",
+    "category": "education",
+    "query": "North Eastern Hill University Shillong",
+    "expected": "North Eastern Hill University"
+  },
+  {
+    "id": "IN-047",
+    "region": "Meghalaya",
+    "city": "Shillong",
+    "category": "street",
+    "query": "GS Road Shillong",
+    "expected": "GS Road"
+  },
+  {
+    "id": "IN-048",
+    "region": "Meghalaya",
+    "city": "Shillong",
+    "category": "poi",
+    "query": "Shillong Civil Hospital Shillong",
+    "expected": "Shillong Civil Hospital"
+  },
+  {
+    "id": "IN-049",
+    "region": "Mizoram",
+    "city": "Aizawl",
+    "category": "education",
+    "query": "Mizoram University Aizawl",
+    "expected": "Mizoram University"
+  },
+  {
+    "id": "IN-050",
+    "region": "Mizoram",
+    "city": "Aizawl",
+    "category": "street",
+    "query": "Chaltlang Road Aizawl",
+    "expected": "Chaltlang Road"
+  },
+  {
+    "id": "IN-051",
+    "region": "Mizoram",
+    "city": "Aizawl",
+    "category": "poi",
+    "query": "Aizawl Civil Hospital Aizawl",
+    "expected": "Aizawl Civil Hospital"
+  },
+  {
+    "id": "IN-052",
+    "region": "Nagaland",
+    "city": "Kohima",
+    "category": "education",
+    "query": "Kohima College Kohima",
+    "expected": "Kohima College"
+  },
+  {
+    "id": "IN-053",
+    "region": "Nagaland",
+    "city": "Kohima",
+    "category": "street",
+    "query": "High School Road Kohima",
+    "expected": "High School Road"
+  },
+  {
+    "id": "IN-054",
+    "region": "Nagaland",
+    "city": "Kohima",
+    "category": "poi",
+    "query": "Naga Hospital Authority Kohima Kohima",
+    "expected": "Naga Hospital Authority Kohima"
+  },
+  {
+    "id": "IN-055",
+    "region": "Odisha",
+    "city": "Bhubaneswar",
+    "category": "education",
+    "query": "Utkal University Bhubaneswar",
+    "expected": "Utkal University"
+  },
+  {
+    "id": "IN-056",
+    "region": "Odisha",
+    "city": "Bhubaneswar",
+    "category": "street",
+    "query": "Janpath Bhubaneswar",
+    "expected": "Janpath"
+  },
+  {
+    "id": "IN-057",
+    "region": "Odisha",
+    "city": "Bhubaneswar",
+    "category": "poi",
+    "query": "AIIMS Bhubaneswar Bhubaneswar",
+    "expected": "AIIMS Bhubaneswar"
+  },
+  {
+    "id": "IN-058",
+    "region": "Punjab",
+    "city": "Ludhiana",
+    "category": "education",
+    "query": "Punjab Agricultural University Ludhiana",
+    "expected": "Punjab Agricultural University"
+  },
+  {
+    "id": "IN-059",
+    "region": "Punjab",
+    "city": "Ludhiana",
+    "category": "street",
+    "query": "Ferozepur Road Ludhiana",
+    "expected": "Ferozepur Road"
+  },
+  {
+    "id": "IN-060",
+    "region": "Punjab",
+    "city": "Ludhiana",
+    "category": "poi",
+    "query": "Ludhiana Junction Ludhiana",
+    "expected": "Ludhiana Junction"
+  },
+  {
+    "id": "IN-061",
+    "region": "Rajasthan",
+    "city": "Jaipur",
+    "category": "education",
+    "query": "University of Rajasthan Jaipur",
+    "expected": "University of Rajasthan"
+  },
+  {
+    "id": "IN-062",
+    "region": "Rajasthan",
+    "city": "Jaipur",
+    "category": "street",
+    "query": "MI Road Jaipur",
+    "expected": "MI Road"
+  },
+  {
+    "id": "IN-063",
+    "region": "Rajasthan",
+    "city": "Jaipur",
+    "category": "poi",
+    "query": "SMS Hospital Jaipur",
+    "expected": "SMS Hospital"
+  },
+  {
+    "id": "IN-064",
+    "region": "Sikkim",
+    "city": "Gangtok",
+    "category": "education",
+    "query": "Sikkim University Gangtok",
+    "expected": "Sikkim University"
+  },
+  {
+    "id": "IN-065",
+    "region": "Sikkim",
+    "city": "Gangtok",
+    "category": "street",
+    "query": "MG Marg Gangtok",
+    "expected": "MG Marg"
+  },
+  {
+    "id": "IN-066",
+    "region": "Sikkim",
+    "city": "Gangtok",
+    "category": "poi",
+    "query": "STNM Hospital Gangtok",
+    "expected": "STNM Hospital"
+  },
+  {
+    "id": "IN-067",
+    "region": "Tamil Nadu",
+    "city": "Chennai",
+    "category": "education",
+    "query": "Anna University Chennai",
+    "expected": "Anna University"
+  },
+  {
+    "id": "IN-068",
+    "region": "Tamil Nadu",
+    "city": "Chennai",
+    "category": "street",
+    "query": "Anna Salai Chennai",
+    "expected": "Anna Salai"
+  },
+  {
+    "id": "IN-069",
+    "region": "Tamil Nadu",
+    "city": "Chennai",
+    "category": "poi",
+    "query": "Chennai Central Railway Station Chennai",
+    "expected": "Chennai Central Railway Station"
+  },
+  {
+    "id": "IN-070",
+    "region": "Telangana",
+    "city": "Hyderabad",
+    "category": "education",
+    "query": "Osmania University Hyderabad",
+    "expected": "Osmania University"
+  },
+  {
+    "id": "IN-071",
+    "region": "Telangana",
+    "city": "Hyderabad",
+    "category": "street",
+    "query": "Road Number 12 Banjara Hills Hyderabad",
+    "expected": "Road Number 12 Banjara Hills"
+  },
+  {
+    "id": "IN-072",
+    "region": "Telangana",
+    "city": "Hyderabad",
+    "category": "poi",
+    "query": "Charminar Hyderabad",
+    "expected": "Charminar"
+  },
+  {
+    "id": "IN-073",
+    "region": "Tripura",
+    "city": "Agartala",
+    "category": "education",
+    "query": "Tripura University Agartala",
+    "expected": "Tripura University"
+  },
+  {
+    "id": "IN-074",
+    "region": "Tripura",
+    "city": "Agartala",
+    "category": "street",
+    "query": "Akhaura Road Agartala",
+    "expected": "Akhaura Road"
+  },
+  {
+    "id": "IN-075",
+    "region": "Tripura",
+    "city": "Agartala",
+    "category": "poi",
+    "query": "Agartala Government Medical College Agartala",
+    "expected": "Agartala Government Medical College"
+  },
+  {
+    "id": "IN-076",
+    "region": "Uttar Pradesh",
+    "city": "Lucknow",
+    "category": "education",
+    "query": "University of Lucknow Lucknow",
+    "expected": "University of Lucknow"
+  },
+  {
+    "id": "IN-077",
+    "region": "Uttar Pradesh",
+    "city": "Lucknow",
+    "category": "street",
+    "query": "Hazratganj MG Road Lucknow",
+    "expected": "Hazratganj MG Road"
+  },
+  {
+    "id": "IN-078",
+    "region": "Uttar Pradesh",
+    "city": "Lucknow",
+    "category": "poi",
+    "query": "King George's Medical University Lucknow",
+    "expected": "King George's Medical University"
+  },
+  {
+    "id": "IN-079",
+    "region": "Uttarakhand",
+    "city": "Dehradun",
+    "category": "education",
+    "query": "Doon University Dehradun",
+    "expected": "Doon University"
+  },
+  {
+    "id": "IN-080",
+    "region": "Uttarakhand",
+    "city": "Dehradun",
+    "category": "street",
+    "query": "Rajpur Road Dehradun",
+    "expected": "Rajpur Road"
+  },
+  {
+    "id": "IN-081",
+    "region": "Uttarakhand",
+    "city": "Dehradun",
+    "category": "poi",
+    "query": "Doon Hospital Dehradun",
+    "expected": "Doon Hospital"
+  },
+  {
+    "id": "IN-082",
+    "region": "West Bengal",
+    "city": "Kolkata",
+    "category": "education",
+    "query": "Jadavpur University Kolkata",
+    "expected": "Jadavpur University"
+  },
+  {
+    "id": "IN-083",
+    "region": "West Bengal",
+    "city": "Kolkata",
+    "category": "street",
+    "query": "Park Street Kolkata",
+    "expected": "Park Street"
+  },
+  {
+    "id": "IN-084",
+    "region": "West Bengal",
+    "city": "Kolkata",
+    "category": "poi",
+    "query": "Howrah Bridge Kolkata",
+    "expected": "Howrah Bridge"
+  },
+  {
+    "id": "IN-085",
+    "region": "Andaman and Nicobar Islands",
+    "city": "Sri Vijaya Puram",
+    "category": "education",
+    "query": "Jawaharlal Nehru Rajkeeya Mahavidyalaya Sri Vijaya Puram",
+    "expected": "Jawaharlal Nehru Rajkeeya Mahavidyalaya"
+  },
+  {
+    "id": "IN-086",
+    "region": "Andaman and Nicobar Islands",
+    "city": "Sri Vijaya Puram",
+    "category": "street",
+    "query": "Aberdeen Bazaar Sri Vijaya Puram",
+    "expected": "Aberdeen Bazaar"
+  },
+  {
+    "id": "IN-087",
+    "region": "Andaman and Nicobar Islands",
+    "city": "Sri Vijaya Puram",
+    "category": "poi",
+    "query": "Cellular Jail Sri Vijaya Puram",
+    "expected": "Cellular Jail"
+  },
+  {
+    "id": "IN-088",
+    "region": "Chandigarh",
+    "city": "Chandigarh",
+    "category": "education",
+    "query": "Panjab University Chandigarh",
+    "expected": "Panjab University"
+  },
+  {
+    "id": "IN-089",
+    "region": "Chandigarh",
+    "city": "Chandigarh",
+    "category": "street",
+    "query": "Madhya Marg Chandigarh",
+    "expected": "Madhya Marg"
+  },
+  {
+    "id": "IN-090",
+    "region": "Chandigarh",
+    "city": "Chandigarh",
+    "category": "poi",
+    "query": "PGIMER Chandigarh Chandigarh",
+    "expected": "PGIMER Chandigarh"
+  },
+  {
+    "id": "IN-091",
+    "region": "Dadra and Nagar Haveli and Daman and Diu",
+    "city": "Silvassa",
+    "category": "education",
+    "query": "Government College Silvassa Silvassa",
+    "expected": "Government College Silvassa"
+  },
+  {
+    "id": "IN-092",
+    "region": "Dadra and Nagar Haveli and Daman and Diu",
+    "city": "Silvassa",
+    "category": "street",
+    "query": "Naroli Road Silvassa",
+    "expected": "Naroli Road"
+  },
+  {
+    "id": "IN-093",
+    "region": "Dadra and Nagar Haveli and Daman and Diu",
+    "city": "Silvassa",
+    "category": "poi",
+    "query": "Shri Vinoba Bhave Civil Hospital Silvassa",
+    "expected": "Shri Vinoba Bhave Civil Hospital"
+  },
+  {
+    "id": "IN-094",
+    "region": "Delhi",
+    "city": "New Delhi",
+    "category": "education",
+    "query": "Indian Institute of Technology Delhi New Delhi",
+    "expected": "Indian Institute of Technology Delhi"
+  },
+  {
+    "id": "IN-095",
+    "region": "Delhi",
+    "city": "New Delhi",
+    "category": "street",
+    "query": "Janpath New Delhi",
+    "expected": "Janpath"
+  },
+  {
+    "id": "IN-096",
+    "region": "Delhi",
+    "city": "New Delhi",
+    "category": "poi",
+    "query": "AIIMS New Delhi New Delhi",
+    "expected": "AIIMS New Delhi"
+  },
+  {
+    "id": "IN-097",
+    "region": "Jammu and Kashmir",
+    "city": "Srinagar",
+    "category": "education",
+    "query": "University of Kashmir Srinagar",
+    "expected": "University of Kashmir"
+  },
+  {
+    "id": "IN-098",
+    "region": "Jammu and Kashmir",
+    "city": "Srinagar",
+    "category": "street",
+    "query": "Residency Road Srinagar",
+    "expected": "Residency Road"
+  },
+  {
+    "id": "IN-099",
+    "region": "Jammu and Kashmir",
+    "city": "Srinagar",
+    "category": "poi",
+    "query": "SMHS Hospital Srinagar",
+    "expected": "SMHS Hospital"
+  },
+  {
+    "id": "IN-100",
+    "region": "Ladakh",
+    "city": "Leh",
+    "category": "education",
+    "query": "University of Ladakh Leh Campus Leh",
+    "expected": "University of Ladakh Leh Campus"
+  },
+  {
+    "id": "IN-101",
+    "region": "Ladakh",
+    "city": "Leh",
+    "category": "street",
+    "query": "Fort Road Leh",
+    "expected": "Fort Road"
+  },
+  {
+    "id": "IN-102",
+    "region": "Ladakh",
+    "city": "Leh",
+    "category": "poi",
+    "query": "SNM Hospital Leh Leh",
+    "expected": "SNM Hospital Leh"
+  },
+  {
+    "id": "IN-103",
+    "region": "Lakshadweep",
+    "city": "Kavaratti",
+    "category": "education",
+    "query": "Government Senior Secondary School Kavaratti Kavaratti",
+    "expected": "Government Senior Secondary School Kavaratti"
+  },
+  {
+    "id": "IN-104",
+    "region": "Lakshadweep",
+    "city": "Kavaratti",
+    "category": "street",
+    "query": "Kavaratti Main Road Kavaratti",
+    "expected": "Kavaratti Main Road"
+  },
+  {
+    "id": "IN-105",
+    "region": "Lakshadweep",
+    "city": "Kavaratti",
+    "category": "poi",
+    "query": "Indira Gandhi Hospital Kavaratti Kavaratti",
+    "expected": "Indira Gandhi Hospital Kavaratti"
+  },
+  {
+    "id": "IN-106",
+    "region": "Puducherry",
+    "city": "Puducherry",
+    "category": "education",
+    "query": "Pondicherry University Puducherry",
+    "expected": "Pondicherry University"
+  },
+  {
+    "id": "IN-107",
+    "region": "Puducherry",
+    "city": "Puducherry",
+    "category": "street",
+    "query": "Mission Street Puducherry",
+    "expected": "Mission Street"
+  },
+  {
+    "id": "IN-108",
+    "region": "Puducherry",
+    "city": "Puducherry",
+    "category": "poi",
+    "query": "JIPMER Puducherry",
+    "expected": "JIPMER"
+  },
+  {
+    "id": "IN-109",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "hostel",
+    "query": "Presidency University Hostel",
+    "expected": "presidency university hostel"
+  },
+  {
+    "id": "IN-110",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "hostel",
+    "query": "IISc Men's Hostel",
+    "expected": "iisc hostel"
+  },
+  {
+    "id": "IN-111",
+    "region": "Maharashtra",
+    "city": "Mumbai",
+    "category": "hostel",
+    "query": "IIT Bombay Hostel 12",
+    "expected": "hostel 12"
+  },
+  {
+    "id": "IN-112",
+    "region": "Tamil Nadu",
+    "city": "Chennai",
+    "category": "hostel",
+    "query": "IIT Madras Ganga Hostel",
+    "expected": "ganga hostel"
+  },
+  {
+    "id": "IN-113",
+    "region": "Delhi",
+    "city": "New Delhi",
+    "category": "hostel",
+    "query": "IIT Delhi Nilgiri Hostel",
+    "expected": "nilgiri hostel"
+  },
+  {
+    "id": "IN-114",
+    "region": "West Bengal",
+    "city": "Kharagpur",
+    "category": "hostel",
+    "query": "IIT Kharagpur Patel Hall of Residence",
+    "expected": "patel hall"
+  },
+  {
+    "id": "IN-115",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "street",
+    "query": "12th Main Road Indiranagar",
+    "expected": "12th main road"
+  },
+  {
+    "id": "IN-116",
+    "region": "Maharashtra",
+    "city": "Mumbai",
+    "category": "building",
+    "query": "World Trade Centre Mumbai",
+    "expected": "world trade centre"
+  },
+  {
+    "id": "IN-117",
+    "region": "Telangana",
+    "city": "Hyderabad",
+    "category": "building",
+    "query": "Cyber Towers HITEC City",
+    "expected": "cyber towers"
+  },
+  {
+    "id": "IN-118",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "postal",
+    "query": "560038 Indiranagar",
+    "expected": "560038"
+  },
+  {
+    "id": "IN-119",
+    "region": "Tamil Nadu",
+    "city": "Chennai",
+    "category": "regional-script",
+    "query": "அண்ணா சாலை சென்னை",
+    "expected": "anna salai"
+  },
+  {
+    "id": "IN-120",
+    "region": "Karnataka",
+    "city": "Bengaluru",
+    "category": "regional-script",
+    "query": "ಲಾಲ್‌ಬಾಗ್ ಬೆಂಗಳೂರು",
+    "expected": "lalbagh"
+  }
+]

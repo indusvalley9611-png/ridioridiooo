@@ -1,3 +1,5 @@
+import { voiceSearchError } from '@/services/voiceSearch';
+import { getCurrentPosition } from '@/services/locationPermission';
 /** NEXORA RIDE — approved original homepage design. */
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -9,7 +11,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  ActivityIndicator,
   Keyboard,
   Platform,
   Modal,
@@ -22,6 +23,8 @@ import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import Svg, { Path, Circle, Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { MotionFeedback } from '@/components/common/MotionFeedback';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
@@ -34,7 +37,7 @@ import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/t
 import { countryService, type CountryCode } from '@/services/countryService';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 150;
+const DEBOUNCE_MS = 450; // avoid flooding the shared provider with intermediate keystrokes
 
 // ── Date Formatting Helpers & Constants ──
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -124,6 +127,7 @@ export default function HomeScreen() {
   const { isAuthenticated } = useAuth();
   const [countryInfoVisible, setCountryInfoVisible] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [swapMotion, setSwapMotion] = useState(0);
   const [locationError, setLocationError] = useState('');
   const locationRequest = useRef(0);
 
@@ -142,6 +146,8 @@ export default function HomeScreen() {
   const [modalSearchQuery, setModalSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlaceSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchSequence = useRef(0);
   const [recentList, setRecentList] = useState<RecentSearch[]>([]);
 
   // Operating Country ('IN' | 'FR')
@@ -157,6 +163,7 @@ export default function HomeScreen() {
 
   // Voice Search (Speech Recognition)
   const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const recognitionRef = useRef<any>(null);
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -206,8 +213,8 @@ export default function HomeScreen() {
     });
   }, [trip.pickup, trip.destination]);
 
-  // GPS is requested only after an explicit tap. No automatic permission prompts.
-  const useCurrentPickup = async () => {
+  // Request foreground GPS once when pickup is empty; the OS still requires consent.
+  const handleCurrentPickup = useCallback(async () => {
     const request = ++locationRequest.current;
     const market = activeCountry;
     setLocating(true);
@@ -215,12 +222,18 @@ export default function HomeScreen() {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) throw new Error('Location permission denied. Choose your pickup manually.');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const position = await getCurrentPosition();
       if (request !== locationRequest.current) return;
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
       if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
-      const resolved = await geocoder.reverseGeocode(coordinates, market);
-      if (!resolved || ['Map Pin Location', 'Position sur la carte', 'Selected Location', 'Emplacement sélectionné'].includes(resolved.name)) throw new Error('Unable to find an address. Choose your pickup manually.');
+      const address = await geocoder.reverseGeocode(coordinates, market).catch(() => null);
+      if (!address) throw new Error('Choose your pickup manually. The address could not be verified.');
+      const resolved: ResolvedLocation = {
+        ...address,
+        coordinates,
+        countryCode: market,
+        isDemo: false,
+      };
       const currentMarket = await countryService.getActiveCountry();
       if (request !== locationRequest.current || currentMarket !== market) return;
       setFromLocation(resolved);
@@ -230,7 +243,14 @@ export default function HomeScreen() {
     } finally {
       if (request === locationRequest.current) setLocating(false);
     }
-  };
+  }, [activeCountry, setPickup]);
+
+  const requestedInitialLocation = useRef(false);
+  useEffect(() => {
+    if (requestedInitialLocation.current || trip.pickup) return;
+    requestedInitialLocation.current = true;
+    void handleCurrentPickup();
+  }, [trip.pickup, handleCurrentPickup]);
 
   // Open Search Modal for From / To
   const openLocationPicker = (field: SelectingField) => {
@@ -239,6 +259,10 @@ export default function HomeScreen() {
     setLocationError('');
     triggerHaptic.selection();
     setActiveSelectingField(field);
+    searchSequence.current++;
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    setIsSearching(false);
+    setSearchError('');
     setModalSearchQuery('');
     const countryConfig = countryService.getCountryConfig(activeCountry);
     setSearchResults(countryConfig.defaultCities);
@@ -247,7 +271,10 @@ export default function HomeScreen() {
 
   // Live Location Search
   const handleQueryChange = useCallback((text: string) => {
+    const sequence = ++searchSequence.current;
     setModalSearchQuery(text);
+    setSearchError('');
+    setSearchResults([]);
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
     if (!text.trim()) {
@@ -257,75 +284,79 @@ export default function HomeScreen() {
       return;
     }
 
+    const instant = activeCountry === 'IN' ? geocoder.getInstantMatches(text, activeCountry) : [];
+    setSearchResults(instant);
     setIsSearching(true);
     debounceTimer.current = setTimeout(async () => {
       try {
         const results = await geocoder.searchPlaces(text, activeCountry);
-        setSearchResults(results);
+        if (sequence === searchSequence.current) setSearchResults(results.length ? results : instant);
       } catch {
-        // Fallback
+        if (sequence === searchSequence.current) setSearchError('Location search is temporarily unavailable. Please retry.');
       } finally {
-        setIsSearching(false);
+        if (sequence === searchSequence.current) setIsSearching(false);
       }
     }, DEBOUNCE_MS);
   }, [activeCountry]);
 
   // ── Voice Search (Web Speech API) ──────────────────────────────────
+  const stopVoiceSearch = useCallback(() => {
+    const current = recognitionRef.current;
+    recognitionRef.current = null;
+    if (current) { try { current.abort(); } catch { /* already stopped */ } }
+    setIsListening(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active && !searchModalVisible) stopVoiceSearch(); });
+    return () => {
+      active = false;
+      const current = recognitionRef.current;
+      recognitionRef.current = null;
+      if (current) { try { current.abort(); } catch { /* already stopped */ } }
+    };
+  }, [searchModalVisible, activeCountry, stopVoiceSearch]);
+
   const startVoiceSearch = useCallback(() => {
-    const SpeechRecognition =
-      (typeof window !== 'undefined' &&
-        ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
-      null;
-
+    setVoiceError('');
+    if (recognitionRef.current) { stopVoiceSearch(); return; }
+    const SpeechRecognition = typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SpeechRecognition) {
-      Alert.alert(
-        'Voice Search Unavailable',
-        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
-        [{ text: 'OK' }]
-      );
+      setVoiceError(activeCountry === 'FR' ? 'Utilisez un navigateur compatible avec la recherche vocale.' : 'Voice search requires a supported browser, such as Chrome or Edge. You can still type your location.');
       return;
     }
-
-    // Stop any active session first
-    if (recognitionRef.current) {
-      recognitionRef.current.abort();
-      recognitionRef.current = null;
-    }
-
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognitionRef.current = recognition;
-
-    recognition.onstart = () => {
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = activeCountry === 'FR' ? 'fr-FR' : 'en-IN';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
       setIsListening(true);
-    };
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setIsListening(false);
-      setModalSearchQuery(transcript);
-      handleQueryChange(transcript);
-    };
-
-    recognition.onerror = () => {
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognition.start();
-  }, [activeCountry, isListening, handleQueryChange]);
+      recognition.onresult = (event: any) => {
+        if (recognitionRef.current !== recognition) return;
+        const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+        if (transcript) handleQueryChange(transcript);
+        else setVoiceError(voiceSearchError('no-speech', activeCountry === 'FR'));
+      };
+      recognition.onerror = (event: any) => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        setIsListening(false);
+        if (event.error !== 'aborted') setVoiceError(voiceSearchError(event.error, activeCountry === 'FR'));
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        setIsListening(false);
+      };
+      recognition.start();
+    } catch {
+      stopVoiceSearch();
+      setVoiceError(voiceSearchError('not-allowed', activeCountry === 'FR'));
+    }
+  }, [activeCountry, handleQueryChange, stopVoiceSearch]);
 
   // Selecting a location
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
@@ -395,6 +426,7 @@ export default function HomeScreen() {
 
   // Swap From and To
   const handleSwap = () => {
+    setSwapMotion(value => value + 1);
     locationRequest.current++;
     setLocating(false);
     setLocationError('');
@@ -540,8 +572,8 @@ export default function HomeScreen() {
                 <View style={styles.rowTextCol}><Text style={styles.rowLabel}>From</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || 'City or place'}</Text></View>
               </TouchableOpacity>
               {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
-              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={useCurrentPickup}>
-                {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" />}
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
+                {locating ? <LoadingRing size={22} /> : <MotionFeedback active={!!fromLocation} trigger={fromLocation?.placeId ?? ''} testID="motion-pickup"><MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" /></MotionFeedback>}
               </TouchableOpacity>
             </View>
             {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
@@ -552,7 +584,9 @@ export default function HomeScreen() {
               </TouchableOpacity>
               {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear destination location" onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
               <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={fromLocation && toLocation ? 'Swap pickup and destination' : 'Open destination search'} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
-                <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
+                <MotionFeedback kind={fromLocation && toLocation ? 'swap' : 'selection'} trigger={swapMotion} testID="motion-swap">
+                  <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
+                </MotionFeedback>
               </TouchableOpacity>
             </View>
             <View style={styles.cardDivider} />
@@ -639,15 +673,16 @@ export default function HomeScreen() {
           </View>
 
           {/* Search Box */}
-          <View style={styles.searchBarWrapper}>
+          <View testID="rounded-input-shell" style={styles.searchBarWrapper}>
             <Ionicons name="search" size={20} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               ref={searchInputRef}
+              accessibilityLabel={activeCountry === 'FR' ? 'Rechercher un lieu' : 'Search locations'}
               style={styles.modalSearchInput}
               placeholder={
                 activeCountry === 'FR'
                   ? 'Rechercher commune, village, code postal (75001)...'
-                  : 'Search any city, town, village or PIN code...'
+                  : 'Search street, college, hostel, building or PIN code...'
               }
               placeholderTextColor="#94A3B8"
               value={modalSearchQuery}
@@ -655,7 +690,7 @@ export default function HomeScreen() {
               autoFocus
               clearButtonMode="while-editing"
             />
-            {isSearching && <ActivityIndicator size="small" color="#0284C7" />}
+            {isSearching && <LoadingRing size={20} />}
             <TouchableOpacity
               onPress={startVoiceSearch}
               hitSlop={8}
@@ -665,7 +700,9 @@ export default function HomeScreen() {
                 borderRadius: 20,
                 backgroundColor: isListening ? '#FEE2E2' : 'transparent',
               }}
-              accessibilityLabel="Voice search"
+              accessibilityRole="button"
+              accessibilityState={{ selected: isListening }}
+              accessibilityLabel={isListening ? "Stop voice search" : "Voice search"}
             >
               <Ionicons
                 name={isListening ? 'mic' : 'mic-outline'}
@@ -674,6 +711,9 @@ export default function HomeScreen() {
               />
             </TouchableOpacity>
           </View>
+
+          {!!voiceError && <Text accessibilityRole="alert" style={{ color: '#9B2930', marginHorizontal: 16, marginTop: 8 }}>{voiceError}</Text>}
+          {isListening && <Text accessibilityLiveRegion="polite" style={{ color: '#075D59', marginHorizontal: 16, marginTop: 8 }}>{activeCountry === 'FR' ? 'Écoute en cours…' : 'Listening… speak the location name.'}</Text>}
 
           {/* Quick Popular Cities Pills */}
           {!modalSearchQuery && (
@@ -696,6 +736,19 @@ export default function HomeScreen() {
             </View>
           )}
 
+          {activeCountry === 'IN' && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose exact location on map"
+              style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 48, gap: 8 }}
+              onPress={() => {
+                searchSequence.current++;
+                if (debounceTimer.current) clearTimeout(debounceTimer.current);
+                setSearchModalVisible(false);
+                router.push({ pathname: '/location-search', params: { mode: activeSelectingField === 'from' ? 'pickup' : 'destination', map: '1' } });
+              }}>
+              <Ionicons name="map-outline" size={20} color="#075D59" />
+              <Text style={{ color: '#075D59', fontSize: 15, fontWeight: '600' }}>Choose exact location on map</Text>
+            </TouchableOpacity>
+          )}
           {/* Results List */}
           <FlatList
             data={searchResults}
@@ -733,15 +786,16 @@ export default function HomeScreen() {
               !isSearching && modalSearchQuery ? (
                 <View style={styles.emptyList}>
                   <Text style={styles.emptyListText}>
-                    {activeCountry === 'FR'
+                    {searchError || (activeCountry === 'FR'
                       ? `Aucun lieu trouvé pour "${modalSearchQuery}"`
-                      : `No locations found for "${modalSearchQuery}"`}
+                      : `No locations found for "${modalSearchQuery}"`)}
                   </Text>
                   <Text style={styles.emptyListSub}>
-                    {activeCountry === 'FR'
+                    {searchError ? 'The search service did not respond. This does not mean the place is missing.' : activeCountry === 'FR'
                       ? 'Vérifiez l\'orthographe ou tapez un code postal ou une commune voisine.'
                       : 'Check spelling or search for nearby district, town, or PIN code.'}
                   </Text>
+                  {searchError ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry location search" onPress={() => handleQueryChange(modalSearchQuery)}><Text style={styles.emptyListText}>Retry search</Text></TouchableOpacity> : null}
                 </View>
               ) : undefined
             }
@@ -1109,6 +1163,8 @@ const styles = StyleSheet.create({
   },
   modalSearchInput: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     fontWeight: '600',

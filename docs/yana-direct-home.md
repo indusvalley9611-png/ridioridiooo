@@ -1,0 +1,3 @@
+# YANA entry flow
+
+Owner clarified: remove only the two introductory onboarding screens, not the existing login/registration screen. Root and legacy onboarding routes wait for auth initialization, then redirect verified users to tabs and signed-out users to /welcome. Explicit guest browsing remains available via the existing welcome screen. No changes to OTP, session verification, country restrictions, driver verification or booking/payment authorization. Browser regression checks login-first entry, reload, explicit guest access, compatibility redirect and existing location/registration controls. Real authenticated-session and physical device checks remain pending. Protected preview only.

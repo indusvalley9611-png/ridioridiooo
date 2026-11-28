@@ -1,3 +1,5 @@
+import { voiceSearchError } from '@/services/voiceSearch';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 /**
  * NEXORA RIDE — Comprehensive Country-Isolated Location Search Screen
  *
@@ -17,9 +19,9 @@ import {
   TextInput,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
   Keyboard,
   Alert,
+  Modal,
   Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -33,9 +35,10 @@ import { getRecentSearches, addRecentSearch } from '@/services/recentSearches';
 import { useTrip } from '@/context/TripContext';
 import { countryService, type CountryCode } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
+import { SmartMap } from '@/components/map/SmartMap';
 
 const geocoder = new RealGeocodingProvider();
-const DEBOUNCE_MS = 180; // Optimal balance for responsiveness and API rate-limits
+const DEBOUNCE_MS = 450; // reduce shared-provider load
 
 type ActiveField = 'pickup' | 'destination';
 
@@ -54,7 +57,7 @@ interface LocationRowItem {
 
 export default function LocationSearchScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode: string }>();
+  const params = useLocalSearchParams<{ mode: string; map?: string }>();
   const initialMode: ActiveField = params.mode === 'destination' ? 'destination' : 'pickup';
 
   const { trip, setPickup, setDestination } = useTrip();
@@ -75,6 +78,9 @@ export default function LocationSearchScreen() {
   const [recents, setRecents] = useState<RecentSearch[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [showMapPicker, setShowMapPicker] = useState(params.map === '1');
+  const [mapPin, setMapPin] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [isResolvingPin, setIsResolvingPin] = useState(false);
 
   // Input refs for automatic focus switching
   const pickupInputRef = useRef<any>(null);
@@ -84,31 +90,30 @@ export default function LocationSearchScreen() {
 
   // ── Voice Search State ─────────────────────────────────────────────────────
   const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const [listeningFor, setListeningFor] = useState<ActiveField | null>(null);
   const recognitionRef = useRef<any>(null);
   // Stable ref to handleQuerySearch so startVoiceSearch can call it without circular dep
   const handleQuerySearchRef = useRef<(text: string, country: CountryCode) => void>(() => {});
 
   const startVoiceSearch = useCallback((field: ActiveField) => {
-    // Web Speech API — works in Chrome/Edge on web
+    setVoiceError('');
+    // Web Speech API — works in supported browsers
     const SpeechRecognition =
       (typeof window !== 'undefined' &&
         ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) ||
       null;
 
     if (!SpeechRecognition) {
-      Alert.alert(
-        'Voice Search Unavailable',
-        'Voice search is not supported in this browser. Please use Chrome or Edge, or type your location.',
-        [{ text: 'OK' }]
-      );
+      setVoiceError(activeCountry === 'FR' ? 'Utilisez un navigateur compatible.' : 'Voice search requires a supported browser. You can still type your location.');
       return;
     }
 
     // Stop any active session first
     if (recognitionRef.current) {
-      recognitionRef.current.abort();
+      const current = recognitionRef.current;
       recognitionRef.current = null;
+      try { current.abort(); } catch { /* already stopped */ }
     }
 
     if (isListening && listeningFor === field) {
@@ -123,14 +128,19 @@ export default function LocationSearchScreen() {
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     recognitionRef.current = recognition;
+    setIsListening(true);
+    setListeningFor(field);
 
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
       setIsListening(true);
       setListeningFor(field);
     };
 
     recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
+      if (recognitionRef.current !== recognition) return;
+      const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+      if (!transcript) { setVoiceError(voiceSearchError('no-speech', activeCountry === 'FR')); return; }
       setIsListening(false);
       setListeningFor(null);
       if (field === 'pickup') {
@@ -146,17 +156,27 @@ export default function LocationSearchScreen() {
       }
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event: any) => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
       setIsListening(false);
       setListeningFor(null);
+      if (event.error !== 'aborted') setVoiceError(voiceSearchError(event.error, activeCountry === 'FR'));
     };
 
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
       setIsListening(false);
       setListeningFor(null);
     };
 
-    recognition.start();
+    try { recognition.start(); } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      setListeningFor(null);
+      setVoiceError(voiceSearchError('not-allowed', activeCountry === 'FR'));
+    }
   }, [isListening, listeningFor, activeCountry, setPickup, setDestination]);
 
   // Safe Back Navigation
@@ -232,21 +252,21 @@ export default function LocationSearchScreen() {
       return;
     }
 
-    // Never display stale locations while the new query is resolving.
-    setResults([]);
+    // Show local matches for this exact query without waiting for the remote provider.
+    const instant = country === 'IN' ? geocoder.getInstantMatches(text, country) : [];
+    setResults(instant);
     setIsSearching(true);
 
     debounceTimer.current = setTimeout(async () => {
       try {
         const suggestions = await geocoder.searchPlaces(text, country);
         if (seq === searchSeqRef.current) {
-          setResults(suggestions);
+          setResults(suggestions.length ? suggestions : instant);
         }
       } catch {
-        // A provider outage must not leave results for a different query on
-        // screen. Show the same empty state as a valid no-match search.
+        // Retain only matches for the current query when the provider fails.
         if (seq === searchSeqRef.current) {
-          setResults([]);
+          setResults(instant);
         }
       } finally {
         if (seq === searchSeqRef.current) {
@@ -381,6 +401,29 @@ export default function LocationSearchScreen() {
     }
   };
 
+  const confirmMapPin = async () => {
+    if (!mapPin || isResolvingPin) return;
+    setIsResolvingPin(true);
+    const pin = mapPin;
+    const market = activeCountry;
+    const selection = ++searchSeqRef.current;
+    try {
+      const resolved = await geocoder.reverseGeocode(pin, market);
+      if (selection !== searchSeqRef.current || (await countryService.getActiveCountry()) !== market) return;
+      if (!resolved || !countryService.isCoordinatesInCountry(mapPin, activeCountry)) {
+        Alert.alert(
+          activeCountry === 'FR' ? 'Lieu hors de France' : 'Location outside India',
+          activeCountry === 'FR' ? 'Choisissez un point situé en France.' : 'Choose a point inside India.'
+        );
+        return;
+      }
+      setShowMapPicker(false);
+      await handleSelectLocation({ ...resolved, coordinates: pin });
+    } finally {
+      setIsResolvingPin(false);
+    }
+  };
+
   // Compute unified display items for FlatList
   const displayItems: LocationRowItem[] = useMemo(() => {
     if (query.trim().length > 0) {
@@ -463,7 +506,7 @@ export default function LocationSearchScreen() {
         {/* Right Side: Inputs */}
         <View style={styles.inputsCol}>
           {/* Pickup Input */}
-          <View style={[styles.inputRow, activeField === 'pickup' && styles.inputRowFocused]}>
+          <View testID="rounded-input-shell" style={[styles.inputRow, activeField === 'pickup' && styles.inputRowFocused]}>
             <TextInput
               ref={pickupInputRef as any}
               accessibilityLabel={isFrance ? "Lieu de départ" : "Pickup location"}
@@ -532,7 +575,7 @@ export default function LocationSearchScreen() {
           <View style={styles.routeDivider} />
 
           {/* Drop Location Input */}
-          <View style={[styles.inputRow, activeField === 'destination' && styles.inputRowFocused]}>
+          <View testID="rounded-input-shell" style={[styles.inputRow, activeField === 'destination' && styles.inputRowFocused]}>
             <TextInput
               ref={dropInputRef as any}
               accessibilityLabel={isFrance ? "Destination" : "Drop location"}
@@ -594,16 +637,17 @@ export default function LocationSearchScreen() {
         <TouchableOpacity
           style={styles.mapPillBtn}
           accessibilityRole="button"
-          accessibilityLabel={isFrance ? "Retour à la carte" : "Return to map"}
-          onPress={() => handleBack()}
+          accessibilityLabel={isFrance ? 'Choisir un point sur la carte' : 'Choose a precise point on the map'}
+          onPress={() => { Keyboard.dismiss(); setMapPin(null); setShowMapPicker(true); }}
           activeOpacity={0.8}
         >
           <Ionicons name="location-sharp" size={14} color="#0F172A" />
-          <Text style={styles.mapPillText}>{isFrance ? 'Carte' : 'Map'}</Text>
+          <Text style={styles.mapPillText}>{isFrance ? 'Choisir sur la carte' : 'Choose on map'}</Text>
         </TouchableOpacity>
       </View>
 
       {/* ─── Listening Banner ─── */}
+      {!!voiceError && <Text accessibilityRole="alert" style={{ color: '#9B2930', marginHorizontal: 16, marginVertical: 8 }}>{voiceError}</Text>}
       {isListening && (
         <View style={styles.listeningBanner}>
           <Ionicons name="mic" size={18} color="#EF4444" />
@@ -619,7 +663,7 @@ export default function LocationSearchScreen() {
       {/* ─── Search Loading Indicator ─── */}
       {isSearching && (
         <View style={styles.searchingRow}>
-          <ActivityIndicator size="small" color={colors.primary} />
+          <LoadingRing size={20} />
           <Text style={styles.searchingText}>
             {isFrance
               ? 'Recherche sur toute la France (communes, villages, codes postaux)...'
@@ -709,13 +753,52 @@ export default function LocationSearchScreen() {
               </Text>
               <Text style={styles.emptySubtitle}>
                 {isFrance
-                  ? 'Essayez un nom de commune, village, code postal (ex. 75001, 13000) ou lieu-dit en France.'
-                  : 'Try typing a town, village, district or 6-digit PIN code in India.'}
+                  ? 'Essayez un nom plus court, une rue ou un code postal. Vous pouvez aussi placer un point exact sur la carte.'
+                  : 'Try a shorter place name, road or PIN code. You can also choose an exact point on the map.'}
               </Text>
             </View>
           ) : undefined
         }
       />
+      <Modal visible={showMapPicker} animationType="slide" onRequestClose={() =>  { searchSeqRef.current++; setShowMapPicker(false); }}>
+        <SafeAreaView style={styles.mapPicker} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={styles.mapPickerHeader}>
+            <Text style={styles.mapPickerTitle}>
+              {isFrance ? 'Placer le point exact' : 'Place the exact pin'}
+            </Text>
+            <TouchableOpacity onPress={() =>  { searchSeqRef.current++; setShowMapPicker(false); }} accessibilityLabel={isFrance ? 'Fermer la carte' : 'Close map'}>
+              <Ionicons name="close" size={26} color="#0F172A" />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.mapPickerHint}>
+            {isFrance
+              ? 'Touchez la route ou l’entrée exacte. Zoomez avant de confirmer.'
+              : 'Tap the exact road or entrance. Zoom in before confirming.'}
+          </Text>
+          <SmartMap
+            countryCode={activeCountry}
+            pickup={mapPin || (activeField === 'pickup' ? trip.pickup?.coordinates : trip.destination?.coordinates) || results[0]?.coordinates}
+            pickupLabel={activeCountry === 'FR' ? 'Point choisi' : mapPin ? 'Chosen pin' : (activeField === 'pickup' ? trip.pickup?.name : trip.destination?.name) || 'Chosen pin'}
+            onMapPress={(point) => { if (!isResolvingPin && countryService.isCoordinatesInCountry(point, activeCountry)) setMapPin(point); }}
+            height={430}
+          />
+          <Text style={styles.mapPickerHint}>
+            {mapPin
+              ? `${mapPin.latitude.toFixed(6)}, ${mapPin.longitude.toFixed(6)}`
+              : activeCountry === 'FR' ? 'Touchez la carte pour choisir un point.' : 'Tap the map to choose a point.'}
+          </Text>
+          <TouchableOpacity
+            style={[styles.mapConfirmButton, (!mapPin || isResolvingPin) && styles.mapConfirmDisabled]}
+            onPress={confirmMapPin}
+            disabled={!mapPin || isResolvingPin}
+            accessibilityLabel={activeCountry === 'FR' ? 'Confirmer le point' : 'Confirm map pin'}
+          >
+            <Text style={styles.mapConfirmText}>
+              {isResolvingPin ? '...' : activeCountry === 'FR' ? 'Confirmer ce point' : 'Confirm this pin'}
+            </Text>
+          </TouchableOpacity>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1042,5 +1125,44 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  mapPicker: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    paddingVertical: spacing.md,
+  },
+  mapPickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+  },
+  mapPickerTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  mapPickerHint: {
+    color: '#475569',
+    fontSize: 13,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    textAlign: 'center',
+  },
+  mapConfirmButton: {
+    marginHorizontal: spacing.lg,
+    borderRadius: 14,
+    backgroundColor: '#116B60',
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  mapConfirmDisabled: {
+    opacity: 0.45,
+  },
+  mapConfirmText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

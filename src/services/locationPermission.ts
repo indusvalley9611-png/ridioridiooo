@@ -56,18 +56,21 @@ export async function requestLocationPermission(): Promise<PermissionResult> {
  * @param timeoutMs - Maximum time to wait in milliseconds (default 15 s)
  */
 export async function getCurrentPosition(timeoutMs: number = 15000): Promise<LocationResult> {
-  const location = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: timeoutMs,
-  });
-
-  return {
-    coords: {
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
-    },
-    timestamp: location.timestamp,
-  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const location = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Location timed out. Check device location settings and retry.')), timeoutMs);
+      }),
+    ]);
+    return {
+      coords: { latitude: location.coords.latitude, longitude: location.coords.longitude },
+      timestamp: location.timestamp,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
