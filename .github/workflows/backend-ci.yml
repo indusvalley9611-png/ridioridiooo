@@ -137,11 +137,15 @@ jobs:
           PGPASSWORD: nexora_ci_password
         run: |
           set -euo pipefail
+          # Use the exact PostgreSQL major version already running in CI.
+          # Runner clients can be newer and emit unsupported SET statements.
+          pg_container="${{ job.services.postgres.id }}"
           backup=$(mktemp)
-          trap 'rm -f "$backup"; dropdb --if-exists --host=localhost --username=nexora nexora_restore_ci' EXIT
-          pg_dump --host=localhost --username=nexora --format=custom --file="$backup" nexora_private_backend
-          createdb --host=localhost --username=nexora nexora_restore_ci
-          pg_restore --exit-on-error --single-transaction --host=localhost --username=nexora --dbname=nexora_restore_ci "$backup"
+          trap 'rm -f "$backup"; docker exec -e PGPASSWORD "$pg_container" dropdb --if-exists --username=nexora nexora_restore_ci' EXIT
+          docker exec -e PGPASSWORD "$pg_container" pg_dump --version
+          docker exec -e PGPASSWORD "$pg_container" pg_dump --username=nexora --format=custom nexora_private_backend > "$backup"
+          docker exec -e PGPASSWORD "$pg_container" createdb --username=nexora nexora_restore_ci
+          docker exec -i -e PGPASSWORD "$pg_container" pg_restore --exit-on-error --single-transaction --username=nexora --dbname=nexora_restore_ci < "$backup"
           psql --host=localhost --username=nexora --dbname=nexora_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
           DO $check$ BEGIN
             IF (SELECT count(*) FROM public.bookings) <> 1 OR
