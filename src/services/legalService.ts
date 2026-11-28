@@ -23,6 +23,18 @@ export interface LegalDocument {
   isActive: boolean;
 }
 
+export function isAcceptableLegalDocument(doc: LegalDocument | null): doc is LegalDocument {
+  return Boolean(doc?.isActive && doc.content.trim() && doc.effectiveDate &&
+    Number.isFinite(Date.parse(doc.effectiveDate)) && Date.parse(doc.effectiveDate) <= Date.now() &&
+    !/\b(?:draft|projet)\b/i.test(doc.title + ' ' + doc.version + ' ' + doc.content.slice(0, 600)));
+}
+
+export function driverAgreementText(country: string): string {
+  return country === 'FR'
+    ? 'Je confirme avoir lu et accepté les conditions conducteurs et avoir pris connaissance de la politique de confidentialité.'
+    : 'I confirm that I have read and accept the Driver Terms & Conditions and acknowledge the Privacy Policy.';
+}
+
 export interface DriverConsentRecord {
   id?: string;
   driverId: string;
@@ -287,6 +299,7 @@ class LegalService {
           .eq('country_code', cleanCountry)
           .eq('doc_type', docType)
           .eq('is_active', true)
+          .lte('effective_date', new Date().toISOString().slice(0, 10))
           .order('effective_date', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -331,8 +344,8 @@ class LegalService {
    */
   async isCountrySupported(countryCode: string): Promise<boolean> {
     if (!isSupabaseConfigured()) return false;
-    const terms = await this.getActiveDocument(countryCode, 'driver_terms');
-    return terms !== null;
+    const [terms, privacy] = await Promise.all([this.getActiveDocument(countryCode, 'driver_terms'), this.getActiveDocument(countryCode, 'privacy_policy')]);
+    return isAcceptableLegalDocument(terms) && isAcceptableLegalDocument(privacy);
   }
 
   /**
