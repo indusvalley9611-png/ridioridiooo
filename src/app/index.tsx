@@ -3,10 +3,10 @@ import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
 
-// Let visitors browse without a mandatory introduction or sign-in.
-// Wait for persisted authentication to resolve before entering the tabs.
+// No mandatory introduction: signed-out users see the existing sign-in screen.
+// Wait for persisted authentication before choosing the entry screen.
 export default function AppEntry() {
-  const { isLoading } = useAuth();
+  const { isLoading, isAuthenticated } = useAuth();
   if (isLoading) {
     return (
       <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel="Loading YANA">
@@ -14,7 +14,7 @@ export default function AppEntry() {
       </View>
     );
   }
-  return <Redirect href="/(tabs)" />;
+  return <Redirect href={isAuthenticated ? "/(tabs)" : "/welcome"} />;
 }
 
 const styles = StyleSheet.create({
