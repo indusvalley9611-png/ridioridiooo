@@ -173,7 +173,7 @@ jobs:
           echo "PASS isolated synthetic backup and restore (data, schema revision, RLS, role grants)"
 
       - name: Verify live staging HTTP readiness and authentication boundaries
-        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance' || github.head_ref == 'codex/phase7-privacy-release'
+        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance' || github.head_ref == 'codex/phase7-privacy-release' || github.head_ref == 'codex/phase7-integrated-release'
         run: |
           python - <<'PY'
           import json

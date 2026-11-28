@@ -21,6 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import Svg, { Path, Circle, Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
@@ -515,10 +516,7 @@ export default function HomeScreen() {
             <Path d="M0 170 Q80 210 180 230 L0 260 Z" fill="#07545A" opacity={0.65}/>
           </Svg>
           <View style={styles.greetingRow}>
-            <View style={styles.brandRow} accessibilityRole="image" accessibilityLabel="Nexora Ride">
-              <Svg width={36} height={28} viewBox="0 0 44 32"><Path d="M6 26 L17 6 Q19 3 22 8 L30 24 L38 6" fill="none" stroke="#22D8C2" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round"/></Svg>
-              <Text style={styles.brandName}>NEXORA <Text style={styles.brandAccent}>RIDE</Text></Text>
-            </View>
+            <BrandLogo variant="dark" size="sm" showTagline={false} />
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={activeCountry === 'FR' ? 'Operating country, France' : 'Operating country, India'}
               onPress={() => setCountryInfoVisible(true)} style={styles.countrySwitcherPill}>
               <Text style={styles.countrySwitcherText}>{activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}</Text>

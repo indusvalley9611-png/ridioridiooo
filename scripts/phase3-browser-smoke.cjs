@@ -77,6 +77,7 @@ async function run() {
         await pickupButton.waitFor({ state: 'visible' });
         console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
+        if (process.env.EXPECT_YANA === '1') await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
         await capture('approved-home');
         if (process.env.AXE_SCRIPT) {

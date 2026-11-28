@@ -1,0 +1,7 @@
+# Consolidated release candidate
+
+Base: verified Phase 7 d15ca7aa7bf3a393d49dd7936328b3be9339c543. Phases 3–6 are ancestors of this base; Phase 1/2 security and backend improvements were integrated in earlier phases. The Phase 2-only old browser script is intentionally not copied because its legacy onboarding assertions and hardcoded hosted preview are superseded by the current browser suite. Older UI-only branch has four identical files and two superseded versions; retain the newer homepage and onboarding instead of replacing them.
+
+Integrate the separately approved YANA vector logo (PR #10) into the current shared BrandLogo and hero header only, preserving the latest location controls, accessibility, two-page onboarding, and security/business logic. Logo is a traced approximation, not pixel-exact; brand/trademark clearance remains outstanding. No other naming, package identifier, legal or payment configuration changes.
+
+This branch is the combined candidate, not a production deployment. Verify exact head CI including YANA homepage image accessibility, all earlier tests and isolation. Keep main unchanged until consolidated verification and release authorization; do not force-merge, delete branches, or disable deployment protection. Prior hosted authenticated, manual accessibility, OTP/physical-device, dependency, legal/insurance, managed recovery and France payment gates remain open. All existing branches retained as rollback/evidence references.
