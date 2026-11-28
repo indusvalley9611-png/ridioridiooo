@@ -59,7 +59,7 @@ if (args.includes('--source')) {
 function checkStagingBuild(env) {
   const phase2 = env.EXPO_PUBLIC_APP_ENV === 'staging' ||
     (env.VERCEL_ENV === 'preview' &&
-      ['codex/india-phase1-security', 'codex/phase2-staging', 'codex/phase3-ui-ux', 'codex/phase4-e2e'].includes(env.VERCEL_GIT_COMMIT_REF));
+      ['codex/india-phase1-security', 'codex/phase2-staging', 'codex/phase3-ui-ux', 'codex/phase4-e2e', 'codex/phase5-launch-readiness'].includes(env.VERCEL_GIT_COMMIT_REF));
   if (!phase2) return;
   const expectedSupabase = 'https://sgbcfaeibbnrujoreapp.supabase.co';
   if (env.EXPO_PUBLIC_APP_ENV !== 'staging') add('staging build', 'Expected explicit staging environment');

@@ -6,6 +6,7 @@ horizontally scaled deployments, configure a centralized cache such as Redis.
 
 import threading
 import time
+from collections import OrderedDict
 from hashlib import sha256
 
 from fastapi import HTTPException, Request, status
@@ -14,18 +15,31 @@ from fastapi import HTTPException, Request, status
 class SlidingWindowRateLimiter:
     """Thread-safe sliding window rate limiter."""
 
-    def __init__(self, max_requests: int = 60, window_seconds: int = 60):
+    def __init__(self, max_requests: int = 60, window_seconds: int = 60, max_keys: int = 10000):
         self.max_requests = max_requests
         self.window_seconds = window_seconds
-        self._history: dict[str, list[float]] = {}
+        self.max_keys = max_keys
+        self._history: OrderedDict[str, list[float]] = OrderedDict()
         self._lock = threading.Lock()
 
     def check(self, key: str) -> None:
-        now = time.time()
+        now = time.monotonic()
         with self._lock:
+            # Oldest last-seen buckets are first; expire inactive clients.
+            cutoff = now - self.window_seconds
+            while self._history:
+                oldest_key = next(iter(self._history))
+                if self._history[oldest_key][-1] > cutoff:
+                    break
+                self._history.popitem(last=False)
+            if key not in self._history and len(self._history) >= self.max_keys:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Rate limiter temporarily at capacity.",
+                    headers={"Retry-After": str(self.window_seconds)},
+                )
             timestamps = self._history.get(key, [])
             # Evict timestamps outside the sliding window
-            cutoff = now - self.window_seconds
             recent = [t for t in timestamps if t > cutoff]
 
             if len(recent) >= self.max_requests:
@@ -39,6 +53,7 @@ class SlidingWindowRateLimiter:
 
             recent.append(now)
             self._history[key] = recent
+            self._history.move_to_end(key)
 
 
 # Default global rate limiter: 120 requests per minute per IP / User

@@ -132,7 +132,7 @@ jobs:
           echo "PASS private backend namespace, migrations, HTTP booking lifecycle, and public-table preservation"
 
       - name: Verify live staging HTTP readiness and authentication boundaries
-        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e'
+        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness'
         run: |
           python - <<'PY'
           import json

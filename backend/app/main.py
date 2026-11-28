@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -13,6 +14,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from backend.app.body_limit import BodyLimitMiddleware
 from backend.app.config import settings
 from backend.app.database import Base, engine
 from backend.app.rate_limiter import rate_limit_dependency
@@ -63,38 +65,20 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
     """Enforces Request ID, Max Body Size, Security Headers, and Sanitized JSON Logging."""
 
     async def dispatch(self, request: Request, call_next):
-        start_time = time.time()
+        start_time = time.monotonic()
 
         # 1. Generate or extract X-Request-ID
         raw_req_id = request.headers.get("X-Request-ID")
-        request_id = raw_req_id.strip()[:64] if raw_req_id else uuid.uuid4().hex
+        request_id = (
+            raw_req_id if raw_req_id and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw_req_id)
+            else uuid.uuid4().hex
+        )
         request.state.request_id = request_id
 
-        # 2. Check maximum request body size
-        content_length = request.headers.get("content-length")
-        if content_length:
-            try:
-                length_int = int(content_length)
-                if length_int > settings.MAX_REQUEST_BODY_BYTES:
-                    return JSONResponse(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        content={
-                            "detail": f"Payload too large. Max size is {settings.MAX_REQUEST_BODY_BYTES} bytes."
-                        },
-                        headers={"X-Request-ID": request_id},
-                    )
-            except ValueError:
-                pass
-
-        # 3. Process the request
-        try:
-            response = await call_next(request)
-        except Exception as exc:
-            # Re-raise to let global_exception_handler handle it
-            raise exc
+        response = await call_next(request)
 
         # 4. Attach response headers
-        duration_ms = round((time.time() - start_time) * 1000.0, 2)
+        duration_ms = round((time.monotonic() - start_time) * 1000.0, 2)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -106,19 +90,14 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
         # 5. Structured JSON log output (Strictly no PII, tokens, or request bodies)
-        client_ip = request.client.host if request.client else "unknown"
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            client_ip = forwarded.split(",")[0].strip()
-
+        route = request.scope.get("route")
         log_data = {
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "request_id": request_id,
             "method": request.method,
-            "path": request.url.path,
+            "route": getattr(route, "path", "unmatched"),
             "status_code": response.status_code,
             "duration_ms": duration_ms,
-            "client_ip": client_ip,
         }
         logger.info(json.dumps(log_data))
 
@@ -126,6 +105,7 @@ class SecurityAndLoggingMiddleware(BaseHTTPMiddleware):
 
 
 # Add middlewares in proper order
+app.add_middleware(BodyLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_BYTES)
 app.add_middleware(SecurityAndLoggingMiddleware)
 
 # TrustedHostMiddleware to block Host header injection attacks
@@ -168,8 +148,8 @@ async def global_exception_handler(request: Request, exc: Exception):
             {
                 "event": "unhandled_exception",
                 "request_id": request_id,
-                "path": request.url.path,
-                "error": str(exc),
+                "route": getattr(request.scope.get("route"), "path", "unmatched"),
+                "error_type": type(exc).__name__,
             }
         )
     )
@@ -180,6 +160,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "detail": "An internal server error occurred. Please contact support.",
             "request_id": request_id,
         },
-        headers={"X-Request-ID": request_id},
+        headers={"X-Request-ID": request_id, "Cache-Control": "no-store",
+                 "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY"},
     )
 
