@@ -38,6 +38,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { triggerHaptic } from '@/utils/haptics';
@@ -519,6 +520,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <BrandLogo variant="light" size="sm" showTagline={false} style={{ marginBottom: 12 }} />
         {/* ─── Top Greeting: Speech bubble + User Name + Country Switcher ─── */}
         <View style={styles.greetingRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
