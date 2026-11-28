@@ -51,7 +51,10 @@ try {
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-transparent-logo', EXPO_PUBLIC_APP_ENV: '' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-transparent-logo', EXPO_PUBLIC_SUPABASE_URL: '' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-transparent-logo', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
-  console.log('Staging build isolation: 23/23 passed (synthetic settings only)');
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home' }, 0);
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: '' }, 1);
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
+  console.log('Staging build isolation: 26/26 passed (synthetic settings only)');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

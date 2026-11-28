@@ -1,0 +1,5 @@
+# Direct homepage entry
+
+Owner approved removing the two mandatory introductory screens. Base: 78305b20eafe2b940c14ed997242d613c45d4fea, previously verified circular logo and rounded search inputs. Root and legacy onboarding routes redirect to tabs after authentication initialization. No fake user/session creation, no sign-out, no automatic location permission request. Existing contextual registration, verified driver publishing, booking authorization and country restrictions remain unchanged. Guest country selection remains available through the existing country control and welcome route. Safety and price disclosures at the relevant transaction stages remain in place.
+
+CI regression verifies initial guest entry, reload, legacy onboarding links, profile sign-in, registration fields, market selection, location/search/date controls, guest publish and history, and circular logo. Replaces obsolete onboarding-specific assertions rather than weakening existing security checks. Protected preview only; no production changes. This is a focused UX change, not a whole-app redesign or final launch sign-off.

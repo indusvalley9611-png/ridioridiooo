@@ -80,17 +80,17 @@ async function run() {
           headers: { 'Access-Control-Allow-Origin': '*' },
           body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
         }));
-        const welcomeStarted = Date.now();
-        await page.goto(origin + '/welcome');
-        const guestEntry = page.getByText('Explore without sign in instead', { exact: true }).first();
-        await guestEntry.waitFor({ state: 'visible' });
-        const welcomeReadyMs = Date.now() - welcomeStarted;
-        const guestStarted = Date.now();
-        await guestEntry.click();
+        const entryStarted = Date.now();
+        await page.goto(origin + '/');
         const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
         const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
         await pickupButton.waitFor({ state: 'visible' });
-        console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
+        assert.equal(await page.getByRole('button', { name: 'Skip onboarding', exact: true }).count(), 0);
+        assert.equal(await page.getByRole('textbox', { name: 'Full name', exact: true }).count(), 0);
+        console.log('DIRECT_HOME_BASELINE ' + JSON.stringify({ viewport: viewport.width, homeReadyMs: Date.now() - entryStarted }));
+        await page.reload();
+        await pickupButton.waitFor({ state: 'visible' });
+        console.log('PASS direct guest homepage and reload at ' + viewport.width + 'px');
         await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
         if (process.env.EXPECT_YANA === '1') {
           await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
@@ -153,16 +153,12 @@ async function run() {
         await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
         console.log('PASS approved home GPS fixture, destination picker, swap, calendar, passenger count and route at ' + viewport.width + 'px');
         await page.goto(origin + '/onboarding');
-        await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
-        await capture('onboarding');
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await capture('onboarding-trust');
-        await page.getByRole('button', { name: 'Previous onboarding page', exact: true }).click();
-        await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Get Started', exact: true }).click();
+        await pickupButton.waitFor({ state: 'visible' });
+        assert.equal(await page.getByRole('button', { name: 'Skip onboarding', exact: true }).count(), 0);
+        console.log('PASS legacy onboarding URL redirects to homepage at ' + viewport.width + 'px');
+        await page.goto(origin + '/profile');
+        await page.getByText('Exploring as Guest', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Sign in / Register', { exact: true }).click();
         const nameInput = page.getByRole('textbox', { name: 'Full name', exact: true });
         await nameInput.waitFor({ state: 'visible' });
         await nameInput.click();
@@ -224,7 +220,7 @@ async function run() {
         await page.getByRole('button', { name: 'Published', exact: true }).click();
         await capture('rides-guest');
         assert.deepEqual(errors, [], 'Uncaught browser exceptions');
-        console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding progression, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
+        console.log('PASS public browser smoke at ' + viewport.width + 'px (direct entry and legacy redirect, contextual sign-in, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
       } catch (error) {
         await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-failure.png' }).catch(() => {});
         throw error;
