@@ -46,7 +46,7 @@
   "scripts": {
     "start": "expo start",
     "build": "node scripts/security-check.js --client-env && expo export -p web",
-    "test": "node ./scripts/test-validation.js",
+    "test": "node ./scripts/test-validation.js && node ./scripts/test-geocoding.cjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
