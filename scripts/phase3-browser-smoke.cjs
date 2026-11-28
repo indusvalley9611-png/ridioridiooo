@@ -33,6 +33,24 @@ async function run() {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      async function assertSingleFieldFocus(input, id) {
+        await input.focus();
+        await input.evaluate(el => { if (el !== document.activeElement) throw Error('Input not focused'); });
+        const ring = await page.locator('#' + id).evaluate(el => ({
+          style: getComputedStyle(el).outlineStyle,
+          width: getComputedStyle(el).outlineWidth,
+          color: getComputedStyle(el).outlineColor,
+          radius: getComputedStyle(el).borderTopLeftRadius,
+          offset: getComputedStyle(el).outlineOffset
+        }));
+        assert.equal(await input.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Duplicate inner focus outline');
+        assert.equal(ring.style, 'solid');
+        assert.equal(ring.width, '2px');
+        assert.equal(ring.color, 'rgb(8, 125, 114)');
+        assert.notEqual(ring.radius, '0px');
+        assert.equal(ring.offset, '-2px');
+        console.log('PASS single rounded field focus: ' + id + ' at ' + viewport.width + 'px');
+      }
       async function capture(name) {
         await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-' + name + '.png' });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'horizontal page overflow');
@@ -90,6 +108,8 @@ async function run() {
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
         await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
+        await assertSingleFieldFocus(page.getByRole('textbox', { name: 'Search destination location', exact: true }), 'yana-field-home-search');
+        await capture('destination-search-focused');
         await page.getByRole('button', { name: 'Select Chennai', exact: true }).click();
         await destinationButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
@@ -121,7 +141,11 @@ async function run() {
         await page.getByRole('button', { name: 'Next', exact: true }).click();
         await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Get Started', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
+        const nameInput = page.getByRole('textbox', { name: 'Full name', exact: true });
+        await nameInput.waitFor({ state: 'visible' });
+        await assertSingleFieldFocus(nameInput, 'yana-field-registration-name');
+        await capture('registration-name-focused');
+        await assertSingleFieldFocus(page.getByRole('textbox', { name: 'Mobile contact number', exact: true }), 'yana-field-registration-phone');
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
         await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('country-picker');
@@ -138,6 +162,7 @@ async function run() {
         await page.goto(origin + '/location-search');
         const pickup = page.getByRole('textbox', { name: 'Pickup location', exact: true });
         await pickup.waitFor({ state: 'visible' });
+        await assertSingleFieldFocus(pickup, 'yana-field-location-pickup');
         await pickup.fill('Bengaluru');
         await page.getByRole('button', { name: 'Clear pickup location', exact: true }).click();
         assert.equal(await pickup.inputValue(), '');

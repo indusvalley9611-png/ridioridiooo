@@ -639,10 +639,11 @@ export default function HomeScreen() {
           </View>
 
           {/* Search Box */}
-          <View style={styles.searchBarWrapper}>
+          <View nativeID="yana-field-home-search" style={styles.searchBarWrapper}>
             <Ionicons name="search" size={20} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               ref={searchInputRef}
+              accessibilityLabel={activeSelectingField === 'from' ? (activeCountry === 'FR' ? 'Lieu de départ' : 'Search pickup location') : (activeCountry === 'FR' ? 'Lieu d’arrivée' : 'Search destination location')}
               style={styles.modalSearchInput}
               placeholder={
                 activeCountry === 'FR'

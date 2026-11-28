@@ -47,7 +47,9 @@ try {
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-privacy-release', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-integrated-release' }, 0);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-integrated-release', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
-  console.log('Staging build isolation: 19/19 passed (synthetic settings only)');
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-input-focus-fix' }, 0);
+  check({ VERCEL_GIT_COMMIT_REF: 'codex/phase7-input-focus-fix', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
+  console.log('Staging build isolation: 21/21 passed (synthetic settings only)');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

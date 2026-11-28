@@ -68,6 +68,29 @@ export default function RootLayout() {
         styleTag = document.createElement('style');
         styleTag.id = styleId;
         styleTag.textContent = `
+          /* Keep a visible focus ring for all ordinary keyboard controls. */
+          :where(input, textarea, select, button, [role="button"], a):focus-visible {
+            outline: 2px solid #0284C7 !important;
+            outline-offset: 2px !important;
+          }
+          /* Wrapped inputs get ONE rounded focus indicator on the container.
+             Scope to explicitly marked fields; no global outline suppression.
+             Older browsers without :has retain their native/keyboard indicator. */
+          @supports selector(:has(> input:focus)) {
+            [id^="yana-field-"]:has(> input:focus) {
+              outline: 2px solid #087D72 !important;
+              outline-offset: -2px !important;
+              border-color: #087D72 !important;
+            }
+            [id^="yana-field-"] > input:focus {
+              outline: none !important;
+            }
+            @media (forced-colors: active) {
+              [id^="yana-field-"]:has(> input:focus) {
+                outline-color: Highlight !important;
+              }
+            }
+          }
           :root {
             --app-height: 100dvh;
           }

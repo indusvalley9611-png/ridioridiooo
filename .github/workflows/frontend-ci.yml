@@ -33,7 +33,7 @@ jobs:
         run: node scripts/security-check.js --source --client-env
 
       - name: Redacted historical exposure audit
-        if: github.head_ref == 'codex/phase7-privacy-release' || github.head_ref == 'codex/phase7-integrated-release'
+        if: github.head_ref == 'codex/phase7-privacy-release' || github.head_ref == 'codex/phase7-integrated-release' || github.head_ref == 'codex/phase7-input-focus-fix'
         run: |
           python3 scripts/test-phase7-history-audit.py
           python3 scripts/phase7-history-audit.py
@@ -69,7 +69,7 @@ jobs:
           if [[ "$GITHUB_HEAD_REF" =~ ^codex/phase[4567]- || "$GITHUB_REF_NAME" =~ ^codex/phase[4567]- ]]; then
             export AXE_SCRIPT=/tmp/nexora-browser/node_modules/axe-core/axe.min.js
           fi
-          if [[ "$GITHUB_HEAD_REF" == 'codex/phase7-integrated-release' || "$GITHUB_REF_NAME" == 'codex/phase7-integrated-release' ]]; then
+          if [[ "$GITHUB_HEAD_REF" == 'codex/phase7-integrated-release' || "$GITHUB_REF_NAME" == 'codex/phase7-integrated-release' || "$GITHUB_HEAD_REF" == 'codex/phase7-input-focus-fix' || "$GITHUB_REF_NAME" == 'codex/phase7-input-focus-fix' ]]; then
             export EXPECT_YANA=1
           fi
           PLAYWRIGHT_MODULE=/tmp/nexora-browser/node_modules/playwright node scripts/phase3-browser-smoke.cjs
