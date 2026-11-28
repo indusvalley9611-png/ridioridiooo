@@ -54,7 +54,7 @@ try {
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home' }, 0);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: '' }, 1);
   check({ VERCEL_GIT_COMMIT_REF: 'codex/yana-direct-home', EXPO_PUBLIC_APP_ENV: 'production' }, 1);
-  for (const branch of ['codex/yana-france-localization', 'codex/yana-geoapify']) {
+  for (const branch of ['codex/yana-france-localization', 'codex/yana-geoapify', 'codex/yana-launch-security']) {
     check({ VERCEL_GIT_COMMIT_REF: branch }, 0);
     check({ VERCEL_GIT_COMMIT_REF: branch, EXPO_PUBLIC_APP_ENV: '' }, 1);
     check({ VERCEL_GIT_COMMIT_REF: branch, EXPO_PUBLIC_APP_ENV: 'production' }, 1);
