@@ -17,7 +17,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LegalDocument } from '@/services/legalService';
+import { LegalDocument, isAcceptableLegalDocument } from '@/services/legalService';
 
 interface Props {
   visible: boolean;
@@ -76,7 +76,7 @@ export function LegalDocumentModal({ visible, document, onClose, onAccept }: Pro
       }
 
       if (trimmed.startsWith('>')) {
-        return null; // Skip duplicate blockquote lines
+        return <Text key={idx} style={styles.bodyParagraph}>{trimmed.replace(/^>\s*/, '').replace(/\*\*/g, '')}</Text>;
       }
 
       // Divider line
@@ -160,10 +160,10 @@ export function LegalDocumentModal({ visible, document, onClose, onAccept }: Pro
             <Text style={styles.secondaryBtnText}>{french ? 'Fermer' : 'Close'}</Text>
           </TouchableOpacity>
 
-          {onAccept && !draft ? (
+          {onAccept && isAcceptableLegalDocument(document) ? (
             <TouchableOpacity style={styles.primaryBtn} onPress={onAccept} activeOpacity={0.88}>
               <Ionicons name="checkmark-done" size={18} color="#0A2500" />
-              <Text style={styles.primaryBtnText}>{french ? 'J’ai lu et j’accepte' : 'I Have Read & Agree'}</Text>
+              <Text style={styles.primaryBtnText}>{french ? 'J’ai pris connaissance' : 'I have reviewed this document'}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
