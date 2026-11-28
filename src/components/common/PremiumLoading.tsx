@@ -20,7 +20,7 @@ export function LoadingRing({ color = '#075D59', size = 22 }: { color?: string; 
   const rotation = progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, opacity: 0.85 }}>
-      <Animated.View testID="yana-loading-ring" style={[StyleSheet.absoluteFillObject, {
+      <Animated.View testID="yana-loading-ring" style={[{ position: 'absolute',
         top: -2, left: -2, right: -2, bottom: -2, borderRadius: size / 2, borderWidth: 2,
         borderColor: 'transparent', borderTopColor: '#9EE3D9', borderRightColor: '#9EE3D9',
       }, reduce ? undefined : { transform: [{ rotate: rotation }] }]} />
