@@ -41,7 +41,7 @@ import { useAuth } from '@/context/AuthContext';
 import { EMAIL_OTP_ENABLED } from '@/services/dbService';
 import type { OtpChannel } from '@/services/authService';
 import { kycService } from '@/services/kycService';
-import { i18n } from '@/services/i18nService';
+import { useLanguage } from '@/context/LanguageContext';
 import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
@@ -59,6 +59,7 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ redirect?: string }>();
   const { sendOtp, verifyOtp } = useAuth();
+  const { setLanguage } = useLanguage();
 
   // Screen step: 'details' -> 'otp'
   const [step, setStep] = useState<'details' | 'otp'>('details');
@@ -258,7 +259,7 @@ export default function WelcomeScreen() {
       // Completely wipe any previous/stale auth or profile so Guest Explorer starts clean
       await authService.signOut();
       await kycService.clearUserProfile();
-      await i18n.setLanguage('en');
+      await setLanguage(selectedCountryCode === 'FR' ? 'fr' : 'en');
       // Preserve the country selected on the welcome screen for guest browsing.
       // Without this, selecting France and then exploring anonymously silently
       // falls back to the previously persisted country (usually India).
