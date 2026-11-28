@@ -23,6 +23,7 @@
  *    - In-memory & persistent caching with zero UI freezing
  */
 
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GeocodingProvider, PlaceSuggestion, ResolvedLocation } from '@/models/types';
 import { countryService, type CountryCode, INDIA_CONFIG, FRANCE_CONFIG } from './countryService';
@@ -258,6 +259,28 @@ export class RealGeocodingProvider implements GeocodingProvider {
       // Live search failed, rely on local matches
     }
 
+    // Geoapify preview adapter; existing providers remain available on failure.
+    if (Platform.OS === 'web' && trimmed.length >= 3 && trimmed.length <= 160) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        try {
+          const response = await fetch('/api/location-autocomplete?' + new URLSearchParams({q: trimmed, country: targetCountry}), {signal: controller.signal});
+          if (response.ok) {
+            const body = await response.json();
+            if (Array.isArray(body.results)) {
+              const extra: PlaceSuggestion[] = body.results.filter((item: PlaceSuggestion) =>
+                item.countryCode === targetCountry && item.coordinates &&
+                Number.isFinite(item.coordinates.latitude) && Number.isFinite(item.coordinates.longitude) &&
+                countryService.isCoordinatesInCountry(item.coordinates, targetCountry));
+              extra.forEach(item => this.cacheResolvedLocation(item));
+              liveResults = [...extra, ...liveResults];
+            }
+          }
+        } finally { clearTimeout(timer); }
+      } catch { /* existing providers remain available */ }
+    }
+
     // 3. Combine and Deduplicate
     // IMPORTANT: DO NOT deduplicate solely by name!
     // Multiple villages/towns in different districts have the same name (e.g. Rampur in UP vs Rampur in HP; Saint-Denis in 93 vs 974).
@@ -266,7 +289,10 @@ export class RealGeocodingProvider implements GeocodingProvider {
     const deduplicated = this.deduplicatePlaces(merged, targetCountry);
 
     // Cache the top results
-    this.queryCache.set(cacheKey, deduplicated);
+    if (deduplicated.length) {
+      if (this.queryCache.size >= 500) this.queryCache.delete(this.queryCache.keys().next().value!);
+      this.queryCache.set(cacheKey, deduplicated);
+    }
     return deduplicated;
   }
 
