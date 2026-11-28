@@ -326,7 +326,7 @@ export default function ProfileScreen() {
             style={styles.settingsGearBtn}
             onPress={() => setIsEditProfileOpen(true)}
             hitSlop={8}
-            accessibilityLabel="Settings"
+            accessibilityRole="button" accessibilityLabel="Settings"
           >
             <Ionicons name="settings-outline" size={20} color="#0F172A" />
           </TouchableOpacity>
@@ -353,7 +353,7 @@ export default function ProfileScreen() {
       >
         {/* Top bar title when at top */}
         <View style={styles.pageHeader}>
-          <Text style={styles.pageTitle}>{t('profile') || 'Profile'}</Text>
+          <Text accessibilityRole="header" style={styles.pageTitle}>{t('profile') || 'Profile'}</Text>
           <TouchableOpacity
             style={styles.pageHeaderGear}
             onPress={() => {
@@ -364,7 +364,7 @@ export default function ProfileScreen() {
               }
             }}
             hitSlop={8}
-            accessibilityLabel="Edit Profile"
+            accessibilityRole="button" accessibilityLabel="Edit Profile"
           >
             <Ionicons name="settings-outline" size={21} color="#334155" />
           </TouchableOpacity>
@@ -645,7 +645,7 @@ export default function ProfileScreen() {
             style={styles.ghostLogoutBtn}
             onPress={() => setIsLogoutSheetOpen(true)}
             activeOpacity={0.7}
-            accessibilityLabel="Log out of account"
+            accessibilityRole="button" accessibilityLabel="Log out of account"
           >
             <Ionicons name="log-out-outline" size={18} color="#EF4444" />
             <Text style={styles.ghostLogoutText}>Log Out</Text>
@@ -767,6 +767,7 @@ export default function ProfileScreen() {
           <Text style={styles.inputLabel}>Full Legal Name</Text>
           <TextInput
             style={styles.sheetInput}
+            accessibilityLabel="Full legal name"
             value={editName}
             onChangeText={setEditName}
             placeholder="e.g. Rahul Sharma"
@@ -776,6 +777,7 @@ export default function ProfileScreen() {
           <Text style={styles.inputLabel}>Email Address</Text>
           <TextInput
             style={styles.sheetInput}
+            accessibilityLabel="Email address"
             value={editEmail}
             onChangeText={setEditEmail}
             placeholder="name@example.com"
@@ -792,11 +794,11 @@ export default function ProfileScreen() {
               size={16}
               color={displayPhone ? "#059669" : "#94A3B8"}
             />
-            <Text style={[styles.readOnlyPhoneText, !displayPhone && { color: '#94A3B8', fontStyle: 'italic' }]}>
+            <Text style={[styles.readOnlyPhoneText, !displayPhone && { color: '#526174', fontStyle: 'italic' }]}>
               {displayPhone || 'No phone number linked (Guest account)'}
             </Text>
             <View style={[styles.readOnlyBadge, !displayPhone && { backgroundColor: '#F1F5F9' }]}>
-              <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#64748B' }]}>
+              <Text style={[styles.readOnlyBadgeText, !displayPhone && { color: '#526174' }]}>
                 {displayPhone ? 'Verified • Read-only' : 'Unlinked'}
               </Text>
             </View>
@@ -824,6 +826,8 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.primarySheetBtn}
             onPress={handleSaveFullProfile}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: savingProfile, busy: savingProfile }}
             disabled={savingProfile}
           >
             <Text style={styles.primarySheetBtnText}>
@@ -846,13 +850,14 @@ export default function ProfileScreen() {
             <Ionicons name="search-outline" size={16} color="#64748B" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.langSearchInput}
+              accessibilityLabel="Search language"
               value={langSearchQuery}
               onChangeText={setLangSearchQuery}
               placeholder="Search language..."
               placeholderTextColor="#94A3B8"
             />
             {langSearchQuery ? (
-              <TouchableOpacity onPress={() => setLangSearchQuery('')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear language search" hitSlop={10} onPress={() => setLangSearchQuery('')}>
                 <Ionicons name="close-circle" size={16} color="#94A3B8" />
               </TouchableOpacity>
             ) : null}
@@ -865,6 +870,9 @@ export default function ProfileScreen() {
               return (
                 <TouchableOpacity
                   key={lang.code}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${lang.nativeName}, ${lang.name}`}
+                  accessibilityState={{ selected: isSelected }}
                   style={[styles.langSheetChip, isSelected && styles.langSheetChipActive]}
                   onPress={() => handleSelectLanguage(lang.code)}
                   activeOpacity={0.8}
@@ -913,6 +921,7 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.dangerLogoutConfirmBtn}
             onPress={handleLogout}
+            accessibilityRole="button"
             activeOpacity={0.8}
           >
             <Text style={styles.dangerLogoutConfirmText}>Log Out</Text>
@@ -1029,7 +1038,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.8,
     marginBottom: 6,
   },
@@ -1049,7 +1058,7 @@ const styles = StyleSheet.create({
   addVehiclePillText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#08756C',
   },
   walletRightGroup: {
     alignItems: 'flex-end',
@@ -1245,7 +1254,7 @@ const styles = StyleSheet.create({
   },
   trustItemBody: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     lineHeight: 18,
     marginTop: 2,
   },
@@ -1290,7 +1299,7 @@ const styles = StyleSheet.create({
   },
   badgeSheetDesc: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   unlockedPill: {
@@ -1306,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   lockedHint: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: '#526174',
     fontWeight: '600',
   },
   editForm: {
@@ -1361,7 +1370,7 @@ const styles = StyleSheet.create({
   },
   readOnlyPhoneHint: {
     fontSize: 11.5,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 6,
     marginBottom: 4,
   },
@@ -1409,15 +1418,15 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   langSheetNativeActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   langSheetEng: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   langSheetEngActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   toggleAllLangsBtn: {
     flexDirection: 'row',
@@ -1430,7 +1439,7 @@ const styles = StyleSheet.create({
   toggleAllLangsText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: '#0D9488',
+    color: '#08756C',
   },
   logoutSheetContent: {
     gap: 10,
@@ -1479,18 +1488,18 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   langItemTextActive: {
-    color: '#0D9488',
+    color: '#08756C',
   },
   langItemSub: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#526174',
     marginTop: 2,
   },
   guestSignInCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0D9488',
+    backgroundColor: '#08756C',
     paddingVertical: 12,
     borderRadius: 14,
     marginTop: 6,

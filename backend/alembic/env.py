@@ -2,7 +2,7 @@ import os
 import sys
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 from alembic import context
 
@@ -36,6 +36,8 @@ def get_url():
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
+    if settings.backend_db_schema:
+        raise RuntimeError("Private backend migrations require an online isolated connection.")
     url = get_url()
     context.configure(
         url=url,
@@ -60,10 +62,48 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        if settings.backend_db_schema:
+            # Fixed schema name, no user-controlled identifiers or public fallback.
+            # Existing revisions remain unchanged and run in the private namespace.
+            with connection.begin():
+                connection.execute(text("CREATE SCHEMA IF NOT EXISTS nexora_backend"))
+                connection.execute(text("REVOKE ALL ON SCHEMA nexora_backend FROM PUBLIC"))
+                roles = connection.execute(text(
+                    "SELECT rolname FROM pg_roles WHERE rolname IN "
+                    "('anon', 'authenticated', 'service_role')"
+                )).scalars().all()
+                for role in roles:
+                    connection.execute(text(
+                        f"REVOKE ALL ON SCHEMA nexora_backend FROM {role}"
+                    ))
+                connection.execute(text(
+                    "SET LOCAL search_path TO nexora_backend, pg_catalog, pg_temp"
+                ))
+                context.configure(
+                    connection=connection,
+                    target_metadata=target_metadata,
+                    version_table_schema="nexora_backend",
+                )
+                with context.begin_transaction():
+                    context.run_migrations()
+                for role in ["PUBLIC", *roles]:
+                    connection.execute(text(
+                        f"REVOKE ALL ON ALL TABLES IN SCHEMA nexora_backend FROM {role}"
+                    ))
+                for table in ("bookings", "sos_events", "admin_audit_log", "alembic_version"):
+                    exists = connection.execute(
+                        text("SELECT to_regclass(:name) IS NOT NULL"),
+                        {"name": f"nexora_backend.{table}"},
+                    ).scalar_one()
+                    if exists:
+                        connection.execute(text(
+                            f"ALTER TABLE nexora_backend.{table} ENABLE ROW LEVEL SECURITY"
+                        ))
+        else:
+            context.configure(connection=connection, target_metadata=target_metadata)
 
-        with context.begin_transaction():
-            context.run_migrations()
+            with context.begin_transaction():
+                context.run_migrations()
 
 
 if context.is_offline_mode():

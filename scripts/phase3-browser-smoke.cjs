@@ -1,0 +1,180 @@
+// Public-screen browser checks in an isolated static export; never contact live services.
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
+const { createServer } = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve('dist');
+const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const server = createServer((req, res) => {
+  const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+  let filename = path.resolve(root, '.' + decodeURIComponent(pathname));
+  if (!filename.startsWith(root + path.sep) && filename !== root) { res.writeHead(403); return res.end(); }
+  if (!fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
+    if (path.extname(pathname)) { res.writeHead(404); return res.end(); }
+    filename = path.join(root, 'index.html');
+  }
+  res.setHeader('Content-Type', mime[path.extname(filename)] || 'application/octet-stream');
+  fs.createReadStream(filename).pipe(res);
+});
+async function run() {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const accessibilityFailures = [];
+  fs.mkdirSync('phase3-browser-evidence', { recursive: true });
+  try {
+    for (const viewport of [{ width: 360, height: 800 }, { width: 1440, height: 900 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+      await context.route('**/*', async route => {
+        if (route.request().url().startsWith(origin + '/')) return route.continue();
+        return route.abort();
+      });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      async function capture(name) {
+        await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-' + name + '.png' });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'horizontal page overflow');
+        if (process.env.AXE_SCRIPT) {
+          await page.addScriptTag({ path: process.env.AXE_SCRIPT });
+          const report = await page.evaluate(async () => {
+            const result = await window.axe.run(document, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+            });
+            return { violations: result.violations, incomplete: result.incomplete.map(({ id, impact, description, nodes }) => ({
+              id, impact, description, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary }))
+            })), passes: result.passes.map(({ id }) => id) };
+          });
+          const label = viewport.width + '-' + name;
+          fs.writeFileSync('phase3-browser-evidence/' + label + '-accessibility.json', JSON.stringify(report, null, 2));
+          for (const violation of report.violations) {
+            const description = label + ': ' + violation.id + ' (' + violation.impact + '), ' + violation.nodes.length + ' node(s)';
+            accessibilityFailures.push(description);
+            console.log('ACCESSIBILITY VIOLATION ' + description);
+          }
+          console.log('ACCESSIBILITY SCAN ' + label + ': ' + report.passes.length + ' rules passed; ' + report.violations.length + ' failed; ' + report.incomplete.length + ' require manual review');
+        }
+      }
+      try {
+        // Approved homepage: exercise actual controls, not a flattened mockup.
+        await context.grantPermissions(['geolocation'], { origin });
+        await context.setGeolocation({ latitude: 12.9716, longitude: 77.5946 });
+        await context.route('https://nominatim.openstreetmap.org/reverse?**', route => route.fulfill({
+          status: 200, contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
+        }));
+        const welcomeStarted = Date.now();
+        await page.goto(origin + '/welcome');
+        const guestEntry = page.getByText('Explore without sign in instead', { exact: true }).first();
+        await guestEntry.waitFor({ state: 'visible' });
+        const welcomeReadyMs = Date.now() - welcomeStarted;
+        const guestStarted = Date.now();
+        await guestEntry.click();
+        const pickupButton = page.getByRole('button', { name: 'Choose pickup location', exact: true });
+        const destinationButton = page.getByRole('button', { name: 'Choose destination location', exact: true });
+        await pickupButton.waitFor({ state: 'visible' });
+        console.log('PHASE6_BROWSER_BASELINE ' + JSON.stringify({ viewport: viewport.width, welcomeReadyMs, guestHomeReadyMs: Date.now() - guestStarted }));
+        await page.getByText('Shared Journeys', { exact: true }).waitFor({ state: 'visible' });
+        if (process.env.EXPECT_YANA === '1') await page.getByRole('img', { name: 'YANA', exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Reliable, affordable and sustainable', { exact: false }).count(), 0);
+        await capture('approved-home');
+        if (process.env.AXE_SCRIPT) {
+          await page.getByRole('heading', { name: 'Shared Journeys', exact: true }).waitFor({ state: 'visible' });
+          await pickupButton.focus();
+          assert.ok(await pickupButton.evaluate(el => el === document.activeElement), 'Pickup control must accept keyboard focus');
+          console.log('PASS keyboard focus on pickup control at ' + viewport.width + 'px');
+        }
+        await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+        await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
+        await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Select Chennai', exact: true }).click();
+        await destinationButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Swap pickup and destination', exact: true }).click();
+        await pickupButton.getByText('Chennai', { exact: true }).waitFor({ state: 'visible' });
+        await destinationButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Choose departure date', exact: true }).click();
+        await page.getByText('Select Departure Date', { exact: true }).waitFor({ state: 'visible' });
+        if (process.env.AXE_SCRIPT) await capture('departure-calendar');
+        await page.getByRole('button', { name: 'Close date picker', exact: true }).click();
+        await page.getByRole('button', { name: 'Choose optional return date', exact: true }).click();
+        await page.getByText('Select Return Date', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close date picker', exact: true }).click();
+        await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).click();
+        await page.getByText('2 passengers', { exact: true }).click();
+        await page.getByRole('button', { name: 'Choose number of passengers', exact: true }).getByText('2 passengers', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close passenger picker', exact: true }).waitFor({ state: 'hidden' });
+        await capture('approved-home-filled');
+        await page.getByRole('button', { name: 'Find a Ride', exact: true }).click();
+        await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
+        console.log('PASS approved home GPS fixture, destination picker, swap, calendar, passenger count and route at ' + viewport.width + 'px');
+        await page.goto(origin + '/onboarding');
+        await page.getByRole('button', { name: 'Skip onboarding', exact: true }).waitFor({ state: 'visible' });
+        await capture('onboarding');
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
+        await capture('onboarding-trust');
+        await page.getByRole('button', { name: 'Previous onboarding page', exact: true }).click();
+        await page.getByText('1 / 2', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByText('2 / 2', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Get Started', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Full name', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Country, India', exact: true }).click();
+        await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
+        if (process.env.AXE_SCRIPT) await capture('country-picker');
+        await page.getByRole('button', { name: 'France, +33', exact: true }).click();
+        await page.getByRole('button', { name: 'Country, France', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Close country selection', exact: true }).waitFor({ state: 'hidden' });
+        await capture('registration-france');
+        const meta = await page.locator('meta[name=viewport]').getAttribute('content');
+        assert.ok(!/user-scalable=no|maximum-scale=1(?:[, ]|$)/.test(meta), 'browser zoom disabled');
+        // The home flow above intentionally saved Chennai. Verify persistence, then reset only synthetic history to exercise a genuinely empty state.
+        const history = await page.evaluate(() => JSON.parse(localStorage.getItem('@nexoraride/recent_searches') || '[]'));
+        assert.ok(history.some(item => item.location?.name === 'Chennai'), 'Selected destination must persist in recent history');
+        await page.evaluate(() => localStorage.removeItem('@nexoraride/recent_searches'));
+        await page.goto(origin + '/location-search');
+        const pickup = page.getByRole('textbox', { name: 'Pickup location', exact: true });
+        await pickup.waitFor({ state: 'visible' });
+        await pickup.fill('Bengaluru');
+        await page.getByRole('button', { name: 'Clear pickup location', exact: true }).click();
+        assert.equal(await pickup.inputValue(), '');
+        await page.getByRole('textbox', { name: 'Drop location', exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Search for a location', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Rajanukunte Bus Station', { exact: true }).count(), 0, 'fabricated history');
+        await capture('location-search');
+        await page.goto(origin + '/carpool-results?origin=Bengaluru&destination=Chennai&seats=2');
+        await page.getByText('Unable to load rides.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Try again', exact: true }).click();
+        await page.getByText('Unable to load rides.', { exact: true }).waitFor({ state: 'visible' });
+        await capture('results-outage');
+        await page.goto(origin + '/publish');
+        await page.getByText('Driver Verification Required', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Sign In to Verify Driver Account', exact: true }).waitFor({ state: 'visible' });
+        await capture('publish-guest');
+        await page.goto(origin + '/profile');
+        await page.getByText('Exploring as Guest', { exact: true }).waitFor({ state: 'visible' });
+        await capture('profile-guest');
+        if (process.env.AXE_SCRIPT) {
+          const preference = page.getByRole('radio', { name: 'Bla - Quiet', exact: true });
+          await preference.focus();
+          assert.ok(await preference.evaluate(el => el === document.activeElement), 'Radio control must accept keyboard focus');
+          assert.notEqual(await preference.getAttribute('aria-checked'), null, 'Radio must expose checked state');
+        }
+        await page.goto(origin + '/rides');
+        await page.getByRole('button', { name: 'Past', exact: true }).click();
+        await page.getByRole('button', { name: 'Published', exact: true }).click();
+        await capture('rides-guest');
+        assert.deepEqual(errors, [], 'Uncaught browser exceptions');
+        console.log('PASS public browser smoke at ' + viewport.width + 'px (onboarding progression, registration market, zoom, real recents, search clearing, outage retry, guest publish/profile/history)');
+      } catch (error) {
+        await page.screenshot({ path: 'phase3-browser-evidence/' + viewport.width + '-failure.png' }).catch(() => {});
+        throw error;
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); }
+  assert.deepEqual(accessibilityFailures, [], 'WCAG automated public-screen violations');
+}
+run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());

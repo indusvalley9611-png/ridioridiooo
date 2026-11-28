@@ -1,29 +1,10 @@
-/**
- * NEXORA RIDE — Home Search Screen
- *
- * Exact match to BlaBlaCar mobile layout (User Reference):
- * 1. Top greeting: "Hello, [Name]!" with brand quote/chat icon
- * 2. Big bold heading:
- *      "Travel anywhere
- *       together. Spend
- *       smarter."
- * 3. Exact 4-Row Search Card:
- *      - Row 1: From → "City or place"
- *      - Row 2: To → "City or place"
- *      - Row 3: [ Departure: Today ] | [ Return: Date (optional) ] (Split columns with divider)
- *      - Row 4: Passengers → "1 passenger"
- *      - Full-width bold "Search" CTA button
- * 4. Instant City Search Modal:
- *      - Fast search over 250+ cities across India and worldwide
- *      - Popular transit cities quick pills (Bengaluru, Mumbai, Delhi, Chennai, Hyderabad, Pune, etc.)
- *      - 0ms instant matching
- * 5. Recent searches, popular intercity routes, and Driver publish banner
- */
+/** NEXORA RIDE — approved original homepage design. */
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -38,12 +19,15 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Location from 'expo-location';
+import Svg, { Path, Circle, Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { BrandLogo } from '@/components/common/BrandLogo';
+import { homeHeroArtwork } from '@/components/common/homeHeroArtwork';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { triggerHaptic } from '@/utils/haptics';
 import { RealGeocodingProvider, COMPREHENSIVE_CITIES } from '@/services/geocoding';
 import { getRecentSearches, addRecentSearch } from '@/services/recentSearches';
-import { kycService } from '@/services/kycService';
 import { useAuth } from '@/context/AuthContext';
 import { useTrip } from '@/context/TripContext';
 import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/types';
@@ -137,9 +121,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const { trip, setPickup, setDestination } = useTrip();
 
-  const { user: authUser, isAuthenticated } = useAuth();
-  // User Greeting
-  const [userName, setUserName] = useState('');
+  const { isAuthenticated } = useAuth();
+  const [countryInfoVisible, setCountryInfoVisible] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const locationRequest = useRef(0);
 
   // Search Card State (Exact Calendar Dates)
   const [fromLocation, setFromLocation] = useState<ResolvedLocation | null>(trip.pickup || null);
@@ -176,39 +162,7 @@ export default function HomeScreen() {
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<any>(null);
 
-  // Load user name on mount & whenever screen focuses
-  const refreshUserName = useCallback(async () => {
-    if (!authUser) {
-      setUserName('');
-      return;
-    }
-    if (authUser.fullName && authUser.fullName.trim()) {
-      const first = authUser.fullName.trim().split(' ')[0];
-      setUserName(first);
-      return;
-    }
-    try {
-      const user = await kycService.getUserProfile();
-      if (
-        user &&
-        user.fullName &&
-        user.fullName.trim() &&
-        user.fullName.trim().toLowerCase() !== 'nexora member' &&
-        user.fullName.trim().toLowerCase() !== 'nexora user' &&
-        user.fullName.trim().toLowerCase() !== 'user'
-      ) {
-        const first = user.fullName.trim().split(' ')[0];
-        setUserName(first);
-      } else {
-        setUserName('');
-      }
-    } catch {
-      setUserName('');
-    }
-  }, [authUser]);
-
   useEffect(() => {
-    void Promise.resolve().then(refreshUserName);
     countryService.getActiveCountry().then((c) => {
       setActiveCountry(c);
       getRecentSearches().then((allRecents) => {
@@ -222,6 +176,9 @@ export default function HomeScreen() {
     });
 
     const unsubscribe = countryService.subscribe((c) => {
+      locationRequest.current++;
+      setLocating(false);
+      setLocationError('');
       setActiveCountry(c);
       setFromLocation(null);
       setToLocation(null);
@@ -230,15 +187,15 @@ export default function HomeScreen() {
     });
 
     return () => {
+      locationRequest.current++;
       unsubscribe();
     };
-  }, [refreshUserName, setPickup, setDestination]);
+  }, [setPickup, setDestination]);
 
   useFocusEffect(
     useCallback(() => {
-      refreshUserName();
       countryService.getActiveCountry().then(setActiveCountry);
-    }, [refreshUserName])
+    }, [])
   );
 
   // Sync with TripContext if populated
@@ -249,8 +206,37 @@ export default function HomeScreen() {
     });
   }, [trip.pickup, trip.destination]);
 
+  // GPS is requested only after an explicit tap. No automatic permission prompts.
+  const useCurrentPickup = async () => {
+    const request = ++locationRequest.current;
+    const market = activeCountry;
+    setLocating(true);
+    setLocationError('');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Location permission denied. Choose your pickup manually.');
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      if (request !== locationRequest.current) return;
+      const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
+      const resolved = await geocoder.reverseGeocode(coordinates, market);
+      if (!resolved || ['Map Pin Location', 'Position sur la carte', 'Selected Location', 'Emplacement sélectionné'].includes(resolved.name)) throw new Error('Unable to find an address. Choose your pickup manually.');
+      const currentMarket = await countryService.getActiveCountry();
+      if (request !== locationRequest.current || currentMarket !== market) return;
+      setFromLocation(resolved);
+      setPickup(resolved);
+    } catch (error) {
+      if (request === locationRequest.current) setLocationError(error instanceof Error && (error.message.includes('Choose your pickup') || error.message.includes('operating country')) ? error.message : 'Current location unavailable. Choose your pickup manually.');
+    } finally {
+      if (request === locationRequest.current) setLocating(false);
+    }
+  };
+
   // Open Search Modal for From / To
   const openLocationPicker = (field: SelectingField) => {
+    locationRequest.current++;
+    setLocating(false);
+    setLocationError('');
     triggerHaptic.selection();
     setActiveSelectingField(field);
     setModalSearchQuery('');
@@ -409,6 +395,9 @@ export default function HomeScreen() {
 
   // Swap From and To
   const handleSwap = () => {
+    locationRequest.current++;
+    setLocating(false);
+    setLocationError('');
     triggerHaptic.selection();
     const temp = fromLocation;
     setFromLocation(toLocation);
@@ -513,239 +502,120 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ─── Top Greeting: Speech bubble + User Name + Country Switcher ─── */}
-        <View style={styles.greetingRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <View style={styles.quoteIconBadge}>
-              <Ionicons name="chatbubbles" size={24} color="#0284C7" />
-            </View>
-            <Text style={styles.greetingText}>
-              {userName ? `Hello, ${userName}!` : 'Hello, User!'}
-            </Text>
+        <View style={styles.hero}>
+          <Image source={{ uri: homeHeroArtwork }} style={styles.heroPhoto} resizeMode="cover" accessible={false} />
+          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs><LinearGradient id="heroFade" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#0C2C40" stopOpacity="1"/><Stop offset="0.48" stopColor="#0C2C40" stopOpacity="0.96"/><Stop offset="1" stopColor="#0C2C40" stopOpacity="0"/></LinearGradient></Defs>
+            <Rect width="100%" height="100%" fill="url(#heroFade)" />
+            <Path d="M0 170 Q80 210 180 230 L0 260 Z" fill="#07545A" opacity={0.65}/>
+          </Svg>
+          <View style={styles.greetingRow}>
+            <BrandLogo variant="dark" size="sm" showTagline={false} />
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={activeCountry === 'FR' ? 'Operating country, France' : 'Operating country, India'}
+              onPress={() => setCountryInfoVisible(true)} style={styles.countrySwitcherPill}>
+              <Text style={styles.countrySwitcherText}>{activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}</Text>
+              <Ionicons name="chevron-down" size={14} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-
-          {/* Active Operating Country Pill (Derived from verified profile) */}
-          <View style={styles.countrySwitcherPill}>
-            <Text style={styles.countrySwitcherText}>
-              {activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}
-            </Text>
+          <View style={styles.headlineContainer}>
+            <Text accessibilityRole="header" style={styles.mainHeadline}>Shared Journeys</Text>
+            <Text style={styles.mainHeadline}>for a More <Text style={styles.heroAccent}>Connected {activeCountry === 'FR' ? 'France' : 'India'}</Text></Text>
+            <View style={styles.heroTrust}>
+              <Ionicons name="shield-checkmark-outline" size={17} color="#0C4050" />
+              <Text style={styles.heroTrustText}>Driver verification required</Text>
+            </View>
           </View>
         </View>
 
-        {/* ─── Punchy Hero Headline (Exact Reference) ─── */}
-        <View style={styles.headlineContainer}>
-          <Text style={styles.mainHeadline}>Travel anywhere</Text>
-          <Text style={styles.mainHeadline}>together. Spend</Text>
-          <Text style={styles.mainHeadline}>smarter.</Text>
-        </View>
-
-        {/* ─── Exact BlaBlaCar Search Card (4 Rows with Dividers) ─── */}
-        <View style={styles.searchCard}>
-          {/* Row 1: From */}
-          <TouchableOpacity
-            style={styles.cardRow}
-            onPress={() => openLocationPicker('from')}
-            activeOpacity={0.7}
-          >
-            <View style={styles.rowTextCol}>
-              <Text style={styles.rowLabel}>From</Text>
-              <Text
-                style={[styles.rowValue, !fromLocation ? styles.rowValuePlaceholder : null]}
-                numberOfLines={1}
-              >
-                {fromLocation?.name || 'City or place'}
-              </Text>
-            </View>
-            {fromLocation && (
-              <TouchableOpacity
-                onPress={() => {
-                  setFromLocation(null);
-                  setPickup(null);
-                }}
-                hitSlop={8}
-              >
-                <Ionicons name="close-circle" size={18} color="#94A3B8" />
+        <View style={styles.mainContent}>
+          <View style={styles.searchCard}>
+            <View style={styles.cardRow}>
+              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose pickup location" onPress={() => openLocationPicker('from')}>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>From</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || 'City or place'}</Text></View>
               </TouchableOpacity>
-            )}
-          </TouchableOpacity>
-
-          <View style={styles.cardDivider} />
-
-          {/* Row 2: To */}
-          <View style={styles.toRowWrapper}>
-            <TouchableOpacity
-              style={styles.cardRow}
-              onPress={() => openLocationPicker('to')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.rowTextCol}>
-                <Text style={styles.rowLabel}>To</Text>
-                <Text
-                  style={[styles.rowValue, !toLocation ? styles.rowValuePlaceholder : null]}
-                  numberOfLines={1}
-                >
-                  {toLocation?.name || 'City or place'}
-                </Text>
-              </View>
-              {toLocation && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setToLocation(null);
-                    setDestination(null);
-                  }}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              )}
-            </TouchableOpacity>
-
-            {/* Quick Swap button on right */}
-            {fromLocation && toLocation && (
-              <TouchableOpacity style={styles.swapBtn} onPress={handleSwap} hitSlop={8}>
-                <MaterialCommunityIcons name="swap-vertical" size={20} color="#0284C7" />
+              {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={useCurrentPickup}>
+                {locating ? <ActivityIndicator color="#087D72" /> : <MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" />}
               </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.cardDivider} />
-
-          {/* Row 3: Split Two Columns -> Departure | Return */}
-          <View style={styles.splitRow}>
-            {/* Left: Departure */}
-            <TouchableOpacity
-              style={styles.splitCol}
-              onPress={() => {
-                triggerHaptic.selection();
-                setDateModalTarget('departure');
-                setCalendarMonth(parseIsoDate(departureIso));
-                setDateModalVisible(true);
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.rowLabel}>Departure</Text>
-              <Text style={styles.rowValue} numberOfLines={1}>
-                {departureDate}
-              </Text>
+            </View>
+            {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
+            <View style={styles.cardDivider} />
+            <View style={styles.cardRow}>
+              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose destination location" onPress={() => openLocationPicker('to')}>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>To</Text><Text style={styles.rowValue} numberOfLines={1}>{toLocation?.name || 'City or place'}</Text></View>
+              </TouchableOpacity>
+              {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear destination location" onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={fromLocation && toLocation ? 'Swap pickup and destination' : 'Open destination search'} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
+                <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.cardDivider} />
+            <View style={styles.splitRow}>
+              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel="Choose departure date"
+                onPress={() => { triggerHaptic.selection(); setDateModalTarget('departure'); setCalendarMonth(parseIsoDate(departureIso)); setDateModalVisible(true); }}>
+                <View style={styles.fieldIcon}><Ionicons name="calendar-outline" size={20} color="#075D59"/></View>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>Departure</Text><Text style={styles.dateValue} numberOfLines={1}>{departureDate}</Text></View>
+                <Ionicons name="chevron-down" size={15} color="#536870"/>
+              </TouchableOpacity>
+              <View style={styles.verticalDivider} />
+              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel="Choose number of passengers" onPress={() => { triggerHaptic.selection(); setPassengerModalVisible(true); }}>
+                <View style={styles.fieldIcon}><Ionicons name="people-outline" size={20} color="#075D59"/></View>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>Passengers</Text><Text style={styles.dateValue} numberOfLines={1}>{passengerCount} {passengerCount === 1 ? 'passenger' : 'passengers'}</Text></View>
+                <Ionicons name="chevron-down" size={15} color="#536870"/>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.cardDivider} />
+            <TouchableOpacity style={styles.returnRow} accessibilityRole="button" accessibilityLabel="Choose optional return date" onPress={() => { triggerHaptic.selection(); setDateModalTarget('return'); setCalendarMonth(returnIso ? parseIsoDate(returnIso) : parseIsoDate(departureIso)); setDateModalVisible(true); }}>
+              <Ionicons name="calendar-outline" size={17} color="#087D72"/><Text style={styles.returnText}>{returnDate || 'Add return date (optional)'}</Text><Ionicons name="chevron-down" size={15} color="#536870"/>
             </TouchableOpacity>
-
-            {/* Vertical Divider */}
-            <View style={styles.verticalDivider} />
-
-            {/* Right: Return (Optional) */}
-            <TouchableOpacity
-              style={styles.splitCol}
-              onPress={() => {
-                triggerHaptic.selection();
-                setDateModalTarget('return');
-                setCalendarMonth(returnIso ? parseIsoDate(returnIso) : parseIsoDate(departureIso));
-                setDateModalVisible(true);
-              }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.returnHeaderRow}>
-                <Text style={styles.rowLabel}>Return</Text>
-                {returnDate && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setReturnDate(null);
-                      setReturnIso(null);
-                    }}
-                    hitSlop={6}
-                  >
-                    <Ionicons name="close" size={14} color="#94A3B8" />
-                  </TouchableOpacity>
-                )}
-              </View>
-              <Text
-                style={[styles.rowValue, !returnDate ? styles.rowValuePlaceholder : null]}
-                numberOfLines={1}
-              >
-                {returnDate || 'Date'}
-              </Text>
+            <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" accessibilityLabel="Find a Ride" onPress={handleSearch} activeOpacity={0.88}>
+              <Ionicons name="search" size={22} color="#FFFFFF" /><Text style={styles.searchCtaBtnText}>Find a Ride</Text><Ionicons name="arrow-forward" size={20} color="#FFFFFF" style={styles.searchArrow}/>
             </TouchableOpacity>
           </View>
 
-          <View style={styles.cardDivider} />
+          <View style={styles.trustStrip}>
+            <View style={styles.trustItem}><Ionicons name="shield-checkmark-outline" size={25} color="#087D72"/><Text style={styles.trustText}>Verified{'\n'}Drivers</Text></View>
+            <View style={styles.trustDot}/>
+            <View style={styles.trustItem}><Ionicons name="card-outline" size={25} color="#087D72"/><Text style={styles.trustText}>{activeCountry === 'FR' ? 'Payment\u000Aterms' : 'Zero platform\u000Afee'}</Text></View>
+            <View style={styles.trustDot}/>
+            <View style={styles.trustItem}><MaterialCommunityIcons name="cash-multiple" size={25} color="#BD710B"/><Text style={styles.trustText}>Transparent{'\n'}Pricing</Text></View>
+          </View>
 
-          {/* Row 4: Passengers */}
-          <TouchableOpacity
-            style={styles.cardRow}
-            onPress={() => {
-              triggerHaptic.selection();
-              setPassengerModalVisible(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <View style={styles.rowTextCol}>
-              <Text style={styles.rowLabel}>Passengers</Text>
-              <Text style={styles.rowValue}>
-                {passengerCount} {passengerCount === 1 ? 'passenger' : 'passengers'}
-              </Text>
+          <TouchableOpacity style={styles.publishBanner} accessibilityRole="button" accessibilityLabel="Publish a Ride" onPress={() => router.push('/(tabs)/publish' as any)} activeOpacity={0.85}>
+            <Svg style={styles.bannerArt} width={145} height={110} viewBox="0 0 145 110" pointerEvents="none">
+              <Path d="M0 110 L0 66 L40 40 L70 50 L100 18 L145 42 L145 110 Z" fill="#B4D6D3"/>
+              <Path d="M0 110 L0 86 L60 64 L92 74 L145 54 L145 110 Z" fill="#87B8B4"/>
+              <Path d="M74 110 C63 82 138 86 106 66 C93 58 55 58 35 54" fill="none" stroke="#E9F7F4" strokeWidth={9}/>
+              <Path d="M109 20 C100 20 97 28 102 35 L109 44 L116 35 C121 28 118 20 109 20Z" fill="#D99A38"/><Circle cx={109} cy={28} r={3.5} fill="#FFF"/>
+            </Svg>
+            <View style={styles.publishIconCircle}><Ionicons name="car-sport-outline" size={30} color="#FFFFFF"/></View>
+            <View style={styles.publishBannerCopy}>
+              <Text style={styles.publishTitle}>Offer a Ride</Text>
+              <Text style={styles.publishSub}>Share your trip, help others travel, and make the most of your journey.</Text>
+              <View style={styles.publishAction}><Text style={styles.publishActionText}>Publish a Ride</Text><Ionicons name="arrow-forward" size={17} color="#142D3D"/></View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
-
-          {/* Row 5: Search Button (Exact BlaBlaCar Solid Vibrant CTA) */}
-          <TouchableOpacity
-            style={styles.searchCtaBtn}
-            onPress={handleSearch}
-            activeOpacity={0.88}
-          >
-            <Ionicons name="search" size={20} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.searchCtaBtnText}>Search</Text>
           </TouchableOpacity>
         </View>
-
-        {/* ─── Trust Strip ─── */}
-        <View style={styles.trustStrip}>
-          <View style={styles.trustItem}>
-            <Ionicons name="shield-checkmark" size={15} color="#10B981" />
-            <Text style={styles.trustText}>Driver approval required</Text>
-          </View>
-          <View style={styles.trustDot} />
-          <View style={styles.trustItem}>
-            <Ionicons name="flash" size={15} color="#0284C7" />
-            <Text style={styles.trustText}>Seat availability</Text>
-          </View>
-          <View style={styles.trustDot} />
-          <View style={styles.trustItem}>
-            <Ionicons name="wallet-outline" size={15} color="#10B981" />
-            <Text style={styles.trustText}>Listed seat fare</Text>
-          </View>
-        </View>
-
-        {/* ─── Driving Somewhere Banner ─── */}
-        <TouchableOpacity
-          style={styles.publishBanner}
-          onPress={() => router.push('/(tabs)/publish' as any)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.publishBannerLeft}>
-            <View style={styles.publishIconCircle}>
-              <MaterialCommunityIcons name="steering" size={22} color="#0284C7" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.publishTitle}>Driving somewhere?</Text>
-              <Text style={styles.publishSub}>Share your ride and split fuel costs easily.</Text>
-            </View>
-          </View>
-          <Ionicons name="arrow-forward-circle" size={26} color="#0284C7" />
-        </TouchableOpacity>
-
-        <View style={{ height: 60 }} />
       </ScrollView>
+
+      <Modal visible={countryInfoVisible} transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={() => setCountryInfoVisible(false)}>
+        <SafeAreaView style={styles.modalBackdrop}><View style={styles.datePickerSheet}>
+          <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Operating country</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close country information" onPress={() => setCountryInfoVisible(false)}><Ionicons name="close" size={24} color="#0F172A"/></TouchableOpacity></View>
+          <Text style={styles.countryInfoText}>{isAuthenticated ? 'Your market is linked to your verified account.' : 'Select a country on the welcome screen to explore its rides.'}</Text>
+          <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" onPress={() => { setCountryInfoVisible(false); router.push(isAuthenticated ? '/(tabs)/profile' : '/welcome'); }}><Text style={styles.searchCtaBtnText}>{isAuthenticated ? 'View profile' : 'Choose country'}</Text></TouchableOpacity>
+        </View></SafeAreaView>
+      </Modal>
 
       {/* ─── Location Picker Modal (Exhaustive Cities + Live Search) ─── */}
       <Modal
         visible={searchModalVisible}
-        animationType="slide"
+        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         transparent={false}
         onRequestClose={() => setSearchModalVisible(false)}
       >
@@ -754,6 +624,8 @@ export default function HomeScreen() {
           <View style={styles.modalHeader}>
             <TouchableOpacity
               onPress={() => setSearchModalVisible(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close location search"
               hitSlop={12}
               style={styles.modalBackBtn}
             >
@@ -834,6 +706,8 @@ export default function HomeScreen() {
               return (
                 <TouchableOpacity
                   style={styles.locationListItem}
+                  accessibilityRole="button"
+                  accessibilityLabel={'Select ' + item.name}
                   onPress={() => handleSelectLocation(item)}
                   activeOpacity={0.7}
                 >
@@ -878,7 +752,7 @@ export default function HomeScreen() {
       {/* ─── BlaBlaCar Interactive Calendar Date Picker Modal ─── */}
       <Modal
         visible={dateModalVisible}
-        animationType="slide"
+        animationType={Platform.OS === 'web' ? 'none' : 'slide'}
         transparent={true}
         onRequestClose={() => setDateModalVisible(false)}
       >
@@ -898,6 +772,8 @@ export default function HomeScreen() {
               </View>
               <TouchableOpacity
                 onPress={() => setDateModalVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close date picker"
                 hitSlop={8}
                 style={styles.closeBtnCircle}
               >
@@ -1064,7 +940,7 @@ export default function HomeScreen() {
       {/* ─── Passenger Count Modal ─── */}
       <Modal
         visible={passengerModalVisible}
-        animationType="fade"
+        animationType={Platform.OS === 'web' ? 'none' : 'fade'}
         transparent={true}
         onRequestClose={() => setPassengerModalVisible(false)}
       >
@@ -1072,7 +948,7 @@ export default function HomeScreen() {
           <View style={styles.datePickerSheet}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Number of Passengers</Text>
-              <TouchableOpacity onPress={() => setPassengerModalVisible(false)}>
+              <TouchableOpacity onPress={() => setPassengerModalVisible(false)} accessibilityRole="button" accessibilityLabel="Close passenger picker">
                 <Ionicons name="close" size={24} color="#0F172A" />
               </TouchableOpacity>
             </View>
@@ -1106,230 +982,57 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-
-  // Greeting
-  greetingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
-  quoteIconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  greetingText: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  countrySwitcherPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F0F9FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: borderRadius.pill,
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-  },
-  countrySwitcherText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0284C7',
-  },
-  locBadge: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
-  },
-  locBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#2563EB',
-  },
-
-  // Headline
-  headlineContainer: {
-    marginBottom: 24,
-  },
-  mainHeadline: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: '#0F172A',
-    lineHeight: 38,
-    letterSpacing: -0.5,
-  },
-
-  // Search Card (Exact Reference)
-  searchCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#0284C7', // Signature Blue outline from screenshot
-    overflow: 'hidden',
-    ...shadows.md,
-    marginBottom: 20,
-  },
-  cardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  rowTextCol: {
-    flex: 1,
-  },
-  rowLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748B',
-    marginBottom: 3,
-  },
-  rowValue: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  rowValuePlaceholder: {
-    color: '#94A3B8',
-    fontWeight: '500',
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: '#E2E8F0',
-    marginHorizontal: 16,
-  },
-
-  toRowWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  swapBtn: {
-    padding: 10,
-    marginRight: 12,
-    backgroundColor: '#F0F9FF',
-    borderRadius: 16,
-  },
-
-  // Split Row (Departure | Return)
-  splitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  splitCol: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  verticalDivider: {
-    width: 1,
-    height: '70%',
-    backgroundColor: '#E2E8F0',
-  },
-  returnHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 3,
-  },
-
-  // Search CTA Button (Solid Vibrant Blue from screenshot)
-  searchCtaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0284C7',
-    paddingVertical: 16,
-  },
-  searchCtaBtnText: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
-  },
-
-  // Trust Strip
-  trustStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    marginBottom: 16,
-  },
-  trustItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  trustText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  trustDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#CBD5E1',
-  },
-
-  // Publish Banner
-  publishBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F0F9FF',
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 24,
-  },
-  publishBannerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  publishIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  publishTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0369A1',
-    marginBottom: 2,
-  },
-  publishSub: {
-    fontSize: 12,
-    color: '#475569',
-  },
+  container: { flex: 1, backgroundColor: '#0C2C40' },
+  scrollContent: { paddingBottom: 22, backgroundColor: '#F7FAFA' },
+  hero: { backgroundColor: '#0C2C40', minHeight: 218, paddingTop: 14, paddingHorizontal: 24, paddingBottom: 48, overflow: 'hidden' },
+  heroPhoto: { position: 'absolute', right: 0, bottom: 0, width: '59%', height: '84%' },
+  greetingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  brandName: { fontSize: 17, fontWeight: '800', letterSpacing: 0.8, color: '#FFFFFF' },
+  brandAccent: { color: '#22D8C2' },
+  countrySwitcherPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 34, borderRadius: 24, borderWidth: 1, borderColor: '#AEC7D2' },
+  countrySwitcherText: { fontSize: 12, fontWeight: '600', color: '#FFFFFF' },
+  headlineContainer: { marginTop: 19, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  mainHeadline: { fontSize: 23, lineHeight: 28, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.45 },
+  heroAccent: { color: '#F4D9AF' },
+  heroTrust: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#D0ECEA', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 22, marginTop: 12 },
+  heroTrustText: { fontSize: 11, fontWeight: '600', color: '#123846' },
+  mainContent: { width: '100%', maxWidth: 810, alignSelf: 'center', paddingHorizontal: 17, marginTop: -38 },
+  searchCard: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, paddingTop: 7, paddingBottom: 12, ...shadows.md },
+  cardRow: { flexDirection: 'row', alignItems: 'center', minHeight: 62 },
+  locationField: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingVertical: 7, paddingLeft: 8 },
+  fieldIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#E5F4F0', alignItems: 'center', justifyContent: 'center' },
+  destinationIcon: { backgroundColor: '#FFF4E4' },
+  rowTextCol: { flex: 1, minWidth: 0 },
+  rowLabel: { fontSize: 12, fontWeight: '500', color: '#55636B', marginBottom: 2 },
+  rowValue: { fontSize: 16, fontWeight: '700', color: '#132A3B' },
+  dateValue: { fontSize: 12.5, fontWeight: '700', color: '#132A3B' },
+  iconAction: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  locationError: { color: '#A12925', fontSize: 12, paddingBottom: 8 },
+  cardDivider: { height: 1, backgroundColor: '#DEE6E7' },
+  splitRow: { flexDirection: 'row', alignItems: 'center' },
+  splitCol: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 62, paddingVertical: 10, alignItems: 'center', paddingHorizontal: 3 },
+  verticalDivider: { width: 1, height: 36, backgroundColor: '#DEE6E7', marginHorizontal: 5 },
+  returnRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 3 },
+  returnText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#415B62' },
+  searchCtaBtn: { minHeight: 48, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#00665E', paddingHorizontal: 13, marginTop: 6 },
+  searchCtaBtnText: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
+  searchArrow: { position: 'absolute', right: 16 },
+  trustStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 20, gap: 6 },
+  trustItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  trustText: { fontSize: 10.5, fontWeight: '600', color: '#172F3A', flexShrink: 1 },
+  trustDot: { width: 1, height: 28, backgroundColor: '#D3DEDF' },
+  publishBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, backgroundColor: '#E5F2F0', borderRadius: 17, minHeight: 112, overflow: 'hidden' },
+  bannerArt: { position: 'absolute', right: 0, bottom: 0, opacity: 0.85 },
+  publishIconCircle: { width: 47, height: 47, borderRadius: 13, backgroundColor: '#08766B', alignItems: 'center', justifyContent: 'center' },
+  publishBannerCopy: { flex: 1, borderLeftWidth: 1, borderLeftColor: '#C9DEDC', paddingLeft: 12 },
+  publishTitle: { fontSize: 19, fontWeight: '800', color: '#102B40' },
+  publishSub: { fontSize: 12, color: '#344D57', lineHeight: 16, marginTop: 3, maxWidth: 260 },
+  publishAction: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F9DEB5', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7, marginTop: 8 },
+  publishActionText: { fontSize: 13, fontWeight: '700', color: '#142D3D' },
+  countryInfoText: { fontSize: 14, color: '#415B62', paddingVertical: 18 },
+  locBadge: { backgroundColor: '#E5F4F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  locBadgeText: { fontSize: 10, fontWeight: '600', color: '#087D72' },
 
   // Popular Routes Section
   popularSection: {
@@ -1418,7 +1121,7 @@ const styles = StyleSheet.create({
   quickPillsLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.8,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -1492,6 +1195,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   datePickerSheet: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: '100%',
+    alignSelf: 'center',
+    flexShrink: 1,
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -1529,7 +1237,7 @@ const styles = StyleSheet.create({
   sectionMiniLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
     letterSpacing: 0.5,
     marginTop: 10,
     marginBottom: 8,
@@ -1549,7 +1257,7 @@ const styles = StyleSheet.create({
     minWidth: 78,
   },
   quickDateChipActive: {
-    backgroundColor: '#0284C7',
+    backgroundColor: '#0369A1',
     borderColor: '#0284C7',
   },
   quickDateChipSub: {
@@ -1558,7 +1266,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   quickDateChipSubActive: {
-    color: '#E0F2FE',
+    color: '#FFFFFF',
   },
   quickDateChipMain: {
     fontSize: 13,
@@ -1605,7 +1313,7 @@ const styles = StyleSheet.create({
   weekdayHeaderText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#526174',
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -1613,7 +1321,7 @@ const styles = StyleSheet.create({
   },
   calendarDayCell: {
     width: '14.28%',
-    aspectRatio: 1,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 2,
@@ -1627,7 +1335,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   calendarDaySelected: {
-    backgroundColor: '#0284C7',
+    backgroundColor: '#0369A1',
   },
   calendarDayToday: {
     borderWidth: 1.5,

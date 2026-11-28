@@ -135,10 +135,12 @@ export default function LocationSearchScreen() {
       setListeningFor(null);
       if (field === 'pickup') {
         setPickupText(transcript);
+        setPickup(null);
         setActiveField('pickup');
         handleQuerySearchRef.current(transcript, activeCountry);
       } else {
         setDropText(transcript);
+        setDestination(null);
         setActiveField('destination');
         handleQuerySearchRef.current(transcript, activeCountry);
       }
@@ -155,7 +157,7 @@ export default function LocationSearchScreen() {
     };
 
     recognition.start();
-  }, [isListening, listeningFor, activeCountry]);
+  }, [isListening, listeningFor, activeCountry, setPickup, setDestination]);
 
   // Safe Back Navigation
   const handleBack = () => {
@@ -185,7 +187,15 @@ export default function LocationSearchScreen() {
       });
     });
 
-    const unsubscribe = countryService.subscribe(setActiveCountry);
+    const unsubscribe = countryService.subscribe((country) => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      searchSeqRef.current += 1;
+      setActiveCountry(country);
+      setResults([]);
+      setRecents([]);
+      setQuery('');
+      setIsSearching(false);
+    });
 
     // Initial focus on requested field
     const timer = setTimeout(() => {
@@ -198,6 +208,9 @@ export default function LocationSearchScreen() {
 
     return () => {
       clearTimeout(timer);
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      searchSeqRef.current += 1;
+      recognitionRef.current?.abort?.();
       unsubscribe();
     };
   }, [initialMode]);
@@ -251,6 +264,7 @@ export default function LocationSearchScreen() {
   // Handle typing in Pickup field
   const handlePickupChange = (text: string) => {
     setPickupText(text);
+    setPickup(null);
     setActiveField('pickup');
     handleQuerySearch(text, activeCountry);
   };
@@ -258,6 +272,7 @@ export default function LocationSearchScreen() {
   // Handle typing in Drop field
   const handleDropChange = (text: string) => {
     setDropText(text);
+    setDestination(null);
     setActiveField('destination');
     handleQuerySearch(text, activeCountry);
   };
@@ -277,6 +292,9 @@ export default function LocationSearchScreen() {
   const handleSelectLocation = async (item: PlaceSuggestion | ResolvedLocation) => {
     triggerHaptic.selection();
     Keyboard.dismiss();
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    const selectionSeq = ++searchSeqRef.current;
+    setIsSearching(false);
 
     let resolved: ResolvedLocation | null = null;
 
@@ -299,6 +317,7 @@ export default function LocationSearchScreen() {
       }
     }
 
+    if (selectionSeq !== searchSeqRef.current) return;
     if (!resolved) {
       Alert.alert(
         activeCountry === 'FR' ? 'Erreur de localisation' : 'Location Notice',
@@ -325,6 +344,7 @@ export default function LocationSearchScreen() {
     // Save to recents
     await addRecentSearch(resolved);
     const updatedRecents = await getRecentSearches();
+    if (selectionSeq !== searchSeqRef.current) return;
     setRecents(
       updatedRecents.filter(
         (r) =>
@@ -398,7 +418,7 @@ export default function LocationSearchScreen() {
 
       {/* ─── Top Header with Country Flag Pill ─── */}
       <View style={styles.topHeader}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn} accessibilityLabel="Back">
+        <TouchableOpacity onPress={handleBack} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={isFrance ? "Retour" : "Back"}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
 
@@ -408,10 +428,9 @@ export default function LocationSearchScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity style={styles.forMeDropdown} activeOpacity={0.8}>
+        <View style={styles.forMeDropdown}>
           <Text style={styles.forMeText}>{isFrance ? 'Pour moi' : 'For me'}</Text>
-          <Ionicons name="chevron-down" size={14} color={colors.textPrimary} />
-        </TouchableOpacity>
+        </View>
       </View>
 
       {/* ─── Alert Banner (If no pickup set) ─── */}
@@ -447,18 +466,19 @@ export default function LocationSearchScreen() {
           <View style={[styles.inputRow, activeField === 'pickup' && styles.inputRowFocused]}>
             <TextInput
               ref={pickupInputRef as any}
+              accessibilityLabel={isFrance ? "Lieu de départ" : "Pickup location"}
               style={styles.textInputField}
               placeholder={
                 isFrance
                   ? 'Départ (ex. Paris, Lyon, 05350 Saint-Véran...)'
                   : 'Pickup location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={pickupText}
               onChangeText={handlePickupChange}
               onFocus={() => {
                 setActiveField('pickup');
-                setQuery(pickupText);
+                handleQuerySearch(pickupText, activeCountry);
               }}
               returnKeyType="next"
               autoCorrect={false}
@@ -468,9 +488,11 @@ export default function LocationSearchScreen() {
                 onPress={() => {
                   setPickupText('');
                   setPickup(null);
-                  setQuery('');
-                  setResults([]);
+                  setActiveField('pickup');
+                  handleQuerySearch('', activeCountry);
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={isFrance ? "Effacer le départ" : "Clear pickup location"}
                 hitSlop={8}
               >
                 <Ionicons name="close-circle" size={18} color="#94A3B8" />
@@ -478,6 +500,8 @@ export default function LocationSearchScreen() {
             ) : (
               <TouchableOpacity
                 onPress={() => dropInputRef.current?.focus?.()}
+                accessibilityRole="button"
+                accessibilityLabel={isFrance ? "Saisir la destination" : "Enter destination"}
                 hitSlop={8}
                 style={styles.plusBtn}
               >
@@ -492,7 +516,9 @@ export default function LocationSearchScreen() {
                 styles.micBtn,
                 isListening && listeningFor === 'pickup' && styles.micBtnActive,
               ]}
-              accessibilityLabel="Voice search pickup"
+              accessibilityRole="button"
+              accessibilityLabel={isFrance ? "Recherche vocale du départ" : "Voice search pickup"}
+              accessibilityState={{ selected: isListening && listeningFor === "pickup" }}
             >
               <Ionicons
                 name={isListening && listeningFor === 'pickup' ? 'mic' : 'mic-outline'}
@@ -509,18 +535,19 @@ export default function LocationSearchScreen() {
           <View style={[styles.inputRow, activeField === 'destination' && styles.inputRowFocused]}>
             <TextInput
               ref={dropInputRef as any}
+              accessibilityLabel={isFrance ? "Destination" : "Drop location"}
               style={styles.textInputField}
               placeholder={
                 isFrance
                   ? 'Destination (ex. Marseille, Nice, Chamonix...)'
                   : 'Drop location (city, village, street or PIN)'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={dropText}
               onChangeText={handleDropChange}
               onFocus={() => {
                 setActiveField('destination');
-                setQuery(dropText);
+                handleQuerySearch(dropText, activeCountry);
               }}
               returnKeyType="search"
               autoCorrect={false}
@@ -530,9 +557,11 @@ export default function LocationSearchScreen() {
                 onPress={() => {
                   setDropText('');
                   setDestination(null);
-                  setQuery('');
-                  setResults([]);
+                  setActiveField('destination');
+                  handleQuerySearch('', activeCountry);
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={isFrance ? "Effacer la destination" : "Clear drop location"}
                 hitSlop={8}
               >
                 <Ionicons name="close-circle" size={18} color="#94A3B8" />
@@ -546,7 +575,9 @@ export default function LocationSearchScreen() {
                 styles.micBtn,
                 isListening && listeningFor === 'destination' && styles.micBtnActive,
               ]}
-              accessibilityLabel="Voice search destination"
+              accessibilityRole="button"
+              accessibilityLabel={isFrance ? "Recherche vocale de destination" : "Voice search destination"}
+              accessibilityState={{ selected: isListening && listeningFor === "destination" }}
             >
               <Ionicons
                 name={isListening && listeningFor === 'destination' ? 'mic' : 'mic-outline'}
@@ -562,6 +593,8 @@ export default function LocationSearchScreen() {
       <View style={styles.mapPillContainer}>
         <TouchableOpacity
           style={styles.mapPillBtn}
+          accessibilityRole="button"
+          accessibilityLabel={isFrance ? "Retour à la carte" : "Return to map"}
           onPress={() => handleBack()}
           activeOpacity={0.8}
         >
@@ -577,7 +610,7 @@ export default function LocationSearchScreen() {
           <Text style={styles.listeningText}>
             {isFrance ? '🎤 Écoute en cours...' : '🎤 Listening... Speak your location'}
           </Text>
-          <TouchableOpacity onPress={() => { recognitionRef.current?.abort?.(); setIsListening(false); setListeningFor(null); }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={isFrance ? "Arrêter la recherche vocale" : "Stop voice search"} hitSlop={8} onPress={() => { recognitionRef.current?.abort?.(); setIsListening(false); setListeningFor(null); }}>
             <Ionicons name="stop-circle-outline" size={20} color="#EF4444" />
           </TouchableOpacity>
         </View>
@@ -607,11 +640,15 @@ export default function LocationSearchScreen() {
           const badgeText = item.district || item.state || item.postcode;
 
           return (
-            <TouchableOpacity
-              style={styles.locationListItem}
-              onPress={() => handleSelectLocation(item.raw)}
-              activeOpacity={0.7}
-            >
+            <View
+              style={styles.locationListItem}>
+              <TouchableOpacity
+                style={styles.locationSelectArea}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.name}, ${item.address}`}
+                onPress={() => handleSelectLocation(item.raw)}
+                activeOpacity={0.7}
+              >
               {/* Left Icon */}
               <View style={styles.itemIconCol}>
                 {item.isRecent ? (
@@ -644,9 +681,13 @@ export default function LocationSearchScreen() {
                 </Text>
               </View>
 
+              </TouchableOpacity>
               {/* Right Favorite Heart Icon */}
               <TouchableOpacity
                 style={styles.heartBtn}
+                accessibilityRole="button"
+                accessibilityLabel={isFav ? (isFrance ? "Retirer des favoris" : "Remove from favorites") : (isFrance ? "Ajouter aux favoris" : "Add to favorites")}
+                accessibilityState={{ selected: isFav }}
                 onPress={() => toggleFavorite(item.id)}
                 hitSlop={8}
               >
@@ -656,15 +697,15 @@ export default function LocationSearchScreen() {
                   color={isFav ? '#E11D48' : '#94A3B8'}
                 />
               </TouchableOpacity>
-            </TouchableOpacity>
+            </View>
           );
         }}
         ListEmptyComponent={
-          !isSearching && query.trim().length > 0 ? (
+          !isSearching ? (
             <View style={styles.emptyContainer}>
               <Ionicons name="location-outline" size={36} color="#CBD5E1" />
               <Text style={styles.emptyTitle}>
-                {isFrance ? 'Aucun lieu trouvé' : 'No exact location found'}
+                {query.trim() ? (isFrance ? 'Aucun lieu trouvé' : 'No exact location found') : (isFrance ? 'Recherchez un lieu' : 'Search for a location')}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {isFrance
@@ -682,6 +723,9 @@ export default function LocationSearchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
   },
 
@@ -814,7 +858,7 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: spacing.xs,
     borderRadius: borderRadius.md,
   },
@@ -917,6 +961,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
+  locationSelectArea: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+  },
   itemIconCol: {
     width: 36,
     height: 36,
@@ -943,6 +994,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   districtBadge: {
+    flexShrink: 1,
+    maxWidth: '55%',
     backgroundColor: '#EFF6FF',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -962,6 +1015,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   heartBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: spacing.xs,
     marginLeft: spacing.sm,
   },

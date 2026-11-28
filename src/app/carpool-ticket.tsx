@@ -120,14 +120,14 @@ export default function CarpoolTicketScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(tabs)/rides')}>
+        <TouchableOpacity style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Close boarding pass" onPress={() => router.replace('/(tabs)/rides')}>
           <Ionicons name="close" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Digital Boarding Pass</Text>
         <TouchableOpacity
           style={styles.safetyHeaderBtn}
           onPress={() => setIsSafetyVisible(true)}
-          accessibilityLabel="Open travel safety"
+          accessibilityRole="button" accessibilityLabel="Open travel safety"
         >
           <Ionicons name="shield-checkmark" size={18} color="#059669" />
           <Text style={styles.safetyHeaderBtnText}>Safety</Text>
@@ -328,12 +328,12 @@ export default function CarpoolTicketScreen() {
 
             {/* In-App Chat & Call Buttons */}
             <View style={styles.contactRow}>
-              <TouchableOpacity style={styles.contactBtn} onPress={handleOpenChat}>
+              <TouchableOpacity style={styles.contactBtn} accessibilityRole="button" onPress={handleOpenChat}>
                 <Ionicons name="chatbubbles" size={16} color={colors.primary} />
                 <Text style={styles.contactBtnText}>Message Driver</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.contactBtn} onPress={handleCallDriver}>
+              <TouchableOpacity style={styles.contactBtn} accessibilityRole="button" onPress={handleCallDriver}>
                 <Ionicons name="call" size={16} color="#059669" />
                 <Text style={styles.contactBtnText}>Call Driver</Text>
               </TouchableOpacity>
@@ -397,6 +397,7 @@ export default function CarpoolTicketScreen() {
         {/* 24x7 Safety Assurance Banner */}
         <TouchableOpacity
           style={styles.safetyBanner}
+          accessibilityRole="button"
           activeOpacity={0.88}
           onPress={() => setIsSafetyVisible(true)}
         >
@@ -415,13 +416,14 @@ export default function CarpoolTicketScreen() {
         {/* Navigation Actions */}
         <TouchableOpacity
           style={styles.primaryBtn}
+          accessibilityRole="button"
           onPress={() => router.replace('/(tabs)/rides')}
         >
           <Ionicons name="ticket-outline" size={18} color={colors.accentText} />
           <Text style={styles.primaryBtnText}>View All My Rides</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.cancelBtn} onPress={handleCancelBooking}>
+        <TouchableOpacity style={styles.cancelBtn} accessibilityRole="button" onPress={handleCancelBooking}>
           <Text style={styles.cancelBtnText}>Cancel Booking</Text>
         </TouchableOpacity>
       </ScrollView>

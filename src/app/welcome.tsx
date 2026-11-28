@@ -43,24 +43,16 @@ import { i18n } from '@/services/i18nService';
 import { countryService } from '@/services/countryService';
 import { triggerHaptic } from '@/utils/haptics';
 
-// Inject web CSS to completely remove browser default input focus rectangles
+// Preserve visible keyboard focus across web forms; never globally suppress it.
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
-  const styleId = 'nexora-no-outline-reset';
+  const styleId = 'nexora-keyboard-focus';
   if (!document.getElementById(styleId)) {
     const style = document.createElement('style');
     style.id = styleId;
     style.textContent = `
-      input, textarea, select {
-        outline: none !important;
-        outline-style: none !important;
-        outline-width: 0 !important;
-        box-shadow: none !important;
-      }
-      input:focus, textarea:focus, select:focus {
-        outline: none !important;
-        outline-style: none !important;
-        outline-width: 0 !important;
-        box-shadow: none !important;
+      :where(input, textarea, select, button, [role="button"], a):focus-visible {
+        outline: 2px solid #0284C7 !important;
+        outline-offset: 2px !important;
       }
     `;
     document.head.appendChild(style);
@@ -327,7 +319,7 @@ export default function WelcomeScreen() {
                 {error ? (
                   <View style={styles.errorBanner}>
                     <Ionicons name="alert-circle" size={16} color="#DC2626" />
-                    <Text style={styles.errorBannerText}>{error}</Text>
+                    <Text style={styles.errorBannerText} accessibilityRole="alert">{error}</Text>
                   </View>
                 ) : null}
 
@@ -344,6 +336,7 @@ export default function WelcomeScreen() {
                       style={styles.textInput}
                       placeholder={selectedCountryCode === 'FR' ? 'ex. Jean Dupont' : 'e.g. Rahul Sharma'}
                       placeholderTextColor="#94A3B8"
+                      accessibilityLabel="Full name"
                       value={fullName}
                       onChangeText={(t) => {
                         setFullName(t);
@@ -361,6 +354,9 @@ export default function WelcomeScreen() {
                   <Text style={styles.fieldLabel}>Country *</Text>
                   <TouchableOpacity
                     style={styles.countryPickerBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Country, ${selectedCountry.name}`}
+                    accessibilityState={{ expanded: isCountryModalOpen }}
                     onPress={() => {
                       setIsCountryModalOpen(true);
                       triggerHaptic.selection();
@@ -379,7 +375,7 @@ export default function WelcomeScreen() {
                 <Modal
                   visible={isCountryModalOpen}
                   transparent
-                  animationType="fade"
+                  animationType={Platform.OS === 'web' ? 'none' : 'fade'}
                   onRequestClose={() => setIsCountryModalOpen(false)}
                 >
                   <TouchableOpacity
@@ -392,6 +388,9 @@ export default function WelcomeScreen() {
                         <Text style={styles.modalTitle}>Select Country</Text>
                         <TouchableOpacity
                           onPress={() => setIsCountryModalOpen(false)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Close country selection"
+                          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
                           hitSlop={10}
                         >
                           <Ionicons name="close" size={22} color="#64748B" />
@@ -404,6 +403,9 @@ export default function WelcomeScreen() {
                           return (
                             <TouchableOpacity
                               key={c.code}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${c.name}, ${c.phoneCode}`}
+                              accessibilityState={{ selected: isSelected }}
                               style={[
                                 styles.countryModalItem,
                                 isSelected && styles.countryModalItemActive,
@@ -491,6 +493,7 @@ export default function WelcomeScreen() {
                       style={styles.textInput}
                       placeholder="If a friend invited you"
                       placeholderTextColor="#94A3B8"
+                      accessibilityLabel="Invite code (optional)"
                       value={inviteCode}
                       onChangeText={setInviteCode}
                       onFocus={() => setFocusedField('invite')}
@@ -504,6 +507,8 @@ export default function WelcomeScreen() {
                 <TouchableOpacity
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleSaveAndContinue}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
@@ -521,6 +526,7 @@ export default function WelcomeScreen() {
                 {/* Explore Instead */}
                 <TouchableOpacity
                   style={styles.signOutLink}
+                  accessibilityRole="button"
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
@@ -550,6 +556,7 @@ export default function WelcomeScreen() {
                         digit ? styles.otpBoxFilled : null,
                         error ? styles.otpBoxError : null,
                       ]}
+                      accessibilityLabel={`Verification code digit ${index + 1} of ${OTP_LENGTH}`}
                       value={digit}
                       onChangeText={(text) => handleOtpChange(text, index)}
                       onKeyPress={(e) => handleOtpKeyPress(e, index)}
@@ -562,12 +569,14 @@ export default function WelcomeScreen() {
                   ))}
                 </View>
 
-                {error ? <Text style={styles.otpError}>{error}</Text> : null}
+                {error ? <Text style={styles.otpError} accessibilityRole="alert">{error}</Text> : null}
 
                 {/* Verify Button */}
                 <TouchableOpacity
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleVerifyOtp}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
@@ -592,7 +601,7 @@ export default function WelcomeScreen() {
                   {resendTimer > 0 ? (
                     <Text style={styles.resendTimer}>Resend in {formatTimer(resendTimer)}</Text>
                   ) : (
-                    <TouchableOpacity disabled={isLoading} onPress={handleSaveAndContinue}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: isLoading }} disabled={isLoading} onPress={handleSaveAndContinue}>
                       <Text style={[styles.resendLink, { color: '#0284C7' }]}>Resend OTP</Text>
                     </TouchableOpacity>
                   )}
@@ -601,6 +610,7 @@ export default function WelcomeScreen() {
                 {/* Direct Explore Link */}
                 <TouchableOpacity
                   style={[styles.signOutLink, { marginTop: 24 }]}
+                  accessibilityRole="button"
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
@@ -728,6 +738,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   textInput: {
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     padding: 0,
@@ -855,6 +866,7 @@ const styles = StyleSheet.create({
   },
   phoneTextInput: {
     flex: 1,
+    minHeight: 44,
     fontSize: 15,
     color: '#0F172A',
     paddingHorizontal: 12,
@@ -885,7 +897,7 @@ const styles = StyleSheet.create({
   },
   privacyNote: {
     fontSize: 11.5,
-    color: '#94A3B8',
+    color: '#526174',
     textAlign: 'center',
     lineHeight: 16,
     marginTop: 14,

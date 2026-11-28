@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-and-lint:
     name: Backend CI
@@ -29,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -80,6 +85,132 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-backend-preview.log' EXIT
           python scripts/backend_http_smoke.py
+          python scripts/phase6-api-baseline.py
+
+      - name: Verify private backend schema against a conflicting public booking table
+        env:
+          DATABASE_URL: postgresql+psycopg2://nexora:nexora_ci_password@localhost:5432/nexora_private_backend
+          ENVIRONMENT: test
+          TEST_PRIVATE_DB_SCHEMA: 'true'
+          SUPABASE_URL: https://test.supabase.co
+          SUPABASE_JWT_SECRET: ci-preview-secret
+          FRANCE_PAYMENTS_ENABLED: 'false'
+          CORS_ORIGINS: '["http://127.0.0.1:8000"]'
+          PGPASSWORD: nexora_ci_password
+        run: |
+          set -euo pipefail
+          createdb --host=localhost --username=nexora nexora_private_backend
+          psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.bookings (id uuid PRIMARY KEY, passenger_id uuid NOT NULL);
+          INSERT INTO public.bookings VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002');
+          DO $nexora_ci$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+          END $nexora_ci$;
+          SQL
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini downgrade base
+          alembic -c backend/alembic.ini upgrade head
+          uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > /tmp/nexora-private-backend.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/nexora-private-backend.log' EXIT
+          python scripts/backend_http_smoke.py
+          psql --host=localhost --username=nexora --dbname=nexora_private_backend -v ON_ERROR_STOP=1 <<'SQL'
+          DO $nexora_ci$ BEGIN
+            IF (SELECT count(*) FROM public.bookings) <> 1 OR
+              EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='bookings' AND column_name='customer_id') THEN
+              RAISE EXCEPTION 'Public carpool booking table changed';
+            END IF;
+            IF (SELECT count(*) FROM nexora_backend.bookings WHERE status='cancelled') <> 1 THEN
+              RAISE EXCEPTION 'Private backend booking flow not persisted';
+            END IF;
+            IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='nexora_backend' AND c.relkind='r' AND NOT c.relrowsecurity) THEN
+              RAISE EXCEPTION 'Private backend RLS missing';
+            END IF;
+            IF EXISTS (SELECT FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+              AND has_schema_privilege(r.oid,'nexora_backend','USAGE')) THEN
+              RAISE EXCEPTION 'Private backend exposed to client roles';
+            END IF;
+          END $nexora_ci$;
+          SQL
+          echo "PASS private backend namespace, migrations, HTTP booking lifecycle, and public-table preservation"
+
+      - name: Verify isolated PostgreSQL backup and restore
+        env:
+          PGPASSWORD: nexora_ci_password
+        run: |
+          set -euo pipefail
+          # Use the exact PostgreSQL major version already running in CI.
+          # Runner clients can be newer and emit unsupported SET statements.
+          pg_container="${{ job.services.postgres.id }}"
+          backup=$(mktemp)
+          trap 'rm -f "$backup"; docker exec -e PGPASSWORD "$pg_container" dropdb --if-exists --username=nexora nexora_restore_ci' EXIT
+          docker exec -e PGPASSWORD "$pg_container" pg_dump --version
+          docker exec -e PGPASSWORD "$pg_container" pg_dump --username=nexora --format=custom nexora_private_backend > "$backup"
+          docker exec -e PGPASSWORD "$pg_container" createdb --username=nexora nexora_restore_ci
+          docker exec -i -e PGPASSWORD "$pg_container" pg_restore --exit-on-error --single-transaction --username=nexora --dbname=nexora_restore_ci < "$backup"
+          psql --host=localhost --username=nexora --dbname=nexora_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check$ BEGIN
+            IF (SELECT count(*) FROM public.bookings) <> 1 OR
+              (SELECT count(*) FROM nexora_backend.bookings WHERE status='cancelled') <> 1 THEN
+              RAISE EXCEPTION 'Restored fixture data mismatch';
+            END IF;
+            IF (SELECT version_num FROM nexora_backend.alembic_version) <> 'b91f18cc8de2' THEN
+              RAISE EXCEPTION 'Restored schema version mismatch';
+            END IF;
+            IF EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='nexora_backend' AND c.relkind='r' AND NOT c.relrowsecurity) THEN
+              RAISE EXCEPTION 'Restored RLS missing';
+            END IF;
+            IF EXISTS (SELECT FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+              AND has_schema_privilege(r.oid,'nexora_backend','USAGE')) THEN
+              RAISE EXCEPTION 'Restored private schema exposed';
+            END IF;
+          END $check$;
+          SQL
+          echo "PASS isolated synthetic backup and restore (data, schema revision, RLS, role grants)"
+
+      - name: Verify live staging HTTP readiness and authentication boundaries
+        if: github.head_ref == 'codex/india-phase1-security' || github.head_ref == 'codex/phase4-e2e' || github.head_ref == 'codex/phase5-launch-readiness' || github.head_ref == 'codex/phase6-performance' || github.head_ref == 'codex/phase7-privacy-release' || github.head_ref == 'codex/phase7-integrated-release'
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          origin = "https://nexora-ride-staging-api.onrender.com"
+          def request(path, token=None):
+              headers = {"Accept": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              req = urllib.request.Request(origin + path, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      return response.status, json.loads(response.read())
+              except urllib.error.HTTPError as error:
+                  return error.code, {}
+              except (urllib.error.URLError, TimeoutError):
+                  return 0, {}
+
+          for attempt in range(8):
+              status, _ = request("/ready")
+              if status == 200:
+                  break
+              time.sleep(5)
+          else:
+              raise AssertionError(f"Hosted staging readiness returned {status}")
+          status, health = request("/health")
+          assert status == 200 and health.get("status") == "healthy", "Hosted liveness"
+          for path in ("/api/v1/rides", "/api/v1/admin/analytics"):
+              status, _ = request(path)
+              assert status == 401, f"{path}: missing auth returned {status}"
+              status, _ = request(path, "not-a-real-token")
+              assert status == 401, f"{path}: invalid auth returned {status}"
+          print("PASS hosted staging liveness, readiness, missing/invalid passenger and admin auth")
+          PY
 
       - name: Apply migration and verify India RLS in isolated database
         env:
@@ -87,4 +218,11 @@ jobs:
           SUPABASE_SMOKE_DATABASE_URL: postgresql://nexora:nexora_ci_password@localhost:5432/nexora_supabase_smoke
         run: |
           python scripts/supabase_migration_smoke.py
+
+      - name: Validate canonical fresh install in isolated database
+        env:
+          CANONICAL_FRESH_DATABASE_URL: postgresql://nexora:nexora_ci_password@localhost:5432/nexora_canonical_fresh
+        run: |
+          PGPASSWORD=nexora_ci_password createdb --host=localhost --username=nexora nexora_canonical_fresh
+          python scripts/canonical_fresh_install.py
 

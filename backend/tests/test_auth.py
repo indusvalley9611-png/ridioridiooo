@@ -120,3 +120,12 @@ def test_admin_role_enforcement(client: TestClient, auth_headers, admin_headers)
     # Admin
     res_ok = client.get("/api/v1/admin/analytics", headers=admin_headers)
     assert res_ok.status_code == 200
+
+
+def test_editable_metadata_cannot_supply_identity_contacts(client: TestClient):
+    """Never accept a user-supplied phone/email as an Auth identity claim."""
+    token = create_test_token(user_metadata={"phone": "+33912345678", "email": "forged@example.invalid"})
+    res = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 200
+    assert res.json()["phone"] is None
+    assert res.json()["email"] is None

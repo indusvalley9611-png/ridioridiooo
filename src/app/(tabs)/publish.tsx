@@ -353,7 +353,7 @@ export default function PublishRideScreen() {
           {/* Header */}
           <View style={styles.header}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={styles.headerTitle}>{t('publish_ride')}</Text>
+              <Text accessibilityRole="header" style={styles.headerTitle}>{t('publish_ride')}</Text>
               <Text style={styles.headerSubtitle}>Share your journey · Split travel costs</Text>
             </View>
             <View style={styles.iconCircle}>
@@ -446,6 +446,11 @@ export default function PublishRideScreen() {
                 <TouchableOpacity
                   style={styles.gatePrimaryBtn}
                   accessibilityRole="button"
+                  accessibilityLabel={!isAuthenticated
+                    ? 'Sign In to Verify Driver Account'
+                    : kycProfile?.status === 'under_review'
+                    ? 'View Uploaded Documents'
+                    : 'Submit Documents for Verification'}
                   onPress={() => {
                     if (!isAuthenticated) {
                       router.push({
@@ -472,6 +477,9 @@ export default function PublishRideScreen() {
                   <TouchableOpacity
                     style={styles.gateSecondaryBtn}
                     onPress={handleRefreshKycStatus}
+                    accessibilityRole="button"
+                    accessibilityLabel={isFrance ? 'Actualiser la vérification' : 'Refresh driver verification status'}
+                    accessibilityState={{ disabled: isCheckingStatus, busy: isCheckingStatus }}
                     disabled={isCheckingStatus}
                     activeOpacity={0.8}
                   >
@@ -531,6 +539,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="person-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Nom complet du conducteur" : "Driver full name"}
                   value={driverName}
                   onChangeText={setDriverName}
                   placeholder="e.g. Ramesh Kumar"
@@ -545,6 +554,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="call-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Téléphone du conducteur" : "Driver contact number"}
                   value={driverPhone}
                   onChangeText={setDriverPhone}
                   placeholder="e.g. 9876543210"
@@ -560,6 +570,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="card-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Numéro de permis de conduire" : "Driving license number"}
                   value={dlNumber}
                   onChangeText={setDlNumber}
                   placeholder="e.g. KA-01-20220012345"
@@ -583,6 +594,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="car-outline" size={18} color={colors.primary} style={styles.inputIcon} />
                 <TextInput
                   style={[styles.input, styles.regPlateInput]}
+                  accessibilityLabel={isFrance ? "Immatriculation" : "Vehicle registration number"}
                   value={vehicleRegNumber}
                   onChangeText={setVehicleRegNumber}
                   placeholder="e.g. KA 05 MJ 4321"
@@ -600,6 +612,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.label}>Make / Brand *</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Marque du véhicule" : "Vehicle make"}
                   value={carMake}
                   onChangeText={setCarMake}
                   placeholder="e.g. Maruti, Tata"
@@ -611,6 +624,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.label}>Model *</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Modèle du véhicule" : "Vehicle model"}
                   value={carModel}
                   onChangeText={setCarModel}
                   placeholder="e.g. Swift, Nexon"
@@ -624,6 +638,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.label}>Color</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Couleur du véhicule" : "Vehicle color"}
                   value={carColor}
                   onChangeText={setCarColor}
                   placeholder="e.g. White, Grey"
@@ -637,6 +652,9 @@ export default function PublishRideScreen() {
                   {(['petrol', 'diesel', 'cng', 'ev'] as const).map((f) => (
                     <TouchableOpacity
                       key={f}
+                      accessibilityRole="button"
+                      accessibilityLabel={f.toUpperCase()}
+                      accessibilityState={{ selected: fuelType === f }}
                       style={[styles.fuelBtn, fuelType === f && styles.fuelBtnActive]}
                       onPress={() => setFuelType(f)}
                     >
@@ -660,6 +678,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="radio-button-on" size={18} color="#0284C7" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Ville de départ" : "Departure city"}
                   value={originCity}
                   onChangeText={handleOriginCityChange}
                   placeholder={isFrance ? 'ex. Paris, Lyon, 05350 Saint-Véran...' : 'e.g. Bengaluru, Mumbai, Rampur...'}
@@ -672,6 +691,8 @@ export default function PublishRideScreen() {
                     <TouchableOpacity
                       key={item.placeId}
                       style={styles.publishSuggestionItem}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name}, ${item.address}`}
                       onPress={() => selectOriginCity(item)}
                     >
                       <Ionicons name="location-outline" size={15} color="#0284C7" />
@@ -691,6 +712,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="location-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Point de départ" : "Pickup point"}
                   value={originSpot}
                   onChangeText={setOriginSpot}
                   placeholder={isFrance ? 'ex. Gare de Lyon, Porte Maillot, Station Métro' : 'e.g. Silk Board Metro, Terminal 2, Toll Gate'}
@@ -705,6 +727,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="location" size={18} color={colors.primary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Ville de destination" : "Destination city"}
                   value={destinationCity}
                   onChangeText={handleDestCityChange}
                   placeholder={isFrance ? 'ex. Marseille, Nice, Bordeaux...' : 'e.g. Chennai, Pune, Hampi...'}
@@ -717,6 +740,8 @@ export default function PublishRideScreen() {
                     <TouchableOpacity
                       key={item.placeId}
                       style={styles.publishSuggestionItem}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name}, ${item.address}`}
                       onPress={() => selectDestCity(item)}
                     >
                       <Ionicons name="location-outline" size={15} color="#10B981" />
@@ -736,6 +761,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="flag-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Point d'arrivée" : "Drop-off point"}
                   value={destinationSpot}
                   onChangeText={setDestinationSpot}
                   placeholder={isFrance ? 'ex. Gare Saint-Charles, Promenade des Anglais' : 'e.g. Koyambedu Bus Stand, Hinjewadi Bridge'}
@@ -750,6 +776,7 @@ export default function PublishRideScreen() {
                 <Ionicons name="git-commit-outline" size={18} color="#0284C7" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Étapes facultatives" : "Optional stopovers"}
                   value={stopoversInput}
                   onChangeText={setStopoversInput}
                   placeholder="e.g. Hosur, Krishnagiri, Vellore"
@@ -768,6 +795,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.label}>{t('departure_date')}</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Date de départ, année mois jour" : "Departure date, year month day"}
                   value={date}
                   onChangeText={setDate}
                   placeholder="YYYY-MM-DD"
@@ -779,6 +807,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.label}>{t('departure_time')}</Text>
                 <TextInput
                   style={styles.input}
+                  accessibilityLabel={isFrance ? "Heure de départ" : "Departure time"}
                   value={departureTime}
                   onChangeText={setDepartureTime}
                   placeholder="e.g. 07:00 AM"
@@ -794,6 +823,9 @@ export default function PublishRideScreen() {
                 {[1, 2, 3, 4, 5, 6].map((s) => (
                   <TouchableOpacity
                     key={s}
+                    accessibilityRole="button"
+                    accessibilityLabel={isFrance ? `${s} places` : `${s} seats`}
+                    accessibilityState={{ selected: seatsAvailable === s }}
                     style={[styles.seatBtn, seatsAvailable === s && styles.seatBtnActive]}
                     onPress={() => setSeatsAvailable(s)}
                   >
@@ -814,6 +846,7 @@ export default function PublishRideScreen() {
                 <Text style={styles.currencyPrefix}>{currSymbol}</Text>
                 <TextInput
                   style={[styles.input, styles.priceInput]}
+                  accessibilityLabel={isFrance ? "Prix par place" : "Price per seat"}
                   value={pricePerSeat}
                   onChangeText={setPricePerSeat}
                   keyboardType="numeric"
@@ -906,6 +939,9 @@ export default function PublishRideScreen() {
           <TouchableOpacity
             style={[styles.publishBtn, isSubmitting && styles.publishBtnDisabled]}
             onPress={handlePublish}
+            accessibilityRole="button"
+            accessibilityLabel={t('publish_now')}
+            accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
             disabled={isSubmitting}
             activeOpacity={0.8}
           >

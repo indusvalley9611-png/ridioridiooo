@@ -45,7 +45,7 @@ export class ErrorBoundary extends Component<Props, State> {
       errorInfo,
     });
     // In production, send to telemetry (Sentry/Bugsnag)
-    console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
+    if (__DEV__) console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
   }
 
   handleRestart = () => {
@@ -70,12 +70,12 @@ export class ErrorBoundary extends Component<Props, State> {
                 <Ionicons name="refresh-circle" size={48} color={colors.accent} />
               </View>
 
-              <Text style={styles.title}>Something went wrong</Text>
+              <Text style={styles.title} accessibilityRole="alert">Something went wrong</Text>
               <Text style={styles.subtitle}>
-                An unexpected issue occurred. Your saved rides and session data are secure.
+                An unexpected issue occurred. Try reloading the screen. If the problem continues, return to the app later.
               </Text>
 
-              {this.state.error && (
+              {__DEV__ && this.state.error && (
                 <View style={styles.errorBox}>
                   <Text style={styles.errorTitle}>Error Reference:</Text>
                   <Text style={styles.errorText} numberOfLines={3}>
@@ -86,6 +86,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
               <TouchableOpacity
                 style={styles.retryBtn}
+                accessibilityRole="button"
                 onPress={this.handleRestart}
                 activeOpacity={0.88}
               >
@@ -118,6 +119,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    maxWidth: 480,
     backgroundColor: '#1E293B',
     borderRadius: borderRadius.xxl,
     padding: spacing.xl,

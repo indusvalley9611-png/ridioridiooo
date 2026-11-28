@@ -29,8 +29,8 @@ export const colors = {
 
   // Typography
   textPrimary: '#0F172A',   // Dark charcoal
-  textSecondary: '#64748B', // Muted cool grey
-  textTertiary: '#64748B',  // Readable muted text
+  textSecondary: '#526174', // Muted cool grey
+  textTertiary: '#526174',  // Readable muted text
   textInverse: '#FFFFFF',   // White text on dark
   textInverseMuted: '#94A3B8',
 

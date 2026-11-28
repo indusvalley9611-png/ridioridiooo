@@ -65,3 +65,28 @@ def test_rate_limit_dependency_authenticated_jwt():
 
     # Should succeed without error
     rate_limit_dependency(request)
+
+
+def test_bucket_capacity_and_expiry(monkeypatch):
+    from backend.app import rate_limiter as module
+
+    clock = [100.0]
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=10, max_keys=2)
+    limiter.check("one")
+    limiter.check("two")
+    with pytest.raises(HTTPException) as exc:
+        limiter.check("three")
+    assert exc.value.status_code == 429
+    assert len(limiter._history) == 2
+    # Existing client remains usable while new buckets are rejected.
+    clock[0] = 105.0
+    limiter.check("one")
+    with pytest.raises(HTTPException):
+        limiter.check("one")
+    clock[0] = 111.0
+    limiter.check("three")
+    assert set(limiter._history) == {"one", "three"}
+    clock[0] = 122.0
+    limiter.check("four")
+    assert list(limiter._history) == ["four"]

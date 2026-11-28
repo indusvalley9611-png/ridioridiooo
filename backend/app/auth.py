@@ -249,8 +249,9 @@ def get_current_user(
     payload = verify_supabase_jwt(token)
 
     sub = str(payload["sub"]).strip()
-    phone = payload.get("phone") or payload.get("user_metadata", {}).get("phone")
-    email = payload.get("email") or payload.get("user_metadata", {}).get("email")
+    # Contact claims must come from the signed Auth identity, never editable metadata.
+    phone = payload.get("phone")
+    email = payload.get("email")
     role = payload.get("role", "authenticated")
     app_metadata = payload.get("app_metadata", {})
     user_metadata = payload.get("user_metadata", {})

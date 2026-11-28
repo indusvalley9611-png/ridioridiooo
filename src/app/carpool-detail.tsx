@@ -185,11 +185,11 @@ export default function CarpoolDetailScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityLabel="Back">
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Ride Itinerary</Text>
-        <TouchableOpacity style={styles.chatHeaderBtn} onPress={handleOpenChat}>
+        <TouchableOpacity style={styles.chatHeaderBtn} accessibilityRole="button" accessibilityLabel="Message driver" onPress={handleOpenChat}>
           <Ionicons name="chatbubbles-outline" size={20} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -369,7 +369,7 @@ export default function CarpoolDetailScreen() {
           ) : null}
 
           {/* Message Driver Button */}
-          <TouchableOpacity style={styles.askDriverBtn} onPress={handleOpenChat}>
+          <TouchableOpacity style={styles.askDriverBtn} accessibilityRole="button" onPress={handleOpenChat}>
             <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
             <Text style={styles.askDriverBtnText}>Have a question? Message {ride.driver.name}</Text>
           </TouchableOpacity>
@@ -570,13 +570,14 @@ export default function CarpoolDetailScreen() {
               <TouchableOpacity
                 style={[styles.counterBtn, selectedSeats <= 1 && styles.counterBtnDisabled]}
                 accessibilityRole="button" accessibilityLabel="Decrease passenger seats"
+                accessibilityState={{ disabled: selectedSeats <= 1 }}
                 onPress={() => setSelectedSeats((s) => Math.max(1, s - 1))}
                 disabled={selectedSeats <= 1}
               >
                 <Ionicons name="remove" size={18} color={colors.textPrimary} />
               </TouchableOpacity>
 
-              <Text style={styles.counterValue}>{selectedSeats}</Text>
+              <Text style={styles.counterValue} accessibilityLiveRegion="polite">{selectedSeats}</Text>
 
               <TouchableOpacity
                 style={[
@@ -584,6 +585,7 @@ export default function CarpoolDetailScreen() {
                   selectedSeats >= ride.availableSeats && styles.counterBtnDisabled,
                 ]}
                 accessibilityRole="button" accessibilityLabel="Increase passenger seats"
+                accessibilityState={{ disabled: selectedSeats >= ride.availableSeats }}
                 onPress={() => setSelectedSeats((s) => Math.min(ride.availableSeats, s + 1))}
                 disabled={selectedSeats >= ride.availableSeats}
               >

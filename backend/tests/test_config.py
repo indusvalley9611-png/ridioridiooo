@@ -180,3 +180,87 @@ def test_production_valid_configuration():
     )
     assert s.is_production is True
     assert s.is_development is False
+
+
+def staging_settings(**overrides):
+    values = {
+        "ENVIRONMENT": "staging",
+        "DEBUG": False,
+        "DATABASE_URL": (
+            "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
+            "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"
+        ),
+        "SUPABASE_URL": "https://sgbcfaeibbnrujoreapp.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": SecretStr("synthetic-test-only"),
+        "CORS_ORIGINS": ["https://staging.example.invalid"],
+        "ALLOWED_HOSTS": ["nexora-ride-staging-api.onrender.com"],
+        "STAGING_SMS_DISABLED": True,
+        "FRANCE_PAYMENTS_ENABLED": False,
+        "FRANCE_CONNECT_PAYOUTS_ENABLED": False,
+        "TWILIO_ACCOUNT_SID": None,
+        "TWILIO_AUTH_TOKEN": None,
+        "TWILIO_PHONE_NUMBER": None,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def test_staging_accepts_explicit_no_sms_mode():
+    assert staging_settings().STAGING_SMS_DISABLED
+
+
+def test_staging_supabase_uri_uses_installed_driver():
+    from sqlalchemy import create_engine
+
+    settings = staging_settings()
+    assert settings.DATABASE_URL.startswith("postgresql+psycopg2://")
+    engine = create_engine(settings.DATABASE_URL)
+    try:
+        assert engine.dialect.driver == "psycopg2"
+        assert engine.url.password == "synthetic"
+        assert engine.url.query["sslmode"] == "require"
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("overrides", [
+    {"SUPABASE_URL": "https://lfwxqepehebkzsnrdfkw.supabase.co"},
+    {"DATABASE_URL": "postgresql://postgres.lfwxqepehebkzsnrdfkw:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"},
+    {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"},
+    {"DATABASE_URL": "postgresql+psycopg://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"},
+    {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&host=other.invalid"},
+    {"STAGING_SMS_DISABLED": False},
+    {"FRANCE_PAYMENTS_ENABLED": True},
+    {"FRANCE_CONNECT_PAYOUTS_ENABLED": True},
+    {"SUPABASE_SERVICE_ROLE_KEY": None},
+    {"ENVIRONMENT": "production"},
+])
+def test_staging_rejects_unsafe_configuration(overrides):
+    with pytest.raises(ValidationError) as exc:
+        staging_settings(**overrides)
+    assert "synthetic" not in str(exc.value)
+
+
+def test_staging_disabled_sms_never_initializes_client(monkeypatch):
+    from backend.app.services import twilio_service as module
+
+    monkeypatch.setattr(module, "settings", staging_settings(
+        TWILIO_ACCOUNT_SID=SecretStr("synthetic"),
+        TWILIO_AUTH_TOKEN=SecretStr("synthetic"),
+        TWILIO_PHONE_NUMBER="+15551234567",
+    ))
+
+    def reject_client(*args, **kwargs):
+        pytest.fail("SMS-disabled staging must never initialize Twilio")
+
+    monkeypatch.setattr(module, "Client", reject_client)
+    service = module.TwilioService()
+    assert not service.is_configured
+    assert not service.send_emergency_sos("+15551234567", "Synthetic", 0, 0)["success"]
+    assert not service.send_booking_pass_sms(
+        "+15551234567", "TEST", "A", "B", "0000"
+    )["success"]

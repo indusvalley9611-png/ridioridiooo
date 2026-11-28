@@ -39,6 +39,7 @@ COPY --chown=appuser:appgroup backend/__init__.py ./backend/__init__.py
 COPY --chown=appuser:appgroup backend/app ./backend/app
 COPY --chown=appuser:appgroup backend/alembic.ini ./backend/alembic.ini
 COPY --chown=appuser:appgroup backend/alembic ./backend/alembic
+COPY --chown=appuser:appgroup backend/staging_e2e.py ./backend/staging_e2e.py
 
 RUN chown -R appuser:appgroup /app
 
@@ -54,4 +55,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+# Free-tier staging has no pre-deploy command. Apply only the validated,
+# private staging Alembic schema before accepting traffic; never migrate
+# production on startup. Stop immediately if the migration fails.
+CMD ["sh", "-c", "if [ \"${ENVIRONMENT:-}\" = staging ]; then alembic -c backend/alembic.ini upgrade head || exit 1; if [ \"${NEXORA_STAGING_E2E:-}\" = phase2-20261127 ]; then python -m backend.staging_e2e || exit 1; fi; fi; exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips=*"]

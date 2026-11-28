@@ -36,7 +36,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#0F172A',
+        tabBarActiveTintColor: '#075D59',
         tabBarInactiveTintColor: '#64748B',
         tabBarShowLabel: true,
         tabBarStyle,
@@ -57,7 +57,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'search' : 'search-outline'}
                 size={20}
-                color="#0F172A"
+                color="#075D59"
               />
             </View>
           ),
@@ -77,7 +77,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'add-circle' : 'add-circle-outline'}
                 size={22}
-                color={focused ? '#0F172A' : '#0284C7'}
+                color={focused ? '#075D59' : '#087D72'}
               />
             </View>
           ),
@@ -97,7 +97,7 @@ export default function TabLayout() {
               <MaterialCommunityIcons
                 name={focused ? 'ticket' : 'ticket-outline'}
                 size={20}
-                color={focused ? '#0F172A' : '#64748B'}
+                color={focused ? '#075D59' : '#64748B'}
               />
             </View>
           ),
@@ -117,7 +117,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'person' : 'person-outline'}
                 size={20}
-                color={focused ? '#0F172A' : '#64748B'}
+                color={focused ? '#075D59' : '#64748B'}
               />
             </View>
           ),
@@ -151,21 +151,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   tabLabelTextActive: {
-    color: '#0F172A',
+    color: '#075D59',
     fontWeight: '800',
   },
   iconContainer: {
-    width: 44,
-    height: 26,
+    width: 48,
+    height: 28,
     borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
   },
   iconContainerActive: {
-    backgroundColor: '#D9F99D', // vibrant lime-green pill from BlaBlaCar
+    backgroundColor: '#BCECE2', // approved teal active pill
   },
   publishContainer: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 13,
   },
 });

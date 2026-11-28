@@ -54,7 +54,38 @@ if (args.includes('--source')) {
   }
   console.log('Scanned tracked text files: ' + count);
 }
+// Hosted Phase 2 builds must fail closed before Expo embeds public settings.
+// Keep production and ordinary local/CI builds on their existing path.
+function checkStagingBuild(env) {
+  const phase2 = env.EXPO_PUBLIC_APP_ENV === 'staging' ||
+    (env.VERCEL_ENV === 'preview' &&
+      ['codex/india-phase1-security', 'codex/phase2-staging', 'codex/phase3-ui-ux', 'codex/phase4-e2e', 'codex/phase5-launch-readiness', 'codex/phase6-performance', 'codex/phase7-privacy-release', 'codex/phase7-integrated-release'].includes(env.VERCEL_GIT_COMMIT_REF));
+  if (!phase2) return;
+  const expectedSupabase = 'https://sgbcfaeibbnrujoreapp.supabase.co';
+  if (env.EXPO_PUBLIC_APP_ENV !== 'staging') add('staging build', 'Expected explicit staging environment');
+  if (env.EXPO_PUBLIC_SUPABASE_URL !== expectedSupabase) add('staging build', 'Expected isolated staging Supabase origin');
+  const publicKey = env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+  if (!publicKey.startsWith('sb_publishable_')) {
+    try {
+      const claims = JSON.parse(Buffer.from(publicKey.split('.')[1], 'base64url').toString('utf8'));
+      if (claims.role !== 'anon' || claims.ref !== 'sgbcfaeibbnrujoreapp') throw Error();
+    } catch {
+      add('staging build', 'Expected staging publishable or staging legacy anon key');
+    }
+  }
+  try {
+    const backend = new URL(env.EXPO_PUBLIC_BACKEND_URL || '');
+    const expected = new URL(env.NEXORA_STAGING_BACKEND_URL || '');
+    if (backend.protocol !== 'https:' || backend.origin !== expected.origin ||
+        backend.href !== backend.origin + '/' || expected.href !== expected.origin + '/' ||
+        backend.hostname === 'nexora-ride-api.onrender.com' ||
+        backend.hostname === 'ridioridiooo.onrender.com') throw Error();
+  } catch {
+    add('staging build', 'Expected explicitly configured HTTPS staging backend origin');
+  }
+}
 if (args.includes('--client-env')) {
+  checkStagingBuild(process.env);
   for (const [key, value] of Object.entries(process.env)) checkPublic(key, value, 'process environment');
   for (const file of fs.readdirSync('.').filter(name => /^\.env(?:\.|$)/.test(name) && !/\.example$/.test(name))) {
     if (!fs.statSync(file).isFile()) continue;
