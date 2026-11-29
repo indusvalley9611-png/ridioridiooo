@@ -115,7 +115,7 @@ def check_price_cap(payload: FrancePriceCapCheckRequest):
     error_msg = None
     if not is_valid:
         error_msg = (
-            f"Le prix par place ({payload.price_per_seat:.2f} €) dépasse le plafond légal de partage de frais "
+            f"Le prix par place ({payload.price_per_seat:.2f} €) dépasse le plafond de partage de frais configuré par YANA "
             f"(Code des transports L3132-1). Pour ce trajet de {payload.distance_km:.1f} km, le montant maximum "
             f"autorisé est de {max_price:.2f} € par passager."
         )
@@ -200,7 +200,7 @@ def book_france_carpool(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond légal "
+                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond configuré par YANA "
                 f"de partage de frais ({max_allowed_price:.2f} € maximum)."
             ),
         )
