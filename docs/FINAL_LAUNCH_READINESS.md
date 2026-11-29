@@ -58,3 +58,11 @@ Engineering work is still required independently of these owner inputs. In parti
 - d358d69 removes fabricated PaymentIntent creation when Stripe is absent; 3223391 removes fabricated payment confirmation. Added missing-provider negative tests and updated the French pricing-policy assertion. Python compilation passed. Local pytest could not run because that interpreter has no pytest; isolated GitHub CI is the validation path, not an asserted local success.
 - Final candidate CI runs: Backend 46282537986 and Frontend 46282537991, pending when this checkpoint was written.
 - Confirmed login OTP uses Supabase Auth rather than the backend Twilio SMS client. Added docs/PHONE_VERIFICATION_RELEASE_GATE.md describing the separate activation and verification requirements. No paid service, SMS, real charge, production migration or production deployment performed.
+
+## Payment-safety batch verified
+Final tested code commit: f75ace3bef37279fca4c70f782ba90c688495e6c.
+- Backend CI 46282728316: SUCCESS; 121 tests passed in 3.73 seconds. Canonical fresh install passed 17 migrations, 13 tables, 34 policies, rollback=true. Production-lineage alignment rehearsal also passed.
+- Frontend CI 46282728307: SUCCESS, including mobile/desktop browser smoke.
+- Hosted staging HTTP verification was skipped. No claim of hosted authenticated E2E or launch readiness follows from these CI results.
+- Both fake payment-intent creation and fake payment confirmation were removed; missing-provider rejection tests passed. Corrected both pricing-message assertions.
+- Production remained unchanged. India/France commercial launch remains NO-GO pending the previously listed security deployment, legal, real OTP, hosted workflow and France marketplace-payment gates.
