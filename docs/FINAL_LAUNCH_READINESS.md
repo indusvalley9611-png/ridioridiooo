@@ -20,3 +20,16 @@ scripts/canonical_fresh_install.py explicitly applies forward migrations only th
 
 ## Evidence limits
 No module scores assigned yet: insufficient current evidence for an honest comprehensive rating. No full security audit, production migration reconciliation, hosted E2E, live location benchmark or payment verification completed this session. No release approval inferred from passing existing CI.
+
+## Implementation update — 29 November 2026
+- 07cb3c4 extends canonical fresh install through all four 20261128 launch migrations and checks legacy RPC and legal-write permissions. Backend CI 46226579023 passed, including canonical fresh install. Hosted staging HTTP check was skipped; it is not evidence of hosted success.
+- b836d31 adds a forward-only India booking correction for changed idempotency payloads and departed rides (Asia/Kolkata), with savepoint-based rejection tests and an identical-retry assertion. CI validation pending at this checkpoint. Not applied to staging or production.
+- Read-only hosted catalog comparison confirms production is missing nexora_security.guard_driver_review_metadata, nexora_security.guard_ride_inventory_and_fare and public.cancel_india_community_booking, all present in staging. This is a release blocker regardless of advisor ERROR counts. Preserve the temporary production driver-write safeguard.
+- The current India booking and passenger-contact function hashes match between staging and production. Historical baseline, cancellation and sweep functions differ. Reconcile actual bodies before applying historical migrations; do not blindly replay staging history.
+- Production security advisor currently reports two intentional authenticated SECURITY DEFINER RPC warnings and disabled leaked-password protection; no ERROR-level findings. These do not establish application security.
+- Next action: inspect final b836d31 CI, fix failures, validate the booking correction in staging; then review/apply missing guard and cancellation effects through the production release gates. Continue remaining master-prompt requirements. No production changes or merge performed.
+
+## Verified batch outcome
+- Backend CI 46226670040 passed on b836d3148988a0b158254445ed18d7a38f51cab0, including the full canonical sequence, changed-payload rejection, identical retry and departed-ride rejection tests. Earlier pending statuses above are superseded.
+- Applied guard_india_booking_retry_payload_and_departure to staging sgbcfaeibbnrujoreapp only. Connector returned success. Read-back confirmed both guard bodies present, authenticated EXECUTE retained, anon EXECUTE denied. This is deployment/catalog verification, not hosted authenticated E2E.
+- Production remains unchanged in this session. Production cancellation/inventory/driver guards remain launch blockers. No launch-completion claim.
