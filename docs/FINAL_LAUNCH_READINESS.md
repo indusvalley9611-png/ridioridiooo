@@ -53,3 +53,8 @@ Engineering work is still required independently of these owner inputs. In parti
 - France implementation inspection confirms it still charges a 10% advance and leaves 90% payable directly to the driver. This does not satisfy the requested full passenger charge with platform fee and Connect payout allocation. Live-payment activation remains prohibited by configuration validation.
 - Corrected frontend/backend messages that incorrectly described YANA's configured per-kilometre cap as a French legal cap. TypeScript, npm source/geocoding tests passed; lint reported zero errors and 52 warnings. Backend wording change awaits its new CI run.
 - Owner has been asked for existing approved legal documents/business details. This does not block remaining engineering, but prevents commercial-release approval.
+
+## Payment fallback and OTP preparation
+- d358d69 removes fabricated PaymentIntent creation when Stripe is absent; 3223391 removes fabricated payment confirmation. Added missing-provider negative tests and updated the French pricing-policy assertion. Python compilation passed. Local pytest could not run because that interpreter has no pytest; isolated GitHub CI is the validation path, not an asserted local success.
+- Final candidate CI runs: Backend 46282537986 and Frontend 46282537991, pending when this checkpoint was written.
+- Confirmed login OTP uses Supabase Auth rather than the backend Twilio SMS client. Added docs/PHONE_VERIFICATION_RELEASE_GATE.md describing the separate activation and verification requirements. No paid service, SMS, real charge, production migration or production deployment performed.

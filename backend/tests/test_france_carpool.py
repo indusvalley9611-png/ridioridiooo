@@ -238,7 +238,8 @@ def test_france_booking_rechecks_legal_price_cap(mock_client_cls, client, auth_h
         headers={**auth_headers, "Idempotency-Key": "cap-check-001"},
     )
     assert response.status_code == 400
-    assert "plafond légal" in response.json()["detail"]
+    assert "configuré par YANA" in response.json()["detail"]
+    assert "plafond légal" not in response.json()["detail"]
     mock_inner.post.assert_not_called()
 
 
