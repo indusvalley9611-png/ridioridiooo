@@ -33,3 +33,15 @@ No module scores assigned yet: insufficient current evidence for an honest compr
 - Backend CI 46226670040 passed on b836d3148988a0b158254445ed18d7a38f51cab0, including the full canonical sequence, changed-payload rejection, identical retry and departed-ride rejection tests. Earlier pending statuses above are superseded.
 - Applied guard_india_booking_retry_payload_and_departure to staging sgbcfaeibbnrujoreapp only. Connector returned success. Read-back confirmed both guard bodies present, authenticated EXECUTE retained, anon EXECUTE denied. This is deployment/catalog verification, not hosted authenticated E2E.
 - Production remains unchanged in this session. Production cancellation/inventory/driver guards remain launch blockers. No launch-completion claim.
+
+## Final CI evidence for booking correction batch
+Both workflows passed for b836d3148988a0b158254445ed18d7a38f51cab0:
+- Backend CI: https://github.com/indusvalley9611-png/ridioridiooo/actions/runs/46226670040
+- Frontend CI: https://github.com/indusvalley9611-png/ridioridiooo/actions/runs/46226670030
+The later dba2c7a commit changes documentation only. Do not infer hosted E2E from isolated browser smoke tests.
+
+## Release decision and owner-dependent gates
+India: NO-GO pending production alignment, hosted authenticated workflow verification, approved legal documents and operational approval.
+France: NO-GO pending the same gates plus the approved marketplace payment architecture, Stripe test verification, payout onboarding and qualified legal approval. Keep live payment features disabled.
+Owner-dependent inputs: approved market-specific legal documents and company/operator details; a secure supported OTP configuration; provider/account authorization and rotation of the previously disclosed Geoapify credential; payment/business approval and required Connect account onboarding. Never request keys or passwords in chat.
+Engineering work is still required independently of these owner inputs. In particular, production cancellation and inventory/driver guard alignment must be implemented and tested against the actual production baseline, not inferred from the broader fresh-install sequence. Do not mark this report complete or merge PR #19 until that and the remaining master-prompt gates are met.
