@@ -455,8 +455,6 @@ def confirm_france_payment(
                 )
         except Exception as e:
             logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
-    elif settings.ENVIRONMENT in {"development", "test"} and not stripe_client:
-        is_paid = bool(stripe_intent_id and stripe_intent_id.startswith("pi_mock_"))
 
     if not is_paid:
         raise HTTPException(

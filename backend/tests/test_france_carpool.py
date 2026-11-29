@@ -674,13 +674,14 @@ def test_taxi_booking_prohibited_for_french_phone(client):
     assert "L3132-1" in response.json()["detail"]
 
 
-@pytest.mark.parametrize("stripe_status, expected_status", [("succeeded", 200), ("processing", 400)])
+@pytest.mark.parametrize("stripe_status, expected_status", [("succeeded", 200), ("processing", 400), ("missing", 400)])
 @patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_confirm_france_payment_synchronous(
     mock_client_cls, mock_get_stripe_client, client, auth_headers, stripe_status, expected_status
 ):
     """Client may read Stripe but a verified webhook remains the only writer."""
+    intent_id = "pi_mock_123" if stripe_status == "missing" else "pi_sync_123"
     mock_inner = MagicMock()
     mock_client_cls.return_value.__enter__.return_value = mock_inner
     mock_inner.get.return_value = MagicMock(
@@ -689,7 +690,7 @@ def test_confirm_france_payment_synchronous(
             {
                 "id": "book-sync-1",
                 "user_id": "cust_test_001",
-                "stripe_payment_intent_id": "pi_sync_123",
+                "stripe_payment_intent_id": intent_id,
                 "advance_amount": 5.0,
                 "status": "pending_payment",
                 "payment_status": "unpaid",
@@ -700,9 +701,12 @@ def test_confirm_france_payment_synchronous(
         id="pi_sync_123", status=stripe_status
     )
 
+    if stripe_status == "missing":
+        mock_get_stripe_client.return_value = None
+
     payload = {
         "booking_id": "book-sync-1",
-        "payment_intent_id": "pi_sync_123",
+        "payment_intent_id": intent_id,
     }
     response = client.post("/api/v1/france/carpool/confirm-payment", json=payload, headers=auth_headers)
     assert response.status_code == expected_status
