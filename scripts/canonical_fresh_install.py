@@ -63,6 +63,10 @@ def main() -> None:
         "20261126110000_guard_ride_market_ownership.sql",
         "20261126113000_restore_participant_ride_visibility.sql",
         "20261126190621_legacy_booking_least_privilege.sql",
+        "20261128194645_yana_launch_schema_and_consent_gates.sql",
+        "20261128194748_yana_restrict_legacy_booking_rpcs.sql",
+        "20261128194957_yana_advisor_and_legal_record_hardening.sql",
+        "20261128195145_yana_align_india_booking_and_contact_rpcs.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
@@ -95,7 +99,7 @@ def main() -> None:
                     body = "\n".join(line for i, line in enumerate(lines) if i not in remove)
                 else:
                     assert not boundaries, f"Unexpected transaction wrapper: {stage.name}"
-                if stage.name == names[-1]:
+                if stage.name == "20261126190621_legacy_booking_least_privilege.sql":
                     cursor.execute("select has_table_privilege(\'service_role\',\'public.bookings\',\'INSERT\'), "
                                    "has_table_privilege(\'service_role\',\'public.bookings\',\'UPDATE\')")
                     service_before = cursor.fetchone()
@@ -151,6 +155,27 @@ def main() -> None:
                 "and has_table_privilege(role_name,c.oid,privilege)"
             )
             assert cursor.fetchone()[0] == 0, "Unexpected table maintenance privileges"
+            # Launch migrations must retain restricted legacy RPCs and consent writes.
+            for signature in (
+                "public.book_ride_seats(uuid,uuid,integer,numeric,text,text)",
+                "public.cancel_booking(uuid,uuid)",
+                "public.sweep_expired_payment_holds()",
+            ):
+                for role in ("anon", "authenticated"):
+                    cursor.execute("select has_function_privilege(%s,%s,'EXECUTE')", (role, signature))
+                    assert not cursor.fetchone()[0], f"Legacy RPC exposed: {signature} {role}"
+                cursor.execute("select has_function_privilege('service_role',%s,'EXECUTE')", (signature,))
+                assert cursor.fetchone()[0], f"Service RPC unavailable: {signature}"
+            for table, privileges in (
+                ("legal_documents", ("INSERT", "UPDATE", "DELETE")),
+                ("driver_consents", ("UPDATE", "DELETE")),
+            ):
+                for privilege in privileges:
+                    cursor.execute("select has_table_privilege('authenticated',%s,%s)",
+                                   (f"public.{table}", privilege))
+                    assert not cursor.fetchone()[0], f"Protected legal write: {table} {privilege}"
+            cursor.execute("select nexora_security.has_current_driver_consents('IN'), nexora_security.has_current_driver_consents('FR')")
+            assert cursor.fetchone() == (False, False), "Missing identity must not satisfy consent"
             cursor.execute("select gen_random_uuid(), gen_random_uuid(), gen_random_uuid()")
             driver, passenger, stranger = cursor.fetchone()
             for identity in (driver, passenger, stranger):
