@@ -253,9 +253,10 @@ def book_france_carpool(
                 detail="Erreur lors de l'initialisation du paiement sécurisé Stripe.",
             ) from e
     else:
-        # Mock client secret for dev/testing when no Stripe API key is provided
-        stripe_intent_id = f"pi_mock_{datetime.now(UTC).timestamp()}"
-        stripe_client_secret = f"{stripe_intent_id}_secret_test"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payment provider is not configured. No booking was created.",
+        )
 
     # 3. Atomic database hold. The RPC locks the ride row, creates the hold and
     # decrements seats in one transaction. It is service-role-only in the migration.

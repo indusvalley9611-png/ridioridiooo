@@ -44,7 +44,7 @@ def test_price_cap_valid(client, auth_headers):
 
 
 def test_price_cap_exceeded(client, auth_headers):
-    """Ride price above 0.20 EUR/km is rejected with French statutory explanation."""
+    """Ride price above 0.20 EUR/km is rejected with an explicit platform-policy explanation."""
     payload = {
         "distance_km": 100.0,
         "price_per_seat": 28.0,  # Max allowed is 100 * 0.20 = 20.00 EUR
@@ -54,7 +54,8 @@ def test_price_cap_exceeded(client, auth_headers):
     data = response.json()
     assert data["is_valid"] is False
     assert data["max_allowed_price"] == 20.0
-    assert "dépasse le plafond légal" in data["error_message"]
+    assert "configuré par YANA" in data["error_message"]
+    assert "plafond légal" not in data["error_message"]
 
 
 def test_price_cap_boundary(client, auth_headers):
@@ -122,10 +123,11 @@ def test_france_payment_operations_fail_closed_when_disabled(client, auth_header
     assert response.status_code == 503
 
 
+@pytest.mark.parametrize("missing_stripe", [False, True])
 @patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_france_book_creates_payment_intent(
-    mock_client_cls, mock_get_stripe_client, client, auth_headers
+    mock_client_cls, mock_get_stripe_client, client, auth_headers, missing_stripe
 ):
     """Booking creates Stripe PaymentIntent for 10% advance and locks seats for 15 min."""
     mock_inner = MagicMock()
@@ -180,11 +182,18 @@ def test_france_book_creates_payment_intent(
         "passenger_name": "Pierre Martin",
         "passenger_phone": "+33698765432",
     }
+    if missing_stripe:
+        mock_get_stripe_client.return_value = None
     response = client.post(
         "/api/v1/france/carpool/book",
         json=payload,
         headers={**auth_headers, "Idempotency-Key": "test-booking-idempotency-001"},
     )
+    if missing_stripe:
+        assert response.status_code == 503
+        mock_inner.post.assert_not_called()
+        assert "pi_mock" not in response.text
+        return
     assert response.status_code == 200
     data = response.json()
 
