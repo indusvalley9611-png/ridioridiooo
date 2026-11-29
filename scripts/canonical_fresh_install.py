@@ -67,6 +67,7 @@ def main() -> None:
         "20261128194748_yana_restrict_legacy_booking_rpcs.sql",
         "20261128194957_yana_advisor_and_legal_record_hardening.sql",
         "20261128195145_yana_align_india_booking_and_contact_rpcs.sql",
+        "20261129080000_guard_india_booking_retry_payload_and_departure.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
@@ -193,11 +194,29 @@ def main() -> None:
                 "values (%s,%s,100,'CI-LEGACY-BOOKING','0000') returning id", (ride, passenger)
             )
             booking = cursor.fetchone()[0]
+            cursor.execute("update auth.users set phone='+919999999991',phone_confirmed_at=now() where id=%s", (passenger,))
+            cursor.execute("insert into public.carpool_bookings (ride_id,user_id,booking_code,boarding_pin,passenger_name,passenger_phone,seats_booked,total_amount,idempotency_key,payment_status) values (%s,%s,'CI-RETRY','0000','Synthetic CI identity','+919999999991',1,100,'ci-retry','free_community') returning id", (ride, passenger))
+            retry_booking = cursor.fetchone()[0]
+            cursor.execute("update public.rides set departure_date=current_date-1 where id=%s", (ride,))
             cursor.execute("set local role authenticated")
             for identity, expected in ((driver, 1), (passenger, 1), (stranger, 0)):
                 cursor.execute("select set_config('request.jwt.claim.sub',%s,true)", (identity,))
                 cursor.execute("select count(*) from public.bookings where id=%s", (booking,))
                 assert cursor.fetchone()[0] == expected, "Legacy booking participant visibility failed"
+            cursor.execute("select set_config('request.jwt.claim.sub',%s,true)", (passenger,))
+            cursor.execute("select id from public.book_india_community_seats(%s,1,'Synthetic CI identity','+919999999991','ci-retry')", (ride,))
+            assert cursor.fetchone()[0] == retry_booking, "Identical retry must return original booking"
+            for seats, key, reason in ((2, 'ci-retry', 'Idempotency key'), (1, 'ci-new', 'already departed')):
+                cursor.execute("savepoint expected_denial")
+                try:
+                    cursor.execute("select public.book_india_community_seats(%s,%s,'Synthetic CI identity','+919999999991',%s)", (ride, seats, key))
+                except psycopg2.Error as exc:
+                    assert exc.pgcode == 'P0001' and reason in str(exc), "Unexpected denial reason"
+                    cursor.execute("rollback to savepoint expected_denial")
+                else:
+                    raise AssertionError("Unsafe booking request accepted")
+                finally:
+                    cursor.execute("release savepoint expected_denial")
             cursor.execute("reset role")
             print("PASS legacy_booking_least_privilege (isolated; not deployed)")
             connection.rollback()
