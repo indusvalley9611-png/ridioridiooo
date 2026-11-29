@@ -105,7 +105,7 @@ def calculate_france_amounts(
 @router.post(
     "/check-price-cap",
     response_model=FrancePriceCapCheckResponse,
-    summary="Validate carpool price against French legal cost-sharing cap",
+    summary="Validate carpool price against YANA configured cost-sharing cap",
 )
 def check_price_cap(payload: FrancePriceCapCheckRequest):
     """Enforces Code des transports L3132-1: Price per seat cannot exceed distance * 0.20 EUR/km."""
