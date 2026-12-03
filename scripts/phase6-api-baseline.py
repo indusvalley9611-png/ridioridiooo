@@ -5,6 +5,7 @@ import math
 import os
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 from backend_http_smoke import token
@@ -35,6 +36,11 @@ def measure(path, bearer):
 def main():
     if os.environ.get("ENVIRONMENT") != "test" or os.environ.get("BACKEND_PREVIEW_URL", ORIGIN) != ORIGIN:
         raise SystemExit("Isolated local test only")
+    db = urlsplit(os.environ.get("DATABASE_URL", ""))
+    if db.hostname not in {"127.0.0.1", "localhost", "::1"} or db.path != "/nexora_test":
+        raise SystemExit("Disposable loopback CI database required")
+    if os.environ.get("SUPABASE_URL") != "https://test.supabase.co" or os.environ.get("FRANCE_PAYMENTS_ENABLED") != "false":
+        raise SystemExit("Synthetic auth and disabled payments required")
     bearer = token("ci-performance-read-only")
     measure("/health", bearer)
     results = {}
@@ -51,6 +57,32 @@ def main():
             "requests_per_second": round(len(values) / duration, 2),
         }
     print("PHASE6_API_BASELINE " + json.dumps(results, sort_keys=True))
+    # Fixed loopback only. Unique synthetic sessions exercise the real auth and
+    # database read path without bypassing per-session throttling or calling vendors.
+    stages = []
+    for users in (20, 50, 100):
+        bearers = [token(f"ci-capacity-{users}-{index}") for index in range(users)]
+        for path in ("/health", "/ready", "/api/v1/rides"):
+            started = time.perf_counter()
+            def attempt(bearer):
+                try:
+                    return measure(path, bearer)
+                except Exception:
+                    return None
+            with ThreadPoolExecutor(max_workers=users) as executor:
+                responses = list(executor.map(attempt, bearers))
+            elapsed = time.perf_counter() - started
+            successful = sorted(value for value in responses if value is not None)
+            failures = len(responses) - len(successful)
+            p95 = round(successful[math.ceil(len(successful) * 0.95) - 1], 2) if successful else None
+            stages.append({"path": path, "concurrent_users": users, "requests": len(responses),
+                           "failures": failures, "failure_rate": failures / len(responses),
+                           "p95_ms": p95, "requests_per_second": round(len(responses) / elapsed, 2),
+                           "target_met": failures / len(responses) < 0.01 and p95 is not None and p95 < 500})
+    print("YANA_ISOLATED_CAPACITY " + json.dumps(stages, sort_keys=True))
+    # Latency is diagnostic on shared CI runners; functional failures are a release gate.
+    if any(stage["failures"] for stage in stages):
+        raise AssertionError("Isolated load requests failed")
 
 
 if __name__ == "__main__":
