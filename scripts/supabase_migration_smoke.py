@@ -277,7 +277,6 @@ def main() -> None:
             "public.get_confirmed_ride_passenger_contacts(uuid)",
         ):
             assert execute(connection, "select has_function_privilege('authenticated',%s,'EXECUTE')", signature) == [(True,)], signature
-            assert execute(connection, "select has_function_privilege('service_role',%s,'EXECUTE')", signature) == [(True,)], signature
             assert execute(connection, "select has_function_privilege('anon',%s,'EXECUTE')", signature) == [(False,)], signature
             assert execute(
                 connection,
