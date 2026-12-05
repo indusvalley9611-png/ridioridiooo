@@ -105,7 +105,7 @@ def start_driver_payout_onboarding(user: AuthenticatedUser = Depends(get_current
 def calculate_france_amounts(
     price_per_seat: float, seats_booked: int
 ) -> tuple[float, float, float, float]:
-    """Calculate total, 10% advance (NEXORA fee), 90% direct payout and platform fee using exact cents."""
+    """Legacy advance arithmetic retained for historical tests; not used for new bookings."""
     total_amount = round(price_per_seat * seats_booked, 2)
     advance_amount = round(total_amount * 0.10, 2)
     remaining_due = round(total_amount - advance_amount, 2)
@@ -145,188 +145,31 @@ def check_price_cap(payload: FrancePriceCapCheckRequest):
 @router.post(
     "/carpool/book",
     response_model=FranceCarpoolBookResponse,
-    summary="France booking is unavailable until full-charge Stripe Connect is deployed",
+    summary="France booking unavailable until full-charge Stripe Connect is deployed",
 )
 def book_france_carpool(
     payload: FranceCarpoolBookRequest,
     user: AuthenticatedUser = Depends(get_current_user),
-    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ):
-    """Retired 10% advance route; _require_france_payments_enabled always blocks it."""
+    """Fail closed: the old 10% advance implementation is retired.
+
+    The full-charge 10% platform commission and 90% post-trip transfer are
+    currently represented by isolated sandbox primitives only. No live or
+    test booking endpoint is wired until Connect onboarding, ledger persistence,
+    webhook reconciliation, refunds and legal approval are complete.
+    """
     _require_france_payments_enabled()
-    if not idempotency_key or len(idempotency_key) > 128:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Une clé Idempotency-Key valide est obligatoire.",
-        )
-    headers = _get_supabase_headers()
-    base_url = settings.SUPABASE_URL.rstrip("/")
-
-    # 1. Fetch ride details from Supabase
-    with httpx.Client(timeout=10.0) as client:
-        r_ride = client.get(
-            f"{base_url}/rest/v1/rides",
-            headers=headers,
-            params={"id": f"eq.{payload.ride_id}", "select": "*"},
-        )
-        if r_ride.status_code != 200 or not r_ride.json():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Trajet de covoiturage introuvable ou indisponible.",
-            )
-        ride = r_ride.json()[0]
-
-    # Validate ride status & availability
-    if ride.get("status") != "active":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Ce trajet n'est plus actif.",
-        )
-    if ride.get("country_code") != "FR" or ride.get("currency") != "EUR":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ce trajet n'est pas disponible dans le marché France.",
-        )
-    if ride.get("driver_id") == user.customer_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Vous ne pouvez pas réserver sur votre propre trajet.",
-        )
-    available_seats = int(ride.get("available_seats", 0))
-    if available_seats < payload.seats_booked:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Places insuffisantes. Disponibles : {available_seats}, Demandées : {payload.seats_booked}",
-        )
-
-    price_per_seat = float(ride.get("price_per_seat", 0))
-    distance_km = float(ride.get("distance_km", 0) or 0)
-    if distance_km <= 0 or price_per_seat < 0:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Le trajet France ne contient pas une distance et un prix valides.",
-        )
-    max_allowed_price = round(distance_km * settings.FR_MAX_EUR_PER_KM, 2)
-    if price_per_seat > max_allowed_price:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond configuré par YANA "
-                f"de partage de frais ({max_allowed_price:.2f} € maximum)."
-            ),
-        )
-    total_amount = round(price_per_seat * payload.seats_booked, 2)
-    advance_amount = round(total_amount * 0.10, 2)  # 10% NEXORA fee
-    remaining_due = round(total_amount - advance_amount, 2)  # 90% direct to driver
-
-    # Stripe's minimum EUR charge is €0.50. Rejecting smaller advances keeps
-    # the stored 10% ledger amount identical to the amount Stripe settles.
-    if advance_amount < 0.50:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Le montant total doit être d'au moins 5,00 € pour l'acompte Stripe de 10 %.",
-        )
-
-    # 2. Create Stripe PaymentIntent for 10% advance (in cents)
-    stripe_client = _get_stripe_client()
-    stripe_client_secret = None
-    stripe_intent_id = None
-
-    advance_cents = max(50, int(round(advance_amount * 100)))  # Stripe min 50 cents EUR
-
-    if stripe_client:
-        try:
-            # Stripe persists this key for 24 hours. A retry therefore returns the
-            # same PaymentIntent rather than creating a second customer charge.
-            intent = stripe_client.v1.payment_intents.create(
-                {
-                    "amount": advance_cents,
-                    "currency": "eur",
-                    "description": f"NEXORA RIDE 10% Advance Fee — Ride {payload.ride_id[:8]}",
-                    "metadata": {
-                        "ride_id": payload.ride_id,
-                        "user_id": user.customer_id,
-                        "seats_booked": str(payload.seats_booked),
-                        "passenger_name": payload.passenger_name,
-                        "total_amount": str(total_amount),
-                        "advance_amount": str(advance_amount),
-                        "remaining_due": str(remaining_due),
-                    },
-                },
-                options={"idempotency_key": f"france-hold:{user.customer_id}:{idempotency_key}"},
-            )
-            stripe_client_secret = intent.client_secret
-            stripe_intent_id = intent.id
-        except Exception as e:
-            logger.error("Stripe PaymentIntent creation failed: %s", e)
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Erreur lors de l'initialisation du paiement sécurisé Stripe.",
-            ) from e
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Payment provider is not configured. No booking was created.",
-        )
-
-    # 3. Atomic database hold. The RPC locks the ride row, creates the hold and
-    # decrements seats in one transaction. It is service-role-only in the migration.
-    with httpx.Client(timeout=10.0) as client:
-        r_insert = client.post(
-            f"{base_url}/rest/v1/rpc/create_france_payment_hold",
-            headers=headers,
-            json={
-                "p_ride_id": payload.ride_id,
-                "p_user_id": user.customer_id,
-                "p_seats": payload.seats_booked,
-                "p_passenger_name": payload.passenger_name,
-                "p_passenger_phone": payload.passenger_phone,
-                "p_total_amount": total_amount,
-                "p_advance_amount": advance_amount,
-                "p_stripe_payment_intent_id": stripe_intent_id,
-                "p_idempotency_key": idempotency_key,
-            },
-        )
-        if r_insert.status_code not in (200, 201):
-            if stripe_client and stripe_intent_id and not stripe_intent_id.startswith("pi_mock_"):
-                try:
-                    stripe_client.v1.payment_intents.cancel(stripe_intent_id)
-                except Exception:
-                    logger.warning("Failed to cancel orphaned Stripe PaymentIntent %s", stripe_intent_id)
-            logger.error("Failed to insert held booking: %s", r_insert.text)
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Impossible de réserver la place dans la base de données.",
-            )
-        created_booking = r_insert.json()[0]
-
-    return FranceCarpoolBookResponse(
-        booking_id=created_booking["id"],
-        ride_id=payload.ride_id,
-        booking_code=created_booking.get("booking_code", "NX-HOLD"),
-        boarding_pin=created_booking.get("boarding_pin", "0000"),
-        total_amount=total_amount,
-        advance_amount=advance_amount,
-        remaining_due=remaining_due,
-        currency="EUR",
-        status=created_booking.get("status", "pending_payment"),
-        payment_status="unpaid",
-        stripe_client_secret=stripe_client_secret,
-        stripe_payment_intent_id=stripe_intent_id,
-        stripe_checkout_url=None,
-        expires_at=created_booking.get("expires_at"),
-    )
 
 
 @router.post(
     "/carpool/webhook",
-    summary="Verified Stripe Webhook handler for carpool advance payments",
+    summary="Legacy advance webhook for existing records only; new France bookings are disabled",
 )
 async def stripe_carpool_webhook(
     request: Request,
     stripe_signature: str | None = Header(None, alias="Stripe-Signature"),
 ):
-    """Processes Stripe payment_intent.succeeded events idempotently by event id."""
+    """Processes historical Stripe advance events idempotently; not a new booking flow."""
     body_bytes = await request.body()
     webhook_secret = (
         settings.STRIPE_WEBHOOK_SECRET.get_secret_value()
@@ -417,70 +260,14 @@ async def stripe_carpool_webhook(
 @router.post(
     "/carpool/confirm-payment",
     response_model=FrancePaymentConfirmResponse,
-    summary="Synchronously verify Stripe PaymentIntent and confirm booking",
+    summary="France payment confirmation unavailable until full-charge Connect is deployed",
 )
 def confirm_france_payment(
     payload: FrancePaymentConfirmRequest,
     user: AuthenticatedUser = Depends(get_current_user),
 ):
-    """Read payment state only; verified webhooks are the sole state writer."""
+    """Fail closed; a client confirmation cannot activate the retired advance flow."""
     _require_france_payments_enabled()
-    headers = _get_supabase_headers()
-    base_url = settings.SUPABASE_URL.rstrip("/")
-
-    # 1. Fetch booking
-    with httpx.Client(timeout=10.0) as client:
-        r_bkg = client.get(
-            f"{base_url}/rest/v1/carpool_bookings",
-            headers=headers,
-            params={"id": f"eq.{payload.booking_id}", "select": "*"},
-        )
-        if r_bkg.status_code != 200 or not r_bkg.json():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Réservation introuvable.",
-            )
-        bkg = r_bkg.json()[0]
-
-    if bkg.get("user_id") != user.customer_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès refusé pour cette réservation.",
-        )
-
-    stripe_intent_id = bkg.get("stripe_payment_intent_id")
-    if payload.payment_intent_id and payload.payment_intent_id != stripe_intent_id:
-        raise HTTPException(status_code=400, detail="Paiement incompatible avec la réservation.")
-    stripe_client = _get_stripe_client()
-
-    is_paid = False
-    if stripe_client and stripe_intent_id and not stripe_intent_id.startswith("pi_mock"):
-        try:
-            intent = stripe_client.v1.payment_intents.retrieve(stripe_intent_id)
-            if intent.status == "succeeded":
-                is_paid = True
-            elif intent.status == "requires_payment_method":
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Le paiement n'a pas encore été validé.",
-                )
-        except Exception as e:
-            logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
-
-    if not is_paid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Le paiement de l'acompte n'a pas pu être confirmé par Stripe.",
-        )
-
-    return FrancePaymentConfirmResponse(
-        success=bkg.get("payment_status") == "paid",
-        booking_id=payload.booking_id,
-        status=bkg.get("status", "pending_payment"),
-        payment_status=bkg.get("payment_status", "unpaid"),
-        advance_amount=float(bkg.get("advance_amount", 0.0)),
-        message="Le statut est confirmé uniquement par un webhook Stripe vérifié.",
-    )
 
 
 @router.post(
