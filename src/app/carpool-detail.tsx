@@ -49,7 +49,7 @@ export default function CarpoolDetailScreen() {
         setIsLoading(false);
       }
 
-      // Check available booking credits removed — France uses 10% advance only
+      // No France payment or booking action is available until Connect is approved.
     })();
     return () => {
       isMounted = false;
