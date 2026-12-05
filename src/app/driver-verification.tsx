@@ -500,9 +500,13 @@ export default function DriverVerificationScreen() {
 
   const handleExportData = async () => {
     if (!authUser?.id) return;
-    const data = await privacyService.exportUserData(authUser.id);
-    setExportData(data);
-    setIsPrivacyModalOpen(true);
+    try {
+      const data = await privacyService.exportUserData(authUser.id);
+      setExportData(data);
+      setIsPrivacyModalOpen(true);
+    } catch {
+      Alert.alert(isFrance ? 'Export indisponible' : 'Export unavailable', isFrance ? 'Réessayez après avoir vérifié votre connexion.' : 'Check your connection and retry.');
+    }
   };
 
   const handleDeleteRequest = () => {
@@ -516,8 +520,8 @@ export default function DriverVerificationScreen() {
           style: 'destructive',
           onPress: async () => {
             if (authUser?.id) {
-              await privacyService.requestAccountDeletion(authUser.id);
-              Alert.alert('Request Received', 'Your data erasure request has been queued.');
+              const result = await privacyService.requestAccountDeletion(authUser.id);
+              Alert.alert(result.success ? (isFrance ? 'Demande enregistrée' : 'Request recorded') : (isFrance ? 'Demande non enregistrée' : 'Request not recorded'), isFrance ? (result.success ? 'Votre demande a été enregistrée et doit être examinée.' : 'Réessayez ultérieurement.') : result.message);
             }
           },
         },
