@@ -33,6 +33,12 @@
 6. Run `eas build --platform ios --profile production`.
 7. Install and test both builds on physical devices before store submission.
 
+## Routing
+
+- The app currently uses the public OSRM demo endpoint by default. It provides route-profile estimates, not live traffic, and has no production SLA for a commercial app.
+- Before scaling, deploy or contract an owner-managed OSRM-compatible HTTPS endpoint and set `EXPO_PUBLIC_OSRM_BASE_URL` in the relevant web/EAS build environments.
+- Haversine fallback routes are labelled approximate and must not be used for final driver cost reimbursement, tax calculations or settlement.
+
 ## Store publication requirements
 
 - Google Play Console developer account, app listing, privacy disclosures, content rating, data safety form and signed AAB.
