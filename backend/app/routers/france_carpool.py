@@ -828,41 +828,24 @@ def export_user_gdpr_data(user: AuthenticatedUser = Depends(get_current_user)):
 
 @router.delete(
     "/users/gdpr/delete",
-    summary="Request complete erasure of user data (GDPR Article 17 Right to be Forgotten)",
+    summary="Submit erasure request for review",
+    status_code=202,
 )
 def request_user_gdpr_deletion(user: AuthenticatedUser = Depends(get_current_user)):
-    """Anonymizes and purges user personal identifiable information while preserving immutable accounting audit logs."""
+    """Queue an authenticated user's request; do not perform unreviewed partial erasure."""
     headers = _get_supabase_headers()
     base_url = settings.SUPABASE_URL.rstrip("/")
-
-    with httpx.Client(timeout=10.0) as client:
-        # Anonymize profile
-        client.patch(
-            f"{base_url}/rest/v1/profiles",
-            headers=headers,
-            params={"id": f"eq.{user.customer_id}"},
-            json={
-                "full_name": "Utilisateur Anonymisé",
-                "phone": "+33000000000",
-                "email": None,
-                "avatar_url": None,
-                "updated_at": datetime.now(UTC).isoformat(),
-            },
-        )
-        # Anonymize passenger details on bookings
-        client.patch(
-            f"{base_url}/rest/v1/carpool_bookings",
-            headers=headers,
-            params={"user_id": f"eq.{user.customer_id}"},
-            json={
-                "passenger_name": "Passager Anonyme",
-                "passenger_phone": "+33000000000",
-            },
-        )
-
-    return {
-        "success": True,
-        "user_id": user.customer_id,
-        "message": "Vos données personnelles ont été anonymisées et supprimées conformément au RGPD.",
-    }
-
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            response = client.post(
+                f"{base_url}/rest/v1/privacy_requests",
+                headers=headers,
+                json={"user_id": user.customer_id, "request_type": "data_deletion",
+                      "status": "pending", "notes": "Account holder requested erasure."},
+            )
+            if response.status_code not in (200, 201):
+                raise HTTPException(status_code=503, detail="Demande non enregistrée.")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Service indisponible.") from exc
+    return {"success": True, "status": "pending",
+            "message": "Demande enregistrée, sous réserve de vérification et des obligations de conservation."}

@@ -722,5 +722,15 @@ def test_confirm_france_payment_synchronous(
     mock_inner.patch.assert_not_called()
     mock_inner.post.assert_not_called()
 
-
-
+@patch("backend.app.routers.france_carpool.httpx.Client")
+@pytest.mark.parametrize(("upstream_status", "expected"), [(201, 202), (403, 503), (500, 503)])
+def test_gdpr_deletion_is_a_review_request(mock_client_cls, client, auth_headers, upstream_status, expected):
+    upstream = mock_client_cls.return_value.__enter__.return_value
+    upstream.post.return_value = MagicMock(status_code=upstream_status)
+    response = client.delete("/api/v1/france/users/gdpr/delete", headers=auth_headers)
+    assert response.status_code == expected
+    upstream.patch.assert_not_called()
+    assert upstream.post.call_args.args[0].endswith("/privacy_requests")
+    assert upstream.post.call_args.kwargs["json"]["status"] == "pending"
+    if expected == 202:
+        assert response.json()["status"] == "pending"

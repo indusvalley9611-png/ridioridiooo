@@ -279,3 +279,13 @@ def test_admin_get_driver_kyc_detail_not_found_404(client: TestClient, admin_hea
 
         res = client.get("/api/v1/admin/kyc-drivers/drv_nonexistent", headers=admin_headers)
         assert res.status_code == 404
+
+def test_legacy_france_approval_is_blocked(client: TestClient, admin_headers):
+    mock_get = MagicMock(status_code=200)
+    mock_get.json.return_value = [{"id": "drv_fr", "country_code": "FR", "verification_status": "pending"}]
+    with patch("backend.app.routers.admin.httpx.Client") as mock_client_cls:
+        upstream = mock_client_cls.return_value.__enter__.return_value
+        upstream.get.return_value = mock_get
+        res = client.post("/api/v1/admin/kyc-approve/drv_fr", headers=admin_headers)
+        assert res.status_code == 409
+        upstream.patch.assert_not_called()
