@@ -44,6 +44,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate Expo native configuration
+        run: npx expo config --type public
+
+      - name: Generate Android and iOS native projects (config validation)
+        run: npx expo prebuild --no-install --platform all
+
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
 

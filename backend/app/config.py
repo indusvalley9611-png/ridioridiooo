@@ -224,7 +224,7 @@ class Settings(BaseSettings):
     @property
     def backend_db_schema(self) -> str | None:
         """Separate FastAPI records from Supabase carpool tables."""
-        if self.ENVIRONMENT == "staging" or (
+        if self.ENVIRONMENT in {"staging", "production"} or (
             self.ENVIRONMENT == "test" and self.TEST_PRIVATE_DB_SCHEMA
         ):
             return "nexora_backend"

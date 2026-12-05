@@ -5,6 +5,15 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from fastapi.testclient import TestClient
 
 
+def test_root_hosting_probe(client: TestClient):
+    """Root GET and HEAD probes return 200 for hosting uptime checks."""
+    get_response = client.get("/")
+    head_response = client.head("/")
+    assert get_response.status_code == 200
+    assert get_response.json()["status"] == "ok"
+    assert head_response.status_code == 200
+
+
 def test_health_liveness_probe(client: TestClient):
     """GET /health returns healthy status."""
     res = client.get("/health")

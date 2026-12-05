@@ -1,15 +1,16 @@
 /**
  * NEXORA RIDE — Real Road Routing Service (OSRM + Real Roads)
  *
- * Fetches actual road turn-by-turn routes, real road distances in meters,
- * and traffic-adjusted durations from Open Source Routing Machine (OSRM).
- * Falls back to Haversine road-factor calculations only if offline.
+ * Fetches road geometry and provider-estimated distance/duration from OSRM.
+ * OSRM profile durations are not live-traffic ETAs. The Haversine fallback is
+ * visibly marked approximate and must not be used for final fare settlement.
  */
 
 import type { RoutingProvider, RouteInfo, LatLng } from '@/models/types';
 
 /** Average city speeds in km/h for Indian peak conditions */
 const AVG_SPEED_KMH = 24;
+const OSRM_BASE_URL = (process.env.EXPO_PUBLIC_OSRM_BASE_URL?.trim() || 'https://router.project-osrm.org').replace(/\/+$/, '');
 
 export class RealRoadRoutingProvider implements RoutingProvider {
   readonly isDemo = false;
@@ -17,7 +18,7 @@ export class RealRoadRoutingProvider implements RoutingProvider {
   async getRoute(origin: LatLng, destination: LatLng): Promise<RouteInfo> {
     try {
       // Query real road network from OSRM
-      const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
+      const url = `${OSRM_BASE_URL}/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
 
@@ -32,12 +33,8 @@ export class RealRoadRoutingProvider implements RoutingProvider {
         if (json.routes && json.routes.length > 0) {
           const route = json.routes[0];
           const distanceKm = Math.round((route.distance / 1000) * 10) / 10;
-          // Duration in minutes (factoring in realistic city traffic)
-          const baseDurationMinutes = Math.round(route.duration / 60);
-          const trafficAdjustedMinutes = Math.max(
-            baseDurationMinutes,
-            Math.round((distanceKm / AVG_SPEED_KMH) * 60)
-          );
+          // OSRM returns a profile estimate, not live traffic data.
+          const estimatedDurationMinutes = Math.max(1, Math.round(route.duration / 60));
 
           // Convert GeoJSON [lon, lat] coordinates into LatLng[]
           const rawCoords = route.geometry.coordinates as [number, number][];
@@ -59,7 +56,7 @@ export class RealRoadRoutingProvider implements RoutingProvider {
 
           return {
             distanceKm,
-            durationMinutes: trafficAdjustedMinutes,
+            durationMinutes: estimatedDurationMinutes,
             polylinePoints,
             isEstimated: false,
           };
@@ -69,7 +66,7 @@ export class RealRoadRoutingProvider implements RoutingProvider {
       // Offline fallback
     }
 
-    // Precise Haversine calculation with Indian road factor if offline
+    // Approximate straight-line distance with a road factor when routing is unavailable.
     return this.fallbackCalculatedRoute(origin, destination);
   }
 
@@ -94,7 +91,7 @@ export class RealRoadRoutingProvider implements RoutingProvider {
       distanceKm: estimatedKm,
       durationMinutes,
       polylinePoints,
-      isEstimated: false,
+      isEstimated: true,
     };
   }
 }
