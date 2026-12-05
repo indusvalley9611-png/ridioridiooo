@@ -154,7 +154,7 @@ export default function DriverVerificationScreen() {
       if (p.vehicle?.insuranceValidUntil) setInsuranceExpiry(p.vehicle.insuranceValidUntil);
 
       const draft = await kycService.getDraft();
-      if (draft && draft.fullName && p.status === 'draft') {
+      if (draft && draft.userId === authUser?.id && draft.countryCode === market && draft.fullName && p.status === 'draft') {
         setHasDraft(true);
       }
 
@@ -316,6 +316,10 @@ export default function DriverVerificationScreen() {
   };
 
   const handleNextFromDocuments = () => {
+    if (!dlFile || !idFile || !selfieFile) {
+      Alert.alert(isFrance ? 'Justificatifs requis' : 'Required documents', isFrance ? 'Ajoutez le permis de conduire, la pièce d’identité et la photo du conducteur.' : 'Attach your licence, identity document and selfie.');
+      return;
+    }
     const dlRes = validateDrivingLicense(dlNumber, selectedCountry, dlExpiry);
     if (!dlRes.valid) {
       Alert.alert('Driving Licence Error', dlRes.error);
@@ -323,7 +327,7 @@ export default function DriverVerificationScreen() {
       return;
     }
 
-    const idRes = validateNationalId(nationalIdRaw, selectedCountry);
+    const idRes = validateNationalId(nationalIdRaw, selectedCountry, nationalIdType);
     if (!idRes.valid) {
       Alert.alert('National ID Error', idRes.error);
       triggerHaptic.error();
@@ -341,6 +345,10 @@ export default function DriverVerificationScreen() {
       return;
     }
 
+    if (!rcFile || !insuranceFile) {
+      Alert.alert(isFrance ? 'Justificatifs requis' : 'Required documents', isFrance ? 'Ajoutez la carte grise et le justificatif d’assurance automobile.' : 'Attach vehicle registration and insurance documents.');
+      return;
+    }
     const rcRes = validateVehicleRC(plateNumber, selectedCountry);
     if (!rcRes.valid) {
       Alert.alert('Registration Plate Error', rcRes.error);
