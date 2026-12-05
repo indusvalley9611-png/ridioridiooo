@@ -6,9 +6,9 @@ This is an engineering evidence record. It is not legal, tax, insurance, payment
 
 ## Verified release state
 
-- Main includes PR #36 (manual-only India Google Places benchmark) and PR #38 (France legacy 10% advance booking and confirmation routes fail closed).
+- Main includes PR #36 (manual-only India Google Places benchmark), PR #38 (France legacy 10% advance booking and confirmation routes fail closed), PR #39 (production evidence record) and PR #41 (India booking RPC security regression checks).
 - PR #38 backend CI: 261 tests passed; measured coverage 90.93%. Frontend CI passed.
-- Vercel production deployment `dpl_22sY8VHQjD13eqFxbSHFnehdoyjw` was initiated against the exact main commit above. It was still BUILDING at the time of this record; verify READY state and production aliases before declaring frontend release complete.
+- Vercel production deployment `dpl_22sY8VHQjD13eqFxbSHFnehdoyjw` is READY for commit `0ee02f49efd721828880856a2889ecc0150cc1b5`, with the primary `ridioridiooo.vercel.app` alias. The site fetch returned HTTP 200. Current main has since advanced to `c06960cae2de8d2a622171650d626653aa83b26e` through documentation and CI-only Supabase smoke-test changes; no frontend runtime source changed after the deployed commit. The exact commit SHA is therefore not yet aligned. PR preview Vercel checks currently report a build-rate-limit failure, not an application build error.
 - Render production service `ridioridiooo` remains in Oregon on the Free plan. Its configured health-check path is empty.
 - The last Render deploy for main commit `0ee02f49` built successfully but failed at runtime because the service did not provide `ENVIRONMENT=production`. The application must not be changed to fall back to development mode.
 - On 6 December, the following non-secret Render settings were saved with deployment explicitly disabled: `ENVIRONMENT=production`, `DEBUG=false`, `ALLOWED_HOSTS=["ridioridiooo.onrender.com"]`, the three verified Vercel production origins in `CORS_ORIGINS`, and both France payment/payout flags set to false. These values take effect on the next deployment; no deployment was triggered by this save.
@@ -17,6 +17,7 @@ This is an engineering evidence record. It is not legal, tax, insurance, payment
 - Production `public.privacy_requests` exists. Authenticated users can read/submit their own requests; anonymous users cannot read or insert; authenticated users cannot update; service role is reserved for processing. This queue does not prove export/deletion fulfilment.
 - Production `public.legal_documents` has zero active records. No India or France agreement is approved in the production database.
 - The Supabase organisation is on Free. Leaked-password protection remains disabled and requires Pro or above.
+- The three India SECURITY DEFINER booking/contact RPCs were reviewed in production: each has an empty search path and EXECUTE is restricted to authenticated clients (no anon/PUBLIC execution). PR #41 extends the isolated CI smoke test to apply the latest RPC migrations and assert these grants, empty search paths and idempotency-payload mismatch rejection; backend and frontend CI both passed.
 - France payment and Connect payout flags remain false. The old advance route is hard-disabled. The full-charge/10% commission/90% driver allocation Connect implementation is not yet wired into a production booking, ledger, webhook, refund and payout lifecycle.
 
 ## Supabase security-advisor triage
@@ -29,7 +30,7 @@ The advisor reports four RLS-enabled tables with no policies:
 - `public.france_payment_operations`
 - `public.france_payment_orders`
 
-Live privilege inspection confirmed that `anon` and `authenticated` have no SELECT, INSERT or UPDATE privileges on these tables. The `service_role` has SELECT only in the current grants; no UPDATE privilege was observed. This is a deny-by-default posture, not a reason to add broad client policies. Keep these tables inaccessible until a reviewed server-side workflow needs specific permissions. Recheck service-role write requirements before implementing the production ledger.
+Live privilege inspection confirmed that RLS is enabled and `anon` and `authenticated` have no SELECT or INSERT privileges on these tables. The `service_role` has SELECT and INSERT, but no UPDATE or DELETE. All four tables currently contain zero rows. This is a deny-by-default client posture with append-only privileged writes, not a reason to add broad client policies. Keep these tables inaccessible until a reviewed server-side workflow needs specific permissions.
 
 ### SECURITY DEFINER RPC warnings
 
@@ -40,7 +41,16 @@ The advisor reports authenticated execution on three RPCs. Live inspection confi
 - `cancel_india_community_booking` requires `auth.uid()`, selects only the caller's booking, restricts the operation to India and rejects completed bookings.
 - `get_confirmed_ride_passenger_contacts` restricts results to the authenticated, verified driver of the specified active India ride and confirmed/boarded India bookings.
 
-These are intentionally exposed authenticated RPCs because the client must invoke narrowly scoped transactional operations while direct table access is restricted. The advisor warning should remain documented until automated cross-user, cross-market, unauthenticated and non-driver regression tests are run against a disposable Supabase database. Do not revoke these grants blindly; doing so would break the corresponding application flows.
+These are intentionally exposed authenticated RPCs because the client must invoke narrowly scoped transactional operations while direct table access is restricted. PR #41 now runs the aligned booking/contact RPC migrations in isolated PostgreSQL CI and verifies authenticated execution, no anonymous/PUBLIC execution, empty search_path and idempotency-payload mismatch rejection. The production advisor warning remains documented because SECURITY DEFINER functions still require ongoing review; do not revoke these grants blindly, as doing so would break the corresponding application flows.
+
+## Vercel post-deployment observability
+
+- Production deployment state: READY.
+- Production alias: `https://ridioridiooo.vercel.app/`.
+- Site fetch: HTTP 200.
+- Runtime error clusters: none found in the selected 24-hour window.
+- Individual runtime logs: none found for the deployment in the last 30 minutes. The Vercel Hobby plan retains only one hour of runtime logs; a wider historical log query was rejected by the plan retention limit.
+- Vercel drains: none configured. External log/trace forwarding and longer retention remain monitoring gaps.
 
 ## Render production settings saved
 
