@@ -116,3 +116,12 @@ def test_storage_failure_does_not_report_success(mock_cls, client):
         else MagicMock(status_code=200, json=lambda: {"signedURL": "/fixture"})
     )
     assert client.post(URL, json=payload(), headers=headers()).status_code == 503
+
+@patch("backend.app.routers.france_review.httpx.Client")
+def test_production_evidence_intake_remains_closed(mock_cls, client, monkeypatch):
+    from backend.app.config import settings
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    response = client.post(URL, json=payload(), headers=headers())
+    assert response.status_code == 503
+    mock_cls.assert_not_called()
