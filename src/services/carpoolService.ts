@@ -1,5 +1,5 @@
 /**
- * NEXORA RIDE — Production Carpool Service (France & India Compliant)
+ * NEXORA RIDE — Market-Aware Carpool Service
  *
  * Rules:
  * 1. Single Source of Truth: Supabase tables (rides, carpool_bookings). AsyncStorage only caches.
