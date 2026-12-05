@@ -17,6 +17,7 @@ interface StepItem {
 }
 
 interface VerificationCardProps {
+  country: 'IN' | 'FR';
   hasPhone: boolean;
   hasDl: boolean;
   hasAadhaar: boolean;
@@ -25,6 +26,7 @@ interface VerificationCardProps {
 }
 
 export function VerificationCard({
+  country,
   hasPhone,
   hasDl,
   hasAadhaar,
@@ -33,23 +35,24 @@ export function VerificationCard({
 }: VerificationCardProps) {
   const [collapsed, setCollapsed] = useState(false);
 
+  const fr = country === 'FR';
   const steps: StepItem[] = [
     {
       id: 'phone',
-      title: 'Phone Number',
-      reason: 'Used for phone sign-in',
+      title: fr ? 'Numéro de téléphone' : 'Phone Number',
+      reason: fr ? 'Utilisé pour la connexion' : 'Used for phone sign-in',
       status: hasPhone ? 'done' : 'pending',
     },
     {
       id: 'dl',
-      title: 'Driving Licence',
-      reason: 'Required to offer rides & verify identity',
+      title: fr ? 'Permis de conduire' : 'Driving Licence',
+      reason: fr ? 'Requis pour proposer des trajets' : 'Required to offer rides & verify identity',
       status: hasDl ? 'done' : 'pending',
     },
     {
       id: 'aadhaar',
-      title: 'Government Aadhaar / ID',
-      reason: 'Used during identity review',
+      title: fr ? 'Pièce d’identité' : 'Government Aadhaar / ID',
+      reason: fr ? 'CNI, passeport ou titre de séjour accepté' : 'Used during identity review',
       status: hasAadhaar ? 'done' : 'pending',
     },
   ];
@@ -74,7 +77,7 @@ export function VerificationCard({
       >
         <View style={styles.completedLeft}>
           <Ionicons name="shield-checkmark" size={18} color="#059669" />
-          <Text style={styles.completedBannerTitle}>Identity Fully Verified</Text>
+          <Text style={styles.completedBannerTitle}>{fr ? 'Identité vérifiée' : 'Identity Fully Verified'}</Text>
         </View>
         <Ionicons name="chevron-down" size={16} color="#059669" />
       </TouchableOpacity>
@@ -95,10 +98,10 @@ export function VerificationCard({
           </View>
           <View>
             <Text style={styles.title}>
-              {isAllComplete ? 'Verification Completed' : 'Get Verified'}
+              {fr ? (isAllComplete ? 'Vérification terminée' : 'Faire vérifier mon profil') : (isAllComplete ? 'Verification Completed' : 'Get Verified')}
             </Text>
             <Text style={styles.subtitle}>
-              {completedCount} of 3 steps verified
+              {fr ? `${completedCount} étapes vérifiées sur 3` : `${completedCount} of 3 steps verified`}
             </Text>
           </View>
         </View>
@@ -107,7 +110,7 @@ export function VerificationCard({
           onPress={onOpenTrustInfo}
           hitSlop={8}
           style={styles.trustInfoBtn}
-          accessibilityLabel="Why we ask for verification"
+          accessibilityLabel={fr ? "Pourquoi vérifier votre identité ?" : "Why we ask for verification"}
         >
           <Ionicons name="information-circle-outline" size={18} color="#64748B" />
         </TouchableOpacity>
@@ -164,11 +167,11 @@ export function VerificationCard({
               {isDone ? (
                 <View style={styles.donePill}>
                   <Ionicons name="checkmark-done" size={14} color="#059669" />
-                  <Text style={styles.donePillText}>Done</Text>
+                  <Text style={styles.donePillText}>{fr ? 'Validé' : 'Done'}</Text>
                 </View>
               ) : (
                 <View style={styles.startBtnPill}>
-                  <Text style={styles.startBtnText}>Start</Text>
+                  <Text style={styles.startBtnText}>{fr ? 'Commencer' : 'Start'}</Text>
                   <Ionicons name="chevron-forward" size={13} color="#0D9488" />
                 </View>
               )}
@@ -185,7 +188,7 @@ export function VerificationCard({
       >
         <Ionicons name="lock-closed" size={13} color="#64748B" />
         <Text style={styles.trustFooterText}>
-          Learn about identity document privacy
+          {fr ? 'Confidentialité des pièces d’identité' : 'Learn about identity document privacy'}
         </Text>
       </TouchableOpacity>
     </View>
