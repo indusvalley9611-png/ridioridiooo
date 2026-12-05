@@ -71,6 +71,7 @@ def main() -> None:
         "20261129080000_guard_india_booking_retry_payload_and_departure.sql",
         "20261205173627_yana_revoke_unneeded_anon_grants.sql",
         "20261205173720_yana_revoke_public_function_execute.sql",
+        "20261205175203_yana_remove_global_public_function_default.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
