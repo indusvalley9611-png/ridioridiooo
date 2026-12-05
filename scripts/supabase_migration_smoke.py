@@ -23,8 +23,9 @@ from psycopg2.extras import register_uuid
 register_uuid()
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql"
+MIGRATION = ROOT / "supabase/migrations/20261124162234_restrict_anonymous_driver_profile_access.sql"
 FORWARD_MIGRATIONS = (
+    ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql",
     ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql",
     ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql",
     ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql",
@@ -32,6 +33,9 @@ FORWARD_MIGRATIONS = (
     ROOT / "supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql",
     ROOT / "supabase/migrations/20261126110000_guard_ride_market_ownership.sql",
     ROOT / "supabase/migrations/20261126113000_restore_participant_ride_visibility.sql",
+    ROOT / "supabase/migrations/20261205173627_yana_revoke_unneeded_anon_grants.sql",
+    ROOT / "supabase/migrations/20261205173720_yana_revoke_public_function_execute.sql",
+    ROOT / "supabase/migrations/20261205175203_yana_remove_global_public_function_default.sql",
 )
 
 ADMIN_DSN = os.environ.get(
@@ -76,11 +80,12 @@ def ensure_database() -> None:
 BASELINE = r"""
 create extension if not exists pgcrypto;
 create schema if not exists auth;
-do $$ begin
+do $nexora$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
-end $$;
+  if not exists (select 1 from pg_roles where rolname = 'postgres') then create role postgres superuser; end if;
+end $nexora$;
 create table if not exists auth.users (id uuid primary key, phone text, phone_confirmed_at timestamptz, email text, email_confirmed_at timestamptz, is_anonymous boolean default false);
 create or replace function auth.uid() returns uuid
 language sql stable
@@ -253,6 +258,35 @@ def main() -> None:
             for migration in FORWARD_MIGRATIONS:
                 cursor.execute(migration.read_text(encoding="utf-8"))
         connection.commit()
+
+        # Verify the anonymous role is read-only for the two public discovery paths.
+        for table in ("profiles", "carpool_bookings", "driver_profiles", "driver_consents", "vehicles", "payments", "reviews"):
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                assert execute(connection, "select has_table_privilege('anon', %s, %s)", f"public.{table}", privilege) == [(False,)], (table, privilege)
+        assert execute(connection, "select has_table_privilege('anon','public.driver_public_profiles','SELECT')") == [(False,)], "Anonymous driver profile view access"
+        assert execute(connection, "select has_table_privilege('anon','public.rides','SELECT')") == [(True,)]
+        for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+            assert execute(connection, "select has_table_privilege('anon','public.rides',%s)", privilege) == [(False,)], privilege
+        assert execute(connection, "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('anon',p.oid,'EXECUTE')") == [(0,)], "Anonymous public function execution"
+        for signature in (
+            "public.book_india_community_seats(uuid,integer,text,text,text)",
+            "public.cancel_india_community_booking(uuid)",
+            "public.get_confirmed_ride_passenger_contacts(uuid)",
+        ):
+            assert execute(connection, "select has_function_privilege('authenticated',%s,'EXECUTE')", signature) == [(True,)], signature
+
+        # Future objects created by the migration owner must not inherit anon grants.
+        execute(connection, "set role postgres")
+        execute(connection, "create table public.smoke_future_anon_guard (id integer)")
+        execute(connection, "alter table public.smoke_future_anon_guard enable row level security")
+        execute(connection, "create sequence public.smoke_future_anon_sequence")
+        execute(connection, "create function public.smoke_future_anon_function() returns integer language sql as 'select 1'")
+        execute(connection, "reset role")
+        for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+            assert execute(connection, "select has_table_privilege('anon','public.smoke_future_anon_guard',%s)", privilege) == [(False,)], privilege
+        for privilege in ("USAGE", "SELECT", "UPDATE"):
+            assert execute(connection, "select has_sequence_privilege('anon','public.smoke_future_anon_sequence',%s)", privilege) == [(False,)], privilege
+        assert execute(connection, "select has_function_privilege('anon','public.smoke_future_anon_function()','EXECUTE')") == [(False,)]
 
         driver = uuid.uuid4()
         passenger = uuid.uuid4()
