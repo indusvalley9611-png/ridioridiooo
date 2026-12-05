@@ -64,12 +64,23 @@ def _get_stripe_client() -> stripe.StripeClient | None:
 
 
 def _require_france_payments_enabled() -> None:
-    """Block every monetary state change until the France launch gate is approved."""
+    """Fail closed until the full-charge Connect flow replaces the legacy advance route."""
     if not settings.FRANCE_PAYMENTS_ENABLED:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Les paiements France ne sont pas encore activés.",
         )
+    # The current route below is the retired 10% advance model. The replacement
+    # full-charge/10% commission Connect flow is sandbox-tested but not wired to
+    # persisted operations, verified driver accounts, or production webhooks.
+    # Never let a feature-flag change make the legacy route charge a customer.
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "Le paiement intégral avec Stripe Connect n'est pas encore disponible. "
+            "Aucun paiement n'a été créé."
+        ),
+    )
 
 
 
@@ -134,14 +145,14 @@ def check_price_cap(payload: FrancePriceCapCheckRequest):
 @router.post(
     "/carpool/book",
     response_model=FranceCarpoolBookResponse,
-    summary="Book France carpool seat with 10% advance PaymentIntent",
+    summary="France booking is unavailable until full-charge Stripe Connect is deployed",
 )
 def book_france_carpool(
     payload: FranceCarpoolBookRequest,
     user: AuthenticatedUser = Depends(get_current_user),
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ):
-    """Create a pending payment hold using the database's atomic hold RPC."""
+    """Retired 10% advance route; _require_france_payments_enabled always blocks it."""
     _require_france_payments_enabled()
     if not idempotency_key or len(idempotency_key) > 128:
         raise HTTPException(
