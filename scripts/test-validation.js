@@ -497,5 +497,33 @@ assert.ok(kycScreenSrc.includes('CERTIFICAT D’IMMATRICULATION (CARTE GRISE)'))
 assert.ok(kycScreenSrc.includes("legalService.isCountrySupported(market)"));
 assert.ok(kycScreenSrc.includes('isAcceptableLegalDocument(termsDoc)'));
 console.log('  ✓ PASS: Market-specific document presentation and fail-closed record checks');
-console.log('\nALL SOURCE VALIDATION TESTS (31/31) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 32: Execute real French KYC validators and publishing safety checks');
+const kycVm = require('node:vm');
+const kycTs = require('typescript');
+const kycCompiled = kycTs.transpileModule(kycSrc, { compilerOptions: { module: kycTs.ModuleKind.CommonJS, target: kycTs.ScriptTarget.ES2020, esModuleInterop: true } }).outputText;
+const kycExports = {};
+kycVm.runInNewContext(kycCompiled, { exports: kycExports, require: () => ({}) });
+for (const type of ['national_id', 'passport', 'residence_permit']) {
+  assert.equal(kycExports.validateNationalId('A123', 'FR', type).valid, true);
+}
+assert.equal(kycExports.validateNationalId('A123', 'FR', 'aadhaar').valid, false);
+assert.equal(kycExports.validateNationalId('A123', 'FR').valid, false);
+assert.equal(kycExports.validateNationalId('123456789012', 'FR', 'national_id').valid, false);
+assert.equal(kycExports.validateNationalId('1!23', 'FR', 'passport').valid, false);
+assert.equal(kycExports.validateNationalId('1234', 'IN').valid, true);
+assert.equal(kycExports.validateVehicleRC('AA-123-BB', 'FR').valid, true);
+assert.equal(kycExports.validateVehicleRC('1234 AB 75', 'FR').valid, true);
+assert.equal(kycExports.validateVehicleRC('KA01AB1234', 'FR').valid, false);
+assert.equal(kycExports.validateVehicleRC('KA01AB1234', 'IN').valid, true);
+assert.equal(kycExports.validateDrivingLicense('123456789012', 'FR', '2099-12-31').valid, true);
+assert.equal(kycExports.validateDrivingLicense('123456789012', 'FR', '2000-01-01').valid, false);
+const publishSource = fs.readFileSync(path.join(__dirname, '..', 'src/app/(tabs)/publish.tsx'), 'utf8');
+assert.ok(publishSource.includes('kycProfile?.countryCode === selectedCountry'));
+assert.ok(publishSource.includes('Contrôle technique valide, le cas échéant'));
+assert.ok(carpoolServiceSource.includes("if (activeCountry === 'FR') throw new Error"));
+assert.ok(!carpoolServiceSource.includes('input.distanceKm || (isFrance ? 120 : 250)'));
+assert.ok(kycSrc.includes('checkboxTextShown: driverLicenceInsuranceDeclarationText(data.countryCode)'));
+assert.ok(kycScreenSrc.includes('driverLicenceInsuranceDeclarationText(selectedCountry)'));
+console.log('  ✓ PASS: Real validator checks and fail-closed France publication boundaries');
+console.log('\nALL VALIDATION TESTS (32/32) PASSED. Hosted E2E is separate.\n');
 

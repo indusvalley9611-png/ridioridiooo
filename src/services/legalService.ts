@@ -36,6 +36,17 @@ export function driverAgreementText(country: string): string {
     : 'I confirm that I have read and accept the Driver Terms & Conditions and acknowledge the Privacy Policy.';
 }
 
+export function driverTruthDeclarationText(country: string): string {
+  return country === 'FR'
+    ? 'Je certifie que les informations et justificatifs fournis sont exacts et me concernent. Je comprends que toute fausse déclaration peut entraîner un refus ou une suspension définitive.'
+    : 'I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.';
+}
+export function driverLicenceInsuranceDeclarationText(country: string): string {
+  return country === 'FR'
+    ? 'Je confirme disposer d’un permis valable en France, d’une assurance adaptée et du contrôle technique requis, le cas échéant.'
+    : 'I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.';
+}
+
 export interface DriverConsentRecord {
   id?: string;
   driverId: string;

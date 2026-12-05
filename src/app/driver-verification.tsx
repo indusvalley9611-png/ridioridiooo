@@ -44,7 +44,7 @@ import {
   validateVehicleRC,
   validateNationalId,
 } from '@/services/kycService';
-import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreementText } from '@/services/legalService';
+import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreementText, driverTruthDeclarationText, driverLicenceInsuranceDeclarationText } from '@/services/legalService';
 import { adminService } from '@/services/adminService';
 import { privacyService } from '@/services/privacyService';
 import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
@@ -154,7 +154,7 @@ export default function DriverVerificationScreen() {
       if (p.vehicle?.insuranceValidUntil) setInsuranceExpiry(p.vehicle.insuranceValidUntil);
 
       const draft = await kycService.getDraft();
-      if (draft && draft.fullName && p.status === 'draft') {
+      if (draft && draft.userId === authUser?.id && draft.countryCode === market && draft.fullName && p.status === 'draft') {
         setHasDraft(true);
       }
 
@@ -316,6 +316,10 @@ export default function DriverVerificationScreen() {
   };
 
   const handleNextFromDocuments = () => {
+    if (!dlFile || !idFile || !selfieFile) {
+      Alert.alert(isFrance ? 'Justificatifs requis' : 'Required documents', isFrance ? 'Ajoutez le permis de conduire, la pièce d’identité et la photo du conducteur.' : 'Attach your licence, identity document and selfie.');
+      return;
+    }
     const dlRes = validateDrivingLicense(dlNumber, selectedCountry, dlExpiry);
     if (!dlRes.valid) {
       Alert.alert('Driving Licence Error', dlRes.error);
@@ -323,7 +327,7 @@ export default function DriverVerificationScreen() {
       return;
     }
 
-    const idRes = validateNationalId(nationalIdRaw, selectedCountry);
+    const idRes = validateNationalId(nationalIdRaw, selectedCountry, nationalIdType);
     if (!idRes.valid) {
       Alert.alert('National ID Error', idRes.error);
       triggerHaptic.error();
@@ -341,6 +345,10 @@ export default function DriverVerificationScreen() {
       return;
     }
 
+    if (!rcFile || !insuranceFile) {
+      Alert.alert(isFrance ? 'Justificatifs requis' : 'Required documents', isFrance ? 'Ajoutez la carte grise et le justificatif d’assurance automobile.' : 'Attach vehicle registration and insurance documents.');
+      return;
+    }
     const rcRes = validateVehicleRC(plateNumber, selectedCountry);
     if (!rcRes.valid) {
       Alert.alert('Registration Plate Error', rcRes.error);
@@ -1131,7 +1139,7 @@ export default function DriverVerificationScreen() {
                     {declarationTruth && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    {isFrance ? 'Je certifie que les informations et justificatifs fournis sont exacts et me concernent. Je comprends que toute fausse déclaration peut entraîner un refus ou une suspension définitive.' : 'I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.'}
+                    {driverTruthDeclarationText(selectedCountry)}
                   </Text>
                 </TouchableOpacity>
 
@@ -1166,7 +1174,7 @@ export default function DriverVerificationScreen() {
                     {declarationLicenceInsurance && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    {isFrance ? 'Je confirme disposer d’un permis valable en France, d’une assurance adaptée et du contrôle technique requis, le cas échéant.' : 'I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.'}
+                    {driverLicenceInsuranceDeclarationText(selectedCountry)}
                   </Text>
                 </TouchableOpacity>
               </View>

@@ -14,7 +14,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
-import { legalService, isAcceptableLegalDocument, driverAgreementText } from './legalService';
+import { legalService, isAcceptableLegalDocument, driverAgreementText, driverTruthDeclarationText, driverLicenceInsuranceDeclarationText } from './legalService';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'FR';
@@ -342,16 +342,20 @@ export function validateVehicleRC(
  */
 export function validateNationalId(
   rawId: string,
-  country: CountryCode = 'IN'
+  country: CountryCode = 'IN',
+  documentType?: string
 ): { valid: boolean; error?: string; masked: string } {
   const clean = rawId.trim();
   if (country === 'FR') {
-    // France: CNI (12 alphanum), Passeport (9 alphanum), or Numéro Fiscal (13 digits)
-    const alphanum = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (alphanum.length < 4) {
+    // France: accept only supported identity types and collect only the final four characters.
+    if (!documentType || !['national_id', 'passport', 'residence_permit'].includes(documentType)) {
+      return { valid: false, error: 'Sélectionnez une pièce d’identité acceptée : CNI, passeport ou titre de séjour.', masked: '' };
+    }
+    const alphanum = clean.toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(alphanum)) {
       return {
         valid: false,
-        error: 'Veuillez saisir votre pièce d’identité (CNI, Passeport ou 4 derniers chiffres).',
+        error: 'Saisissez uniquement les quatre derniers caractères de votre pièce d’identité.',
         masked: '',
       };
     }
@@ -556,6 +560,9 @@ class KycService {
     const digits = identity.phone.replace(/\D/g, '');
     const accountCountry = digits.startsWith('33') ? 'FR' : digits.startsWith('91') ? 'IN' : null;
     if (accountCountry !== data.countryCode) return { success: false, error: 'Your account country does not match the application.' };
+    if (data.countryCode === 'FR' && !['national_id', 'passport', 'residence_permit'].includes(data.nationalIdType)) {
+      return { success: false, error: 'Type de pièce d’identité non accepté en France.' };
+    }
     if (!data.licenseDocBlob || !data.identityDocBlob || !data.rcDocBlob || !data.insuranceDocBlob || !data.selfieBlob) {
       return { success: false, error: 'Attach your licence, identity, registration, insurance and selfie files.' };
     }
@@ -627,7 +634,7 @@ class KycService {
     if (!rcResult.valid) {
       return { success: false, error: rcResult.error };
     }
-    validationNotes.push(`Vehicle plate validated: ${rcResult.normalized} (Private White-Plate confirmed)`);
+    validationNotes.push(data.countryCode === 'FR' ? 'French registration format checked; vehicle eligibility must be reviewed from supporting documents.' : 'Indian registration format checked; vehicle eligibility requires review.');
 
     // 5. Validate Insurance Future Expiry
     const insRes = validateFutureExpiry(data.insuranceExpiry, 'Vehicle Insurance');
@@ -637,7 +644,7 @@ class KycService {
     validationNotes.push(`Vehicle insurance future expiry validated: ${data.insuranceExpiry}`);
 
     // 6. Validate National ID
-    const idResult = validateNationalId(data.nationalIdRaw, data.countryCode);
+    const idResult = validateNationalId(data.nationalIdRaw, data.countryCode, data.nationalIdType);
     if (!idResult.valid) {
       return { success: false, error: idResult.error };
     }
@@ -714,14 +721,14 @@ class KycService {
         documentVersion: activeTerms?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'declaration_truth',
-        checkboxTextShown: 'I confirm that all the information and documents I have provided are true, accurate, and belong to me.',
+        checkboxTextShown: driverTruthDeclarationText(data.countryCode),
       }),
       legalService.recordConsent({
         driverId: userId,
         documentVersion: activeTerms?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'declaration_licence_insurance',
-        checkboxTextShown: `I confirm I hold a valid driving licence and valid vehicle insurance as required by the laws of ${data.countryCode}.`,
+        checkboxTextShown: driverLicenceInsuranceDeclarationText(data.countryCode),
       }),
     ]);
 

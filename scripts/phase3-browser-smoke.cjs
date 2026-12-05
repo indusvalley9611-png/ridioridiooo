@@ -309,6 +309,15 @@ async function run() {
         await english.waitFor({ state: 'visible' });
         assert.ok(await french.evaluate(el => Boolean(el.compareDocumentPosition(Array.from(document.querySelectorAll('[role=button],button')).find(b => b.getAttribute('aria-label') === 'English, English')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'French should precede English');
         await capture('profile-france-language');
+        await page.goto(origin + '/publish');
+        await page.getByText('Vérification du conducteur requise', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('3. Certificat d’immatriculation (carte grise)', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('4. Justificatif d’assurance automobile adaptée au covoiturage', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('6. Contrôle technique valide, le cas échéant', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Se connecter pour vérifier mon profil', exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText(/White-Plate|Aadhaar|Government Driving License/).count(), 0, 'Indian documents leaked into France publish screen');
+        await capture('publish-france-guest');
+        await page.goto(origin + '/profile');
         await page.reload();
         await page.getByText('France • Covoiturage frais partagés (€)', { exact: true }).waitFor({ state: 'visible' });
         console.log('PASS France guest profile, French-first languages and country persistence at ' + viewport.width + 'px');
