@@ -167,7 +167,7 @@ export default function PublishRideScreen() {
     let isMounted = true;
     setMarketReady(false);
     setKycProfile(null);
-    const unsubscribe = countryService.subscribe(market => { if (isMounted) { setSelectedCountry(market); setKycProfile(null); setMarketReady(false); } });
+    const unsubscribe = countryService.subscribe(market => { if (isMounted && market !== selectedCountry) { setSelectedCountry(market); setKycProfile(null); setMarketReady(false); } });
     (async () => {
       try {
         const [kyc, user, activeCountry] = await Promise.all([
@@ -179,9 +179,10 @@ export default function PublishRideScreen() {
           setSelectedCountry(activeCountry);
           setKycProfile(isAuthenticated && kyc.countryCode === activeCountry ? kyc : null);
           setMarketReady(true);
-          setDriverName(authUser?.fullName || (isAuthenticated ? (user.fullName || kyc.fullName || '') : ''));
-          setDriverPhone(authUser?.phone || (isAuthenticated ? (user.phone || kyc.phone || '') : ''));
+          setDriverName(authUser?.fullName || (isAuthenticated ? (user.fullName || (kyc.countryCode === activeCountry ? kyc.fullName : '') || '') : ''));
+          setDriverPhone(authUser?.phone || (isAuthenticated ? (user.phone || (kyc.countryCode === activeCountry ? kyc.phone : '') || '') : ''));
           setDlNumber(kyc.countryCode === activeCountry && isAuthenticated ? kyc.drivingLicenseNumber || '' : '');
+          setVehicleRegNumber(''); setCarMake(''); setCarModel(''); setCarColor(''); setFuelType('petrol');
           if (isAuthenticated && kyc.countryCode === activeCountry && kyc.vehicle?.registrationNumber) {
             setVehicleRegNumber(kyc.vehicle.registrationNumber);
             setCarMake(kyc.vehicle.make);
