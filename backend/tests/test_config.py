@@ -162,26 +162,65 @@ def test_production_rejects_missing_twilio():
     assert "Twilio configuration" in str(exc.value)
 
 
+def production_settings(**overrides):
+    """Build a synthetic but correctly scoped production configuration."""
+    values = {
+        "ENVIRONMENT": "production",
+        "DEBUG": False,
+        "DATABASE_URL": (
+            "postgresql://postgres.lfwxqepehebkzsnrdfkw:synthetic"
+            "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"
+        ),
+        "SUPABASE_URL": "https://lfwxqepehebkzsnrdfkw.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": SecretStr("synthetic-production-test-only"),
+        "CORS_ORIGINS": ["https://ridioridiooo.vercel.app"],
+        "ALLOWED_HOSTS": ["ridioridiooo.onrender.com"],
+        "TWILIO_ACCOUNT_SID": SecretStr("AC1234567890"),
+        "TWILIO_AUTH_TOKEN": SecretStr("synthetic-twilio-test-only"),
+        "TWILIO_PHONE_NUMBER": "+15551234567",
+        "FRANCE_PAYMENTS_ENABLED": False,
+        "FRANCE_CONNECT_PAYOUTS_ENABLED": False,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
 def test_production_valid_configuration():
-    """Production succeeds with full secure configuration."""
-    s = Settings(
-        ENVIRONMENT="production",
-        DEBUG=False,
-        DATABASE_URL="postgresql://user:pass@db.nexora.com:5432/prod",
-        SUPABASE_URL="https://live.supabase.co",
-        SUPABASE_SERVICE_ROLE_KEY=SecretStr("service-role-key-12345"),
-        CORS_ORIGINS=["https://app.nexora.com"],
-        ALLOWED_HOSTS=["api.nexora.com"],
-        TWILIO_ACCOUNT_SID=SecretStr("AC1234567890"),
-        TWILIO_AUTH_TOKEN=SecretStr("authtoken12345"),
-        TWILIO_PHONE_NUMBER="+15551234567",
-        FRANCE_PAYMENTS_ENABLED=False,
-        FRANCE_CONNECT_PAYOUTS_ENABLED=False,
-    )
+    """Production accepts only the intended Supabase project and TLS connection."""
+    s = production_settings()
     assert s.is_production is True
     assert s.is_development is False
+    assert s.DATABASE_URL.startswith("postgresql+psycopg2://")
     assert s.backend_db_schema == "nexora_backend"
 
+
+def test_production_rejects_staging_database_url():
+    """Production cannot accidentally connect to the isolated staging database."""
+    staging_url = (
+        "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
+    with pytest.raises(ValidationError) as exc:
+        production_settings(DATABASE_URL=staging_url)
+    assert "Production requires the production PostgreSQL session connection with TLS" in str(exc.value)
+
+
+def test_production_rejects_staging_supabase_project():
+    """Production Auth/PostgREST and SQLAlchemy must point at the same project."""
+    with pytest.raises(ValidationError) as exc:
+        production_settings(SUPABASE_URL="https://sgbcfaeibbnrujoreapp.supabase.co")
+    assert "Production requires the production Supabase URL" in str(exc.value)
+
+
+def test_production_rejects_database_without_tls():
+    """Production PostgreSQL connection must require TLS."""
+    url = (
+        "postgresql://postgres.lfwxqepehebkzsnrdfkw:synthetic"
+        "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+    )
+    with pytest.raises(ValidationError) as exc:
+        production_settings(DATABASE_URL=url)
+    assert "Production requires the production PostgreSQL session connection with TLS" in str(exc.value)
 
 def staging_settings(**overrides):
     values = {
