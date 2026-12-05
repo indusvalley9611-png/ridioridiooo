@@ -400,7 +400,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
   /**
    * FRANCE LOCATION SEARCH:
-   * 1. Official French BAN API (api-adresse.data.gouv.fr) — 100% communes, hamlets, streets, postal codes
+   * 1. Official IGN Géoplateforme BAN address index (data.geopf.fr)
    * 2. Photon with country filtering for named POIs and roads
    */
   private async searchFrance(query: string): Promise<PlaceSuggestion[]> {
@@ -408,12 +408,11 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
     // Provider 1: Base Adresse Nationale (BAN)
     try {
-      const banUrl = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=15&autocomplete=1`;
+      const banUrl = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=15&autocomplete=1&index=address`;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3200);
 
-      const res = await fetch(banUrl, { signal: controller.signal });
-      clearTimeout(timeout);
+      const res = await fetch(banUrl, { signal: controller.signal }).finally(() => clearTimeout(timeout));
 
       if (res.ok) {
         const data = await res.json();
@@ -433,14 +432,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
             const name = props.name || props.city || props.label;
             const postcode = props.postcode || '';
-            const city = props.city || '';
             const context = props.context || ''; // e.g. "05, Hautes-Alpes, Provence-Alpes-Côte d'Azur"
             const label = props.label || `${name}, ${context}, France`;
 
             // Build clear human address: Commune, Department (Code), Region
             let displayAddress = label;
             if (context) {
-              displayAddress = `${postcode ? postcode + ' ' : ''}${city || name}, ${context}, France`;
+              displayAddress = `${label}, ${context}, France`;
             }
 
             const pId = `ban-${props.id || `${lat.toFixed(4)}_${lon.toFixed(4)}`}`;
@@ -463,7 +461,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
         }
       }
     } catch {
-      // BAN timeout or network hiccup, fallback to Nominatim FR
+      // BAN timeout or network hiccup; continue with Photon.
     }
 
     // BAN indexes addresses, not every named school, hospital or hotel. Always
