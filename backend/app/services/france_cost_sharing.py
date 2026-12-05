@@ -100,6 +100,7 @@ def fetch_ign_road_route(
                 "distanceUnit": "meter",
                 "timeUnit": "second",
                 "crs": "EPSG:4326",
+                "geometryFormat": "geojson",
                 "getSteps": "false",
                 "getBbox": "false",
             },
@@ -117,6 +118,7 @@ def fetch_ign_road_route(
             or payload.get("profile") != "car"
         ):
             raise RouteUnavailable("Unexpected route provider, units or profile")
+        _validate_geometry(payload.get("geometry"), origin, destination)
         return RoadRoute(
             origin=origin,
             destination=destination,
@@ -126,6 +128,26 @@ def fetch_ign_road_route(
         )
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise RouteUnavailable("Verified IGN road route unavailable") from exc
+
+
+def _validate_geometry(geometry, origin: VerifiedPoint, destination: VerifiedPoint) -> None:
+    """Check both snapped endpoints of the provider's road geometry."""
+    if not isinstance(geometry, dict) or geometry.get("type") != "LineString":
+        raise RouteUnavailable("Missing road geometry")
+    points = geometry.get("coordinates")
+    if not isinstance(points, list) or len(points) < 2:
+        raise RouteUnavailable("Missing road geometry")
+    for point, expected in ((points[0], origin), (points[-1], destination)):
+        if (
+            not isinstance(point, list)
+            or len(point) < 2
+            or any(type(v) not in (int, float) or not isfinite(v) for v in point[:2])
+            or not -180 <= point[0] <= 180
+            or not -90 <= point[1] <= 90
+        ):
+            raise RouteUnavailable("Invalid route geometry")
+        if haversine_distance_km(expected.latitude, expected.longitude, point[1], point[0]) > 0.5:
+            raise RouteUnavailable("Route endpoint is too far from requested location")
 
 
 def _cents(value: int, name: str) -> int:
@@ -184,7 +206,7 @@ class CostSharingQuote:
     passenger_capacity: int
     maximum_driver_reimbursement_per_seat_cents: int
     passenger_payment_per_seat: PaymentAllocation
-    driver_own_cost_at_full_capacity_cents: int
+    minimum_driver_own_cost_at_full_capacity_cents: int
 
 
 def quote_shared_cost(
@@ -205,10 +227,12 @@ def quote_shared_cost(
         raise ValueError("Expense review does not match road route")
     max_share = expenses.total_cents // (passenger_capacity + 1)
     payment = allocate_payment(requested_gross_per_seat_cents)
-    # Disallow fee-only booking on a zero-cost trip under this draft policy.
-    if payment.driver_allocation_cents > max_share or (max_share == 0 and payment.gross_cents != 0):
+    # Round the theoretical 90% share upward to ensure that splitting seats
+    # across separate payments or one multi-seat payment never exceeds the cap.
+    worst_case_per_seat = (payment.gross_cents * 9 + 9) // 10
+    if worst_case_per_seat > max_share or (max_share == 0 and payment.gross_cents != 0):
         raise ValueError("Requested reimbursement exceeds equal-share cost limit")
-    driver_cost = expenses.total_cents - passenger_capacity * payment.driver_allocation_cents
+    driver_cost = expenses.total_cents - passenger_capacity * worst_case_per_seat
     return CostSharingQuote(
         POLICY_VERSION, route, expenses, passenger_capacity, max_share, payment, driver_cost
     )
