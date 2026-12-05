@@ -72,6 +72,23 @@ async function run() {
           assert.ok(focus.outerWidth >= 2 && focus.radius > 0, 'Outer focus must be visible and rounded');
         }
       try {
+        // Public legal pages: direct unauthenticated URLs and market separation.
+        for (const route of ['privacy-policy', 'terms-of-service']) {
+          await page.goto(origin + '/' + route + '?country=FR');
+          await page.getByText('Document non publié', { exact: true }).waitFor({ state: 'visible' });
+          assert.equal(await page.getByText('Document not published', { exact: true }).count(), 0);
+          await page.getByRole('button', { name: 'India · English', exact: true }).click();
+          await page.waitForURL(url => url.searchParams.get('country') === 'IN');
+          await page.getByText('Document not published', { exact: true }).waitFor({ state: 'visible' });
+          assert.equal(await page.getByText('Document non publié', { exact: true }).count(), 0);
+        }
+        await page.goto(origin + '/support?country=FR');
+        await page.getByText('Assistance et sécurité', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Help and safety', { exact: true }).count(), 0);
+        await page.getByRole('button', { name: 'India · English', exact: true }).click();
+        await page.getByText('Help and safety', { exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByText('Assistance et sécurité', { exact: true }).count(), 0);
+        console.log('PUBLIC LEGAL ROUTES: guest access, country switching and draft suppression passed');
         // Approved homepage: exercise actual controls, not a flattened mockup.
         await context.grantPermissions(['geolocation'], { origin });
         await context.setGeolocation({ latitude: 12.9716, longitude: 77.5946 });
