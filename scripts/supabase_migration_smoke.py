@@ -23,8 +23,9 @@ from psycopg2.extras import register_uuid
 register_uuid()
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql"
+MIGRATION = ROOT / "supabase/migrations/20261124162234_restrict_anonymous_driver_profile_access.sql"
 FORWARD_MIGRATIONS = (
+    ROOT / "supabase/migrations/20261124183000_critical_security_booking_integrity.sql",
     ROOT / "supabase/migrations/20261125114500_passenger_contact_privacy_and_india_booking.sql",
     ROOT / "supabase/migrations/20261125140000_verified_driver_authorization.sql",
     ROOT / "supabase/migrations/20261125150000_guard_driver_review_metadata.sql",
@@ -261,6 +262,7 @@ def main() -> None:
         for table in ("profiles", "carpool_bookings", "driver_profiles", "driver_consents", "vehicles", "payments", "reviews"):
             for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
                 assert execute(connection, "select has_table_privilege('anon', %s, %s)", f"public.{table}", privilege) == [(False,)], (table, privilege)
+        assert execute(connection, "select has_table_privilege('anon','public.driver_public_profiles','SELECT')") == [(False,)], "Anonymous driver profile view access"
         assert execute(connection, "select has_table_privilege('anon','public.rides','SELECT')") == [(True,)]
         for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
             assert execute(connection, "select has_table_privilege('anon','public.rides',%s)", privilege) == [(False,)], privilege
