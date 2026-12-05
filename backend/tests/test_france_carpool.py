@@ -94,7 +94,7 @@ def test_advance_and_remaining_math():
 
 
 # ==============================================================================
-# 3. France Booking Creation & Stripe PaymentIntent (10% only)
+# 3. Retired France advance booking routes remain disabled
 # ==============================================================================
 
 
@@ -111,7 +111,7 @@ def test_france_book_unauthenticated(client):
 
 
 def test_france_payment_operations_fail_closed_when_disabled(client, auth_headers):
-    """No booking or Stripe call starts unless the launch gate is explicitly open."""
+    """No booking or Stripe call starts while the payment launch gate is closed."""
     payload = {
         "ride_id": "test-ride-uuid",
         "seats_booked": 1,
@@ -562,51 +562,6 @@ def test_confirm_france_payment_stays_blocked_until_full_charge_connect(
     mock_get_stripe_client.assert_not_called()
     mock_client_cls.assert_not_called()
 
-
-@patch("backend.app.routers.france_carpool.httpx.Client")
-def test_confirm_france_payment_synchronous(
-    mock_client_cls, mock_get_stripe_client, client, auth_headers, stripe_status, expected_status
-):
-    """Client may read Stripe but a verified webhook remains the only writer."""
-    intent_id = "pi_mock_123" if stripe_status == "missing" else "pi_sync_123"
-    mock_inner = MagicMock()
-    mock_client_cls.return_value.__enter__.return_value = mock_inner
-    mock_inner.get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: [
-            {
-                "id": "book-sync-1",
-                "user_id": "cust_test_001",
-                "stripe_payment_intent_id": intent_id,
-                "advance_amount": 5.0,
-                "status": "pending_payment",
-                "payment_status": "unpaid",
-            }
-        ],
-    )
-    mock_get_stripe_client.return_value.v1.payment_intents.retrieve.return_value = MagicMock(
-        id="pi_sync_123", status=stripe_status
-    )
-
-    if stripe_status == "missing":
-        mock_get_stripe_client.return_value = None
-
-    payload = {
-        "booking_id": "book-sync-1",
-        "payment_intent_id": intent_id,
-    }
-    response = client.post("/api/v1/france/carpool/confirm-payment", json=payload, headers=auth_headers)
-    assert response.status_code == expected_status
-    if expected_status != 200:
-        mock_inner.patch.assert_not_called()
-        mock_inner.post.assert_not_called()
-        return
-    data = response.json()
-    assert data["success"] is False
-    assert data["payment_status"] == "unpaid"
-    assert data["advance_amount"] == 5.0
-    mock_inner.patch.assert_not_called()
-    mock_inner.post.assert_not_called()
 
 @patch("backend.app.routers.france_carpool.httpx.Client")
 @pytest.mark.parametrize(("upstream_status", "expected"), [(201, 202), (403, 503), (500, 503)])
