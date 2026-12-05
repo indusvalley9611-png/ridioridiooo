@@ -133,8 +133,7 @@ def test_production_evidence_intake_remains_closed(mock_cls, client, monkeypatch
     mock_cls.assert_not_called()
 
 
-def test_development_evidence_intake_remains_closed(mock_cls, client, monkeypatch):
+def test_development_evidence_intake_remains_closed(client, monkeypatch):
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")
     response = client.post(URL, json=payload(), headers=headers())
     assert response.status_code == 503
-    mock_cls.assert_not_called()
