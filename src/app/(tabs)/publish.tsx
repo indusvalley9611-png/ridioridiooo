@@ -165,10 +165,11 @@ export default function PublishRideScreen() {
 
   useEffect(() => {
     let isMounted = true;
-    setMarketReady(false);
-    setKycProfile(null);
     const unsubscribe = countryService.subscribe(market => { if (isMounted && market !== selectedCountry) { setSelectedCountry(market); setKycProfile(null); setMarketReady(false); } });
-    (async () => {
+    void Promise.resolve().then(async () => {
+      if (!isMounted) return;
+      setMarketReady(false);
+      setKycProfile(null);
       try {
         const [kyc, user, activeCountry] = await Promise.all([
           kycService.getDriverProfile(),
@@ -194,7 +195,7 @@ export default function PublishRideScreen() {
       } catch {
         // Fallback
       }
-    })();
+    });
     return () => {
       isMounted = false;
       unsubscribe();
