@@ -17,11 +17,7 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION"
       ],
-      "config": {
-        "googleMaps": {
-          "apiKey": ""
-        }
-      },
+      "config": {},
       "adaptiveIcon": {
         "backgroundColor": "#101828",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
