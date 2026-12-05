@@ -210,11 +210,18 @@ export class CarpoolService {
   static async publishRide(input: PublishRideInput): Promise<CarpoolRide> {
     const user = await authService.getCurrentUser();
     const activeCountry = await countryService.getActiveCountry();
+    if (!user || user.country !== activeCountry || (input.country && input.country !== activeCountry) ||
+        (input.currency && input.currency !== (activeCountry === 'FR' ? 'EUR' : 'INR'))) {
+      throw new Error('Account, route market and currency must match.');
+    }
+    // France cannot publish through the legacy client-authored distance and payment flow.
+    // Re-enable only via the reviewed server-side route, cost-sharing and Connect workflow.
+    if (activeCountry === 'FR') throw new Error('La publication de trajets en France n’est pas encore ouverte.');
     const isFrance = (input.country || activeCountry) === 'FR' || input.currency === 'EUR';
     const country = isFrance ? 'FR' : 'IN';
     const currency = isFrance ? 'EUR' : 'INR';
 
-    const distanceKm = input.distanceKm || (isFrance ? 120 : 250);
+    const distanceKm = input.distanceKm || 250;
     const durationMin = input.durationMin || Math.round((distanceKm / 75) * 60);
 
     // France Price Cap Enforcement (Code des transports L3132-1)
