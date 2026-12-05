@@ -25,11 +25,12 @@ create function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as
 $$ select coalesce(nullif(current_setting('request.jwt.claim', true), '')::jsonb, '{}'::jsonb) $$;
-do $$ begin
+do $ begin
   if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
-end $$;
+  if not exists (select 1 from pg_roles where rolname='postgres') then create role postgres superuser; end if;
+end $;
 grant usage on schema auth to anon, authenticated, service_role;
 create schema storage;
 create table storage.buckets (id text primary key, name text, public boolean,
@@ -68,6 +69,8 @@ def main() -> None:
         "20261128194957_yana_advisor_and_legal_record_hardening.sql",
         "20261128195145_yana_align_india_booking_and_contact_rpcs.sql",
         "20261129080000_guard_india_booking_retry_payload_and_departure.sql",
+        "20261205173627_yana_revoke_unneeded_anon_grants.sql",
+        "20261205173720_yana_revoke_public_function_execute.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
@@ -120,6 +123,43 @@ def main() -> None:
             cursor.execute("select has_table_privilege('authenticated','public.payments','SELECT'), has_table_privilege('authenticated','public.payments','UPDATE'), has_table_privilege('authenticated','public.carpool_bookings','INSERT')")
             payment_read, payment_write, booking_write = cursor.fetchone()
             assert payment_read and not payment_write and not booking_write
+
+            # Guest access is limited to read-only active ride discovery.
+            for table in ("profiles", "carpool_bookings", "driver_profiles", "driver_consents", "vehicles", "payments", "reviews"):
+                for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                    cursor.execute("select has_table_privilege('anon',%s,%s)", (f"public.{table}", privilege))
+                    assert not cursor.fetchone()[0], f"Anonymous privilege remains: {table} {privilege}"
+            cursor.execute("select has_table_privilege('anon','public.rides','SELECT')")
+            assert cursor.fetchone()[0], "Guest active-ride discovery was removed"
+            for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                cursor.execute("select has_table_privilege('anon','public.rides',%s)", (privilege,))
+                assert not cursor.fetchone()[0], f"Anonymous ride write remains: {privilege}"
+            cursor.execute("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('anon',p.oid,'EXECUTE')")
+            assert cursor.fetchone()[0] == 0, "Anonymous public function execution remains"
+            for signature in (
+                "public.book_india_community_seats(uuid,integer,text,text,text)",
+                "public.cancel_india_community_booking(uuid)",
+                "public.get_confirmed_ride_passenger_contacts(uuid)",
+            ):
+                cursor.execute("select has_function_privilege('authenticated',%s,'EXECUTE')", (signature,))
+                assert cursor.fetchone()[0], f"Authenticated RPC was accidentally revoked: {signature}"
+
+            # Verify future objects created by the migration owner inherit no anon privileges.
+            cursor.execute("set role postgres")
+            cursor.execute("create table public.smoke_future_anon_guard (id integer)")
+            cursor.execute("alter table public.smoke_future_anon_guard enable row level security")
+            cursor.execute("create sequence public.smoke_future_anon_sequence")
+            cursor.execute("create function public.smoke_future_anon_function() returns integer language sql as $ select 1 $")
+            cursor.execute("reset role")
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                cursor.execute("select has_table_privilege('anon','public.smoke_future_anon_guard',%s)", (privilege,))
+                assert not cursor.fetchone()[0], f"Future table inherited anon {privilege}"
+            for privilege in ("USAGE", "SELECT", "UPDATE"):
+                cursor.execute("select has_sequence_privilege('anon','public.smoke_future_anon_sequence',%s)", (privilege,))
+                assert not cursor.fetchone()[0], f"Future sequence inherited anon {privilege}"
+            cursor.execute("select has_function_privilege('anon','public.smoke_future_anon_function()','EXECUTE')")
+            assert not cursor.fetchone()[0], "Future function inherited anon execution"
+
             cursor.execute("select to_regprocedure('public.book_india_community_seats(uuid,integer,text,text,text)') is not null, to_regclass('public.payment_webhook_events') is not null, to_regclass('public.france_driver_stripe_accounts') is not null")
             assert all(cursor.fetchone())
             # Check the exact enabled triggers installed by the reviewed migrations,
