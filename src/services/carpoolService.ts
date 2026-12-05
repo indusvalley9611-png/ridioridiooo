@@ -409,6 +409,9 @@ export class CarpoolService {
         'Les réservations en France sont temporairement indisponibles jusqu’à l’activation du paiement intégral sécurisé Stripe Connect.'
       );
     }
+    if (targetRide.availableSeats < seatsCount) {
+      throw new Error(`Seulement ${targetRide.availableSeats} place(s) disponible(s).`);
+    }
 
     const authenticatedUser = await authService.getCurrentUser();
     const effectiveUserId = userId || authenticatedUser?.id;
