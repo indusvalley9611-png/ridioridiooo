@@ -468,13 +468,17 @@ class KycService {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       const identity = auth.user;
       if (authError || !identity?.phone_confirmed_at || !identity.phone || identity.is_anonymous) return empty;
-      const country = identity.phone.replace(/\D/g, '').startsWith('33') ? 'FR' : 'IN';
+      const digits = identity.phone.replace(/\D/g, '');
+      if (!digits.startsWith('33') && !digits.startsWith('91')) return empty;
+      const country: CountryCode = digits.startsWith('33') ? 'FR' : 'IN';
       const { data, error } = await supabase.from('driver_profiles').select('*').eq('user_id', identity.id).maybeSingle();
       if (error) return empty;
       if (!data) {
         const draft = await this.getDraft();
-        return draft?.userId === identity.id ? { ...draft, status: 'draft' } : { ...empty, userId: identity.id, phone: identity.phone, countryCode: country };
+        return draft?.userId === identity.id && draft.countryCode === country ? { ...draft, status: 'draft' } : { ...empty, userId: identity.id, phone: identity.phone, countryCode: country };
       }
+      // Never reinterpret Indian verification as French verification or vice versa.
+      if (data.country_code !== country) return { ...empty, userId: identity.id, phone: identity.phone, countryCode: country };
       const details = data.kyc_details || {};
       const profile: DriverKycProfile = {
         ...empty,

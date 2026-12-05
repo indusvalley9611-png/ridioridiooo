@@ -287,9 +287,9 @@ export default function ProfileScreen() {
     ? 'Guest Explorer'
     : rawDisplayName;
   const displayPhone = authUser?.phone || (authUser ? (userProfile.phone || '') : '');
-  const isKycVerified = authUser ? (kycProfile?.status === 'approved' || kycProfile?.status === 'verified') : false;
+  const isKycVerified = Boolean(authUser && kycProfile?.countryCode === market && (kycProfile?.status === 'approved' || kycProfile?.status === 'verified'));
   const hasDl = isKycVerified;
-  const hasAadhaar = isKycVerified && Boolean(kycProfile?.nationalIdMasked || kycProfile?.aadhaarLast4);
+  const hasAadhaar = isKycVerified && Boolean(kycProfile?.nationalIdMasked || (market === 'IN' && kycProfile?.aadhaarLast4));
 
   const currentCountryCode = market;
   const isFrance = market === 'FR';
@@ -434,7 +434,8 @@ export default function ProfileScreen() {
 
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
         {authUser && <VerificationCard
-          hasPhone={!!displayPhone}
+          country={market}
+          hasPhone={Boolean(authUser.isPhoneVerified)}
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
           onStartStep={(stepId) => {
@@ -724,8 +725,8 @@ export default function ProfileScreen() {
       <ProfileBottomSheet
         visible={isTrustSheetOpen}
         onClose={() => setIsTrustSheetOpen(false)}
-        title="Identity & Trust Vault"
-        subtitle="How NEXORA safeguards your data"
+        title={isFrance ? "Identité et confidentialité" : "Identity & Trust Vault"}
+        subtitle={isFrance ? "Protection de vos données par YANA" : "How YANA safeguards your data"}
       >
         <View style={styles.trustInfoContainer}>
           <View style={styles.trustItemRow}>
@@ -733,9 +734,9 @@ export default function ProfileScreen() {
               <Ionicons name="shield-checkmark-outline" size={20} color="#059669" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>Driver Document Review</Text>
+              <Text style={styles.trustItemTitle}>{isFrance ? 'Vérification des justificatifs' : 'Driver Document Review'}</Text>
               <Text style={styles.trustItemBody}>
-                Drivers must complete the document review process before publishing. Check the driver and vehicle details before travelling.
+                {isFrance ? 'Les conducteurs doivent faire vérifier leurs justificatifs avant de publier un trajet. Vérifiez les informations du conducteur et du véhicule avant le départ.' : 'Drivers must complete the document review process before publishing. Check the driver and vehicle details before travelling.'}
               </Text>
             </View>
           </View>
@@ -745,9 +746,9 @@ export default function ProfileScreen() {
               <Ionicons name="lock-closed-outline" size={20} color="#0D9488" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>Private Identity Documents</Text>
+              <Text style={styles.trustItemTitle}>{isFrance ? 'Pièces d’identité confidentielles' : 'Private Identity Documents'}</Text>
               <Text style={styles.trustItemBody}>
-                Identity documents are intended for authorized verification access. Do not share document numbers with other travellers.
+                {isFrance ? 'Les pièces d’identité sont réservées aux personnes autorisées à les vérifier. Ne communiquez pas leurs numéros aux autres voyageurs.' : 'Identity documents are intended for authorized verification access. Do not share document numbers with other travellers.'}
               </Text>
             </View>
           </View>
@@ -757,9 +758,9 @@ export default function ProfileScreen() {
               <Ionicons name="call-outline" size={20} color="#2563EB" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trustItemTitle}>Contact Privacy</Text>
+              <Text style={styles.trustItemTitle}>{isFrance ? 'Confidentialité des coordonnées' : 'Contact Privacy'}</Text>
               <Text style={styles.trustItemBody}>
-                A private phone relay is not currently available. Share contact information only when necessary.
+                {isFrance ? 'Le relais téléphonique confidentiel n’est pas disponible actuellement. Partagez vos coordonnées uniquement si nécessaire.' : 'A private phone relay is not currently available. Share contact information only when necessary.'}
               </Text>
             </View>
           </View>
@@ -771,7 +772,7 @@ export default function ProfileScreen() {
               router.push('/driver-verification' as any);
             }}
           >
-            <Text style={styles.primarySheetBtnText}>Continue Verification</Text>
+            <Text style={styles.primarySheetBtnText}>{isFrance ? 'Poursuivre la vérification' : 'Continue Verification'}</Text>
           </TouchableOpacity>
         </View>
       </ProfileBottomSheet>

@@ -537,7 +537,7 @@ export default function DriverVerificationScreen() {
             <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
               <Ionicons name="arrow-back" size={24} color="#0F172A" />
             </TouchableOpacity>
-            <Text style={styles.topBarTitle}>Driver Verification</Text>
+            <Text style={styles.topBarTitle}>{isFrance ? "Vérification du conducteur" : "Driver Verification"}</Text>
             <TouchableOpacity onPress={handleExportData} hitSlop={10}>
               <Ionicons name="shield-checkmark-outline" size={22} color="#0D9488" />
             </TouchableOpacity>
@@ -548,7 +548,7 @@ export default function DriverVerificationScreen() {
             <View style={styles.urgentExpiryBanner}>
               <Ionicons name="alert-circle" size={20} color="#DC2626" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.urgentExpiryTitle}>Mandatory Document Renewal Required</Text>
+                <Text style={styles.urgentExpiryTitle}>{isFrance ? "Renouvellement des justificatifs requis" : "Mandatory Document Renewal Required"}</Text>
                 <Text style={styles.urgentExpirySub}>
                   {expiryAlert.dlExpiringSoon
                     ? `Driving licence expires in ${expiryAlert.daysDlLeft} days.`
@@ -583,17 +583,17 @@ export default function DriverVerificationScreen() {
 
             <Text style={styles.statusHeroTitle}>
               {profile.status === 'approved'
-                ? 'Verified Driver Account ✓'
+                ? (isFrance ? 'Compte conducteur vérifié ✓' : 'Verified Driver Account ✓')
                 : profile.status === 'rejected'
-                ? 'Application Action Required'
-                : 'Application Under Review'}
+                ? (isFrance ? 'Demande à corriger' : 'Application Action Required')
+                : (isFrance ? 'Demande en cours d’examen' : 'Application Under Review')}
             </Text>
 
             <Text style={styles.statusHeroSub}>
               {profile.status === 'approved'
-                ? 'Your Government Driving License and private vehicle RC have been approved. You are licensed to offer empty carpool seats.'
+                ? (isFrance ? 'Votre permis de conduire et votre certificat d’immatriculation ont été examinés et approuvés. La publication reste soumise aux conditions applicables.' : 'Your Government Driving License and private vehicle RC have been approved. You are licensed to offer empty carpool seats.')
                 : profile.status === 'rejected'
-                ? profile.rejectionReason || 'Please review your uploaded documents and resubmit.'
+                ? profile.rejectionReason || (isFrance ? 'Vérifiez vos justificatifs puis renvoyez votre demande.' : 'Please review your uploaded documents and resubmit.')
                 : (isFrance ? 'Vos justificatifs sont en cours d’examen.' : 'Your submitted driving documents are under review.')}
             </Text>
 
@@ -602,7 +602,7 @@ export default function DriverVerificationScreen() {
               <View style={styles.stepperContainer}>
                 <View style={styles.stepperRow}>
                   <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                  <Text style={styles.stepperLabelDone}>1. Application & Legal Consents Recorded</Text>
+                  <Text style={styles.stepperLabelDone}>{isFrance ? "1. Demande et consentements enregistrés" : "1. Application & Legal Consents Recorded"}</Text>
                 </View>
                 <View style={styles.stepperRow}>
                   <ActivityIndicator size="small" color="#0284C7" style={{ marginRight: 4 }} />
@@ -610,7 +610,7 @@ export default function DriverVerificationScreen() {
                 </View>
                 <View style={styles.stepperRow}>
                   <Ionicons name="ellipse-outline" size={18} color="#94A3B8" />
-                  <Text style={styles.stepperLabelPending}>3. Publishing Studio Unlock</Text>
+                  <Text style={styles.stepperLabelPending}>{isFrance ? "3. Accès à la publication de trajets" : "3. Publishing Studio Unlock"}</Text>
                 </View>
               </View>
             )}
@@ -623,7 +623,7 @@ export default function DriverVerificationScreen() {
                 activeOpacity={0.88}
               >
                 <Ionicons name="add-circle" size={18} color="#0A2500" />
-                <Text style={styles.actionPrimaryBtnText}>Go to Publish Studio</Text>
+                <Text style={styles.actionPrimaryBtnText}>{isFrance ? "Publier un trajet" : "Go to Publish Studio"}</Text>
               </TouchableOpacity>
             ) : profile.status === 'rejected' ? (
               <TouchableOpacity
@@ -635,47 +635,47 @@ export default function DriverVerificationScreen() {
                 activeOpacity={0.88}
               >
                 <Ionicons name="refresh" size={18} color="#0A2500" />
-                <Text style={styles.actionPrimaryBtnText}>Edit & Resubmit Application</Text>
+                <Text style={styles.actionPrimaryBtnText}>{isFrance ? "Modifier et renvoyer la demande" : "Edit & Resubmit Application"}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
 
           {/* Submitted Details Summary Card */}
           <View style={styles.card}>
-            <Text style={styles.cardSectionTitle}>RECORDED VERIFICATION DETAILS</Text>
+            <Text style={styles.cardSectionTitle}>{isFrance ? "JUSTIFICATIFS ENREGISTRÉS" : "RECORDED VERIFICATION DETAILS"}</Text>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Driver Legal Name</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Nom légal du conducteur" : "Driver Legal Name"}</Text>
               <Text style={styles.summaryValue}>{profile.fullName}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Verified Phone</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Téléphone vérifié" : "Verified Phone"}</Text>
               <Text style={styles.summaryValue}>{profile.phone}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Driving Licence (DL)</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Permis de conduire" : "Driving Licence (DL)"}</Text>
               <Text style={styles.summaryValue}>{profile.drivingLicenseNumber}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Licence Expiry</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Expiration du permis" : "Licence Expiry"}</Text>
               <Text style={styles.summaryValue}>{profile.drivingLicenseExpiry}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Vehicle Plate</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Immatriculation" : "Vehicle Plate"}</Text>
               <Text style={styles.summaryValue}>{profile.vehicle?.registrationNumber}{isFrance ? '' : ' (White Plate)'}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Insurance Expiry</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Expiration de l’assurance" : "Insurance Expiry"}</Text>
               <Text style={styles.summaryValue}>{profile.vehicle?.insuranceValidUntil}</Text>
             </View>
 
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Terms Version Consented</Text>
+              <Text style={styles.summaryLabel}>{isFrance ? "Version des conditions acceptées" : "Terms Version Consented"}</Text>
               <Text style={styles.summaryValue}>{profile.termsVersionAccepted || '—'}</Text>
             </View>
           </View>
@@ -689,12 +689,12 @@ export default function DriverVerificationScreen() {
             )}
             <TouchableOpacity onPress={handleExportData} style={styles.privacyLinkBtn}>
               <Ionicons name="download-outline" size={15} color="#0D9488" />
-              <Text style={styles.privacyLinkText}>Export My Data (JSON)</Text>
+              <Text style={styles.privacyLinkText}>{isFrance ? "Exporter mes données (JSON)" : "Export My Data (JSON)"}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity onPress={handleDeleteRequest} style={styles.privacyLinkBtn}>
               <Ionicons name="trash-outline" size={15} color="#EF4444" />
-              <Text style={[styles.privacyLinkText, { color: '#EF4444' }]}>Request Data Deletion</Text>
+              <Text style={[styles.privacyLinkText, { color: '#EF4444' }]}>{isFrance ? "Demander l’effacement de mes données" : "Request Data Deletion"}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -731,7 +731,7 @@ export default function DriverVerificationScreen() {
 
         <TouchableOpacity onPress={handleSaveDraft} style={styles.saveDraftBtn}>
           <Ionicons name="bookmark-outline" size={16} color="#0D9488" />
-          <Text style={styles.saveDraftBtnText}>Save</Text>
+          <Text style={styles.saveDraftBtnText}>{isFrance ? "Enregistrer" : "Save"}</Text>
         </TouchableOpacity>
       </View>
 
@@ -739,7 +739,7 @@ export default function DriverVerificationScreen() {
       {hasDraft && step === 1 && (
         <View style={styles.draftHintBanner}>
           <Ionicons name="information-circle-outline" size={16} color="#0F766E" />
-          <Text style={styles.draftHintText}>Resumed your previously saved draft.</Text>
+          <Text style={styles.draftHintText}>{isFrance ? "Brouillon enregistré restauré." : "Resumed your previously saved draft."}</Text>
         </View>
       )}
 
@@ -757,8 +757,8 @@ export default function DriverVerificationScreen() {
         {/* ── STEP 1: PERSONAL DETAILS ── */}
         {step === 1 && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>1. Personal Information</Text>
-            <Text style={styles.cardSub}>Details must match your official Government Driving Licence.</Text>
+            <Text style={styles.cardTitle}>{isFrance ? "1. Informations personnelles" : "1. Personal Information"}</Text>
+            <Text style={styles.cardSub}>{isFrance ? "Les informations doivent correspondre à votre permis de conduire." : "Details must match your official Government Driving Licence."}</Text>
 
             <Text style={styles.inputLabel}>{isFrance ? 'PAYS D’ACTIVITÉ' : 'OPERATING JURISDICTION'}</Text>
             <View style={styles.indiaLockedCard}>
@@ -767,7 +767,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             {/* Full Name */}
-            <Text style={styles.inputLabel}>FULL NAME (AS ON ID) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "NOM COMPLET (SUR LA PIÈCE D’IDENTITÉ) *" : "FULL NAME (AS ON ID) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. Camille Martin' : 'e.g. Rahul Sharma'}
@@ -777,7 +777,7 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Date of Birth */}
-            <Text style={styles.inputLabel}>DATE OF BIRTH (MUST BE 18+) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "DATE DE NAISSANCE (18 ANS MINIMUM) *" : "DATE OF BIRTH (MUST BE 18+) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder="YYYY-MM-DD (e.g. 1996-08-15)"
@@ -787,18 +787,18 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Phone (Read-Only from auth) */}
-            <Text style={styles.inputLabel}>VERIFIED MOBILE NUMBER (READ-ONLY) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "NUMÉRO DE MOBILE VÉRIFIÉ (LECTURE SEULE) *" : "VERIFIED MOBILE NUMBER (READ-ONLY) *"}</Text>
             <View style={styles.readOnlyInput}>
               <Ionicons name="lock-closed" size={14} color="#64748B" style={{ marginRight: 6 }} />
               <Text style={styles.readOnlyText}>{phone || authUser?.phone || (isFrance ? '+33 •••••••••' : '+91 ••••••••••')}</Text>
               <View style={styles.verifiedTag}>
                 <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                <Text style={styles.verifiedTagText}>Auth Verified</Text>
+                <Text style={styles.verifiedTagText}>{isFrance ? "Vérifié" : "Auth Verified"}</Text>
               </View>
             </View>
 
             {/* Email */}
-            <Text style={styles.inputLabel}>CONTACT EMAIL *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "ADRESSE E-MAIL *" : "CONTACT EMAIL *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. camille.martin@example.com' : 'e.g. rahul.sharma@example.com'}
@@ -810,7 +810,7 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Residential Address */}
-            <Text style={styles.inputLabel}>RESIDENTIAL STREET ADDRESS *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "ADRESSE DU DOMICILE *" : "RESIDENTIAL STREET ADDRESS *"}</Text>
             <TextInput
               style={[styles.textInput, { height: 60 }]}
               placeholder={isFrance ? 'ex. 12 rue de la République' : 'e.g. 42 Indiranagar, 100ft Road'}
@@ -821,7 +821,7 @@ export default function DriverVerificationScreen() {
             />
 
             {/* City */}
-            <Text style={styles.inputLabel}>CITY *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "VILLE *" : "CITY *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. Lyon' : 'e.g. Bengaluru'}
@@ -832,7 +832,7 @@ export default function DriverVerificationScreen() {
 
             {/* CTA */}
             <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromPersonal} activeOpacity={0.88}>
-              <Text style={styles.continueBtnText}>Continue to Documents</Text>
+              <Text style={styles.continueBtnText}>{isFrance ? "Continuer vers les justificatifs" : "Continue to Documents"}</Text>
               <Ionicons name="arrow-forward" size={18} color="#0A2500" />
             </TouchableOpacity>
           </View>
@@ -841,11 +841,11 @@ export default function DriverVerificationScreen() {
         {/* ── STEP 2: DOCUMENTS & UPLOADS ── */}
         {step === 2 && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>2. Identity & Licences</Text>
-            <Text style={styles.cardSub}>Upload clear scans or photos. Encrypted in private vault.</Text>
+            <Text style={styles.cardTitle}>{isFrance ? "2. Identité et permis" : "2. Identity & Licences"}</Text>
+            <Text style={styles.cardSub}>{isFrance ? "Ajoutez des copies ou photos lisibles dans l’espace de stockage privé." : "Upload clear scans or photos. Encrypted in private vault."}</Text>
 
             {/* Driving Licence Number */}
-            <Text style={styles.inputLabel}>DRIVING LICENCE (DL) NUMBER *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "NUMÉRO DU PERMIS DE CONDUIRE *" : "DRIVING LICENCE (DL) NUMBER *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'Numéro de permis de conduire' : 'e.g. KA0120180012345'}
@@ -856,7 +856,7 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Licence Expiry */}
-            <Text style={styles.inputLabel}>LICENCE EXPIRY DATE (MUST BE IN FUTURE) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "DATE DE VALIDITÉ DU PERMIS *" : "LICENCE EXPIRY DATE (MUST BE IN FUTURE) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder="YYYY-MM-DD (e.g. 2031-12-31)"
@@ -866,14 +866,14 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Upload DL */}
-            <Text style={styles.inputLabel}>DRIVING LICENCE DOCUMENT (FRONT/BACK) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "PERMIS DE CONDUIRE (RECTO/VERSO) *" : "DRIVING LICENCE DOCUMENT (FRONT/BACK) *"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('dl', 'library')}>
               <Ionicons name={dlFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={dlFile ? '#059669' : '#0D9488'} />
-              <Text style={styles.uploadBoxText}>{dlFile ? `Selected: ${dlFile.name}` : 'Tap to select DL photo or PDF (max 10MB)'}</Text>
+              <Text style={styles.uploadBoxText}>{dlFile ? `Selected: ${dlFile.name}` : (isFrance ? 'Ajouter le permis de conduire (10 Mo max.)' : 'Tap to select DL photo or PDF (max 10MB)')}</Text>
             </TouchableOpacity>
 
             {/* National ID Type */}
-            <Text style={styles.inputLabel}>GOVERNMENT ID TYPE *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "TYPE DE PIÈCE D’IDENTITÉ *" : "GOVERNMENT ID TYPE *"}</Text>
             <View style={styles.idTypeRow}>
               {(isFrance ? ['national_id', 'passport', 'residence_permit'] : ['aadhaar', 'passport', 'national_id']).map((t) => (
                 <TouchableOpacity
@@ -889,7 +889,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             {/* Masked National ID */}
-            <Text style={styles.inputLabel}>NATIONAL ID NUMBER (LAST 4 DIGITS STORED ONLY) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "PIÈCE D’IDENTITÉ (4 DERNIERS CARACTÈRES) *" : "NATIONAL ID NUMBER (LAST 4 DIGITS STORED ONLY) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? '4 derniers caractères' : 'e.g. Last 4 digits (8842) or 12 digits'}
@@ -906,21 +906,21 @@ export default function DriverVerificationScreen() {
             )}
 
             {/* Upload ID Proof */}
-            <Text style={styles.inputLabel}>NATIONAL ID PROOF DOCUMENT *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "JUSTIFICATIF D’IDENTITÉ *" : "NATIONAL ID PROOF DOCUMENT *"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('id', 'library')}>
               <Ionicons name={idFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={idFile ? '#059669' : '#0D9488'} />
-              <Text style={styles.uploadBoxText}>{idFile ? `Selected: ${idFile.name}` : 'Tap to select ID document (max 10MB)'}</Text>
+              <Text style={styles.uploadBoxText}>{idFile ? `Selected: ${idFile.name}` : (isFrance ? 'Ajouter la pièce d’identité (10 Mo max.)' : 'Tap to select ID document (max 10MB)')}</Text>
             </TouchableOpacity>
 
             {/* Profile Selfie */}
-            <Text style={styles.inputLabel}>DRIVER PROFILE PHOTO (CLEAR SELFIE) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "PHOTO DU CONDUCTEUR (SELFIE NET) *" : "DRIVER PROFILE PHOTO (CLEAR SELFIE) *"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('selfie', 'camera')}>
               <Ionicons name={selfieFile ? 'checkmark-circle' : 'camera-outline'} size={24} color={selfieFile ? '#059669' : '#0D9488'} />
               <Text style={styles.uploadBoxText}>{selfieFile ? 'Selfie Captured ✓' : 'Take selfie with camera'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromDocuments} activeOpacity={0.88}>
-              <Text style={styles.continueBtnText}>Continue to Vehicle</Text>
+              <Text style={styles.continueBtnText}>{isFrance ? "Continuer vers le véhicule" : "Continue to Vehicle"}</Text>
               <Ionicons name="arrow-forward" size={18} color="#0A2500" />
             </TouchableOpacity>
           </View>
@@ -929,11 +929,11 @@ export default function DriverVerificationScreen() {
         {/* ── STEP 3: VEHICLE DETAILS ── */}
         {step === 3 && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>3. Vehicle Information</Text>
+            <Text style={styles.cardTitle}>{isFrance ? "3. Informations sur le véhicule" : "3. Vehicle Information"}</Text>
             <Text style={styles.cardSub}>{isFrance ? 'Véhicule utilisé pour un trajet personnel avec partage des frais, sans bénéfice.' : 'Private White-Plate passenger vehicle only (commercial taxis prohibited).'}</Text>
 
             {/* Make & Model */}
-            <Text style={styles.inputLabel}>VEHICLE MAKE *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "MARQUE DU VÉHICULE *" : "VEHICLE MAKE *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. Renault, Peugeot, Citroën' : 'e.g. Maruti Suzuki, Hyundai, Honda'}
@@ -942,7 +942,7 @@ export default function DriverVerificationScreen() {
               onChangeText={setMake}
             />
 
-            <Text style={styles.inputLabel}>VEHICLE MODEL *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "MODÈLE DU VÉHICULE *" : "VEHICLE MODEL *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. Clio, 208, C3' : 'e.g. Swift, i20, Nexon, City'}
@@ -954,7 +954,7 @@ export default function DriverVerificationScreen() {
             {/* Year & Color */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.inputLabel}>MANUFACTURING YEAR *</Text>
+                <Text style={styles.inputLabel}>{isFrance ? "ANNÉE DE FABRICATION *" : "MANUFACTURING YEAR *"}</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="2022"
@@ -966,7 +966,7 @@ export default function DriverVerificationScreen() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.inputLabel}>COLOUR *</Text>
+                <Text style={styles.inputLabel}>{isFrance ? "COULEUR *" : "COLOUR *"}</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="White"
@@ -978,7 +978,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             {/* Registration Plate */}
-            <Text style={styles.inputLabel}>REGISTRATION NUMBER (PLATE) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "NUMÉRO D’IMMATRICULATION *" : "REGISTRATION NUMBER (PLATE) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder={isFrance ? 'ex. AA-123-BB' : 'e.g. KA01AB1234 (White Plate)'}
@@ -989,7 +989,7 @@ export default function DriverVerificationScreen() {
             />
 
             {/* Seating Capacity */}
-            <Text style={styles.inputLabel}>PASSENGER SEATS AVAILABLE (1-7) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "PLACES PASSAGERS DISPONIBLES (1–7) *" : "PASSENGER SEATS AVAILABLE (1-7) *"}</Text>
             <View style={styles.seatRow}>
               {[1, 2, 3, 4, 5, 6].map((num) => (
                 <TouchableOpacity
@@ -1003,7 +1003,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             {/* Fuel Type */}
-            <Text style={styles.inputLabel}>FUEL TYPE *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "ÉNERGIE *" : "FUEL TYPE *"}</Text>
             <View style={styles.fuelRow}>
               {(['petrol', 'diesel', 'cng', 'ev'] as const).map((f) => (
                 <TouchableOpacity
@@ -1019,7 +1019,7 @@ export default function DriverVerificationScreen() {
             </View>
 
             {/* Insurance Expiry */}
-            <Text style={styles.inputLabel}>INSURANCE EXPIRY DATE (MUST BE IN FUTURE) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "DATE DE FIN DE VALIDITÉ DE L’ASSURANCE *" : "INSURANCE EXPIRY DATE (MUST BE IN FUTURE) *"}</Text>
             <TextInput
               style={styles.textInput}
               placeholder="YYYY-MM-DD (e.g. 2028-12-31)"
@@ -1029,28 +1029,28 @@ export default function DriverVerificationScreen() {
             />
 
             {/* RC Upload */}
-            <Text style={styles.inputLabel}>VEHICLE RC DOCUMENT (REGISTRATION CERTIFICATE) *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "CERTIFICAT D’IMMATRICULATION (CARTE GRISE) *" : "VEHICLE RC DOCUMENT (REGISTRATION CERTIFICATE) *"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('rc', 'library')}>
               <Ionicons name={rcFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={rcFile ? '#059669' : '#0D9488'} />
-              <Text style={styles.uploadBoxText}>{rcFile ? `Selected: ${rcFile.name}` : 'Tap to select RC document (max 10MB)'}</Text>
+              <Text style={styles.uploadBoxText}>{rcFile ? `Selected: ${rcFile.name}` : (isFrance ? 'Ajouter la carte grise (10 Mo max.)' : 'Tap to select RC document (max 10MB)')}</Text>
             </TouchableOpacity>
 
             {/* Insurance Upload */}
-            <Text style={styles.inputLabel}>VEHICLE INSURANCE POLICY DOCUMENT *</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "JUSTIFICATIF D’ASSURANCE AUTOMOBILE *" : "VEHICLE INSURANCE POLICY DOCUMENT *"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('insurance', 'library')}>
               <Ionicons name={insuranceFile ? 'checkmark-circle' : 'cloud-upload-outline'} size={24} color={insuranceFile ? '#059669' : '#0D9488'} />
-              <Text style={styles.uploadBoxText}>{insuranceFile ? `Selected: ${insuranceFile.name}` : 'Tap to select Insurance Policy (max 10MB)'}</Text>
+              <Text style={styles.uploadBoxText}>{insuranceFile ? `Selected: ${insuranceFile.name}` : (isFrance ? 'Ajouter le justificatif d’assurance (10 Mo max.)' : 'Tap to select Insurance Policy (max 10MB)')}</Text>
             </TouchableOpacity>
 
             {/* Vehicle Photos */}
-            <Text style={styles.inputLabel}>VEHICLE EXTERIOR PHOTO (OPTIONAL)</Text>
+            <Text style={styles.inputLabel}>{isFrance ? "PHOTO EXTÉRIEURE DU VÉHICULE (FACULTATIF)" : "VEHICLE EXTERIOR PHOTO (OPTIONAL)"}</Text>
             <TouchableOpacity style={styles.uploadBox} onPress={() => pickFile('vehiclePhoto', 'library')}>
               <Ionicons name={vehiclePhotoFile ? 'checkmark-circle' : 'camera-outline'} size={24} color={vehiclePhotoFile ? '#059669' : '#0D9488'} />
               <Text style={styles.uploadBoxText}>{vehiclePhotoFile ? 'Vehicle Photo Added ✓' : 'Add vehicle exterior photo'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.continueBtn} onPress={handleNextFromVehicle} activeOpacity={0.88}>
-              <Text style={styles.continueBtnText}>Review & Accept Terms</Text>
+              <Text style={styles.continueBtnText}>{isFrance ? "Vérifier et accepter les conditions" : "Review & Accept Terms"}</Text>
               <Ionicons name="arrow-forward" size={18} color="#0A2500" />
             </TouchableOpacity>
           </View>
@@ -1059,15 +1059,15 @@ export default function DriverVerificationScreen() {
         {/* ── STEP 4: REVIEW & CONFIRM SCREEN ── */}
         {step === 4 && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>4. Review & Confirm</Text>
-            <Text style={styles.cardSub}>Review your details and accept country-specific statutory terms.</Text>
+            <Text style={styles.cardTitle}>{isFrance ? "4. Vérification et confirmation" : "4. Review & Confirm"}</Text>
+            <Text style={styles.cardSub}>{isFrance ? "Vérifiez vos informations et acceptez les conditions applicables en France." : "Review your details and accept country-specific statutory terms."}</Text>
 
             {/* Summary Section 1: Personal */}
             <View style={styles.reviewSectionBox}>
               <View style={styles.reviewSectionHeader}>
-                <Text style={styles.reviewSectionTitle}>Personal Details</Text>
+                <Text style={styles.reviewSectionTitle}>{isFrance ? "Informations personnelles" : "Personal Details"}</Text>
                 <TouchableOpacity onPress={() => setStep(1)} hitSlop={6}>
-                  <Text style={styles.editLink}>Edit</Text>
+                  <Text style={styles.editLink}>{isFrance ? "Modifier" : "Edit"}</Text>
                 </TouchableOpacity>
               </View>
               <Text style={styles.reviewRow}>Name: <Text style={styles.reviewRowBold}>{fullName}</Text></Text>
@@ -1080,9 +1080,9 @@ export default function DriverVerificationScreen() {
             {/* Summary Section 2: Documents */}
             <View style={styles.reviewSectionBox}>
               <View style={styles.reviewSectionHeader}>
-                <Text style={styles.reviewSectionTitle}>Identity & Licences</Text>
+                <Text style={styles.reviewSectionTitle}>{isFrance ? "Identité et permis" : "Identity & Licences"}</Text>
                 <TouchableOpacity onPress={() => setStep(2)} hitSlop={6}>
-                  <Text style={styles.editLink}>Edit</Text>
+                  <Text style={styles.editLink}>{isFrance ? "Modifier" : "Edit"}</Text>
                 </TouchableOpacity>
               </View>
               <Text style={styles.reviewRow}>DL Number: <Text style={styles.reviewRowBold}>{dlNumber}</Text></Text>
@@ -1094,9 +1094,9 @@ export default function DriverVerificationScreen() {
             {/* Summary Section 3: Vehicle */}
             <View style={styles.reviewSectionBox}>
               <View style={styles.reviewSectionHeader}>
-                <Text style={styles.reviewSectionTitle}>Vehicle Details</Text>
+                <Text style={styles.reviewSectionTitle}>{isFrance ? "Informations sur le véhicule" : "Vehicle Details"}</Text>
                 <TouchableOpacity onPress={() => setStep(3)} hitSlop={6}>
-                  <Text style={styles.editLink}>Edit</Text>
+                  <Text style={styles.editLink}>{isFrance ? "Modifier" : "Edit"}</Text>
                 </TouchableOpacity>
               </View>
               <Text style={styles.reviewRow}>Vehicle: <Text style={styles.reviewRowBold}>{make} {model} ({year})</Text></Text>
@@ -1110,7 +1110,7 @@ export default function DriverVerificationScreen() {
               <View style={styles.countryBlockedBanner}>
                 <Ionicons name="ban-outline" size={24} color="#DC2626" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.countryBlockedTitle}>We are not yet operating in your country</Text>
+                  <Text style={styles.countryBlockedTitle}>{isFrance ? "Les inscriptions ne sont pas encore ouvertes" : "We are not yet operating in your country"}</Text>
                   <Text style={styles.countryBlockedSub}>
                     {isFrance ? 'Les inscriptions de conducteurs sont bloquées tant que les conditions françaises ne sont pas approuvées.' : 'Driver submission is blocked until local regulatory terms are formally approved.'}
                   </Text>
@@ -1119,7 +1119,7 @@ export default function DriverVerificationScreen() {
             ) : (
               /* Mandatory 3 Checkboxes */
               <View style={styles.declarationsBox}>
-                <Text style={styles.declarationsHeader}>MANDATORY LEGAL DECLARATIONS</Text>
+                <Text style={styles.declarationsHeader}>{isFrance ? "DÉCLARATIONS OBLIGATOIRES" : "MANDATORY LEGAL DECLARATIONS"}</Text>
 
                 {/* Checkbox 1 */}
                 <TouchableOpacity
@@ -1131,7 +1131,7 @@ export default function DriverVerificationScreen() {
                     {declarationTruth && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.
+                    {isFrance ? 'Je certifie que les informations et justificatifs fournis sont exacts et me concernent. Je comprends que toute fausse déclaration peut entraîner un refus ou une suspension définitive.' : 'I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.'}
                   </Text>
                 </TouchableOpacity>
 
