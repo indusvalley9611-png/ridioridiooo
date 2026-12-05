@@ -122,6 +122,12 @@ app.add_middleware(
     expose_headers=["X-Request-ID", "Retry-After"],
 )
 
+# Minimal root probe for hosting platforms that perform a default HEAD/GET / check.
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def root_status():
+    return {"status": "ok", "service": settings.APP_NAME}
+
+
 # Mount versioned routers with rate limiting protection
 app.include_router(health.router)  # Un-rate-limited for uptime/cloud monitoring
 app.include_router(rides.router, dependencies=[Depends(rate_limit_dependency)])
