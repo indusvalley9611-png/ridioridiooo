@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from backend.app.config import settings
-
 from backend.tests.conftest import create_test_token
 
 DRIVER = "11111111-1111-4111-8111-111111111111"
