@@ -142,12 +142,56 @@ const INDIA_MAINLAND_OUTLINE: [number, number][] = [
   [27.0, 72.5], [29.0, 74.0], [32.0, 76.0],
 ];
 
+// Additional Indian regions omitted by the coarse mainland outline.
+// Provider country-code validation remains mandatory for search results.
+const INDIA_KASHMIR_VALLEY_OUTLINE: [number, number][] = [
+  [32.5, 74.1], [32.7, 74.3], [32.8, 74.7], [33.0, 75.1],
+  [33.4, 75.5], [34.0, 75.6], [34.5, 75.6], [34.8, 75.2],
+  [34.6, 74.8], [34.3, 74.4], [34.0, 74.1], [33.6, 73.9],
+  [33.2, 73.8], [32.8, 73.8],
+];
+
+const INDIA_LADAKH_OUTLINE: [number, number][] = [
+  [32.8, 75.4], [33.1, 76.0], [33.5, 77.0], [34.0, 78.0],
+  [34.8, 78.5], [35.5, 78.2], [35.7, 77.0], [35.4, 75.8],
+  [34.8, 75.3], [34.3, 75.0], [33.7, 75.0],
+];
+
+const INDIA_ADDITIONAL_BOUNDS: CountryBounds[] = [
+  // Jammu region; kept north of the international border area.
+  { minLat: 32.65, maxLat: 33.15, minLng: 74.6, maxLng: 75.5 },
+  // Andaman & Nicobar Islands.
+  { minLat: 6.5, maxLat: 14.5, minLng: 91.5, maxLng: 94.5 },
+  // Lakshadweep archipelago.
+  { minLat: 8.0, maxLat: 12.5, minLng: 71.5, maxLng: 74.5 },
+];
+
 const FRANCE_METROPOLITAN_OUTLINE: [number, number][] = [
   [51.1, 2.5], [50.7, 4.3], [49.5, 6.3], [48.8, 8.2],
   [47.3, 7.6], [46.8, 6.8], [46.4, 6.0], [46.0, 6.0],
   [44.9, 7.0], [43.0, 7.5],
   [42.3, 3.2], [43.0, -1.8], [44.8, -1.2], [47.0, -2.2],
   [48.7, -4.8], [49.8, -1.8], [50.6, 1.5],
+];
+
+// France's default map viewport is metropolitan France. These additional
+// regions are accepted by the country validator and the map recentres on them.
+const FRANCE_ADDITIONAL_BOUNDS: CountryBounds[] = [
+  // Corsica.
+  { minLat: 41.3, maxLat: 43.1, minLng: 8.4, maxLng: 9.7 },
+  // Saint-Martin and Saint-Barthélemy.
+  { minLat: 17.8, maxLat: 18.3, minLng: -63.3, maxLng: -62.7 },
+  // New Caledonia.
+  { minLat: -23.5, maxLat: -19.0, minLng: 163.0, maxLng: 168.5 },
+  // Wallis and Futuna.
+  { minLat: -14.5, maxLat: -13.0, minLng: -178.5, maxLng: -175.5 },
+  // Saint-Pierre and Miquelon.
+  { minLat: 46.7, maxLat: 47.2, minLng: -56.5, maxLng: -56.0 },
+  // French Polynesia: Society, Marquesas, Tuamotu, Austral and Gambier groups.
+  { minLat: -18.5, maxLat: -16.0, minLng: -152.0, maxLng: -148.0 },
+  { minLat: -11.5, maxLat: -7.5, minLng: -141.0, maxLng: -138.0 },
+  { minLat: -24.0, maxLat: -14.0, minLng: -148.0, maxLng: -134.0 },
+  { minLat: -28.0, maxLat: -21.0, minLng: -153.0, maxLng: -145.0 },
 ];
 
 function isInsidePolygon(
@@ -163,6 +207,14 @@ function isInsidePolygon(
     if (intersects) inside = !inside;
   }
   return inside;
+}
+
+function isWithinBounds(
+  coords: { latitude: number; longitude: number },
+  bounds: CountryBounds
+): boolean {
+  return coords.latitude >= bounds.minLat && coords.latitude <= bounds.maxLat
+    && coords.longitude >= bounds.minLng && coords.longitude <= bounds.maxLng;
 }
 
 type CountryChangeListener = (country: CountryCode) => void;
@@ -274,34 +326,35 @@ class CountryService {
    * Special handling for French DOM-TOM (Guadeloupe, Martinique, Guyane, Réunion, Mayotte).
    */
   isCoordinatesInCountry(coords: { latitude: number; longitude: number }, country: CountryCode): boolean {
-    const { latitude, longitude } = coords;
-
     if (country === 'IN') {
-      return isInsidePolygon(coords, INDIA_MAINLAND_OUTLINE);
+      return isInsidePolygon(coords, INDIA_MAINLAND_OUTLINE)
+        || isInsidePolygon(coords, INDIA_KASHMIR_VALLEY_OUTLINE)
+        || isInsidePolygon(coords, INDIA_LADAKH_OUTLINE)
+        || INDIA_ADDITIONAL_BOUNDS.some((bounds) => isWithinBounds(coords, bounds));
     }
 
     if (country === 'FR') {
-      // Metropolitan France
-      const isMetropolitan = isInsidePolygon(coords, FRANCE_METROPOLITAN_OUTLINE);
-      if (isMetropolitan) return true;
+      // Metropolitan France, including Corsica and the supported overseas regions.
+      if (isInsidePolygon(coords, FRANCE_METROPOLITAN_OUTLINE)) return true;
+      if (FRANCE_ADDITIONAL_BOUNDS.some((bounds) => isWithinBounds(coords, bounds))) return true;
 
-      // Guadeloupe & Martinique (Caribbean)
+      // Guadeloupe and Martinique (Caribbean).
       const isCaribbean =
-        latitude >= 14.0 && latitude <= 16.6 && longitude >= -61.9 && longitude <= -60.7;
+        coords.latitude >= 14.0 && coords.latitude <= 16.6
+        && coords.longitude >= -61.9 && coords.longitude <= -60.7;
       if (isCaribbean) return true;
 
-      // Guyane (South America)
+      // French Guiana (South America).
       const isGuyane =
-        latitude >= 2.0 && latitude <= 6.0 && longitude >= -54.7 && longitude <= -51.5;
+        coords.latitude >= 2.0 && coords.latitude <= 6.0
+        && coords.longitude >= -54.7 && coords.longitude <= -51.5;
       if (isGuyane) return true;
 
-      // La Réunion & Mayotte (Indian Ocean)
+      // La Réunion and Mayotte (Indian Ocean).
       const isIndianOcean =
-        (latitude >= -21.5 && latitude <= -20.7 && longitude >= 55.1 && longitude <= 55.9) || // Réunion
-        (latitude >= -13.1 && latitude <= -12.5 && longitude >= 44.9 && longitude <= 45.4); // Mayotte
+        (coords.latitude >= -21.5 && coords.latitude <= -20.7 && coords.longitude >= 55.1 && coords.longitude <= 55.9)
+        || (coords.latitude >= -13.1 && coords.latitude <= -12.5 && coords.longitude >= 44.9 && coords.longitude <= 45.4);
       if (isIndianOcean) return true;
-
-      return false;
     }
 
     return false;
