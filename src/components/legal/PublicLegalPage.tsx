@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link, useLocalSearchParams } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { legalService, isAcceptableLegalDocument, type LegalDocument } from '@/services/legalService';
 
 type Market = 'FR' | 'IN';
@@ -28,11 +28,9 @@ function DocumentText({ document }: { document: LegalDocument }) {
 
 export function PublicLegalPage({ page }: { page: Page }) {
   const params = useLocalSearchParams<{ country?: string }>();
-  const [market, setMarket] = useState<Market | null>(params.country === 'FR' || params.country === 'IN' ? params.country : null);
+  const router = useRouter();
+  const market: Market | null = params.country === 'FR' || params.country === 'IN' ? params.country : null;
   const [result, setResult] = useState<{ market: Market; page: Page; docs: LegalDocument[] } | null>(null);
-  useEffect(() => {
-    setMarket(params.country === 'FR' || params.country === 'IN' ? params.country : null);
-  }, [params.country]);
   useEffect(() => {
     let active = true;
     if (!market || page === 'support') return;
@@ -46,7 +44,7 @@ export function PublicLegalPage({ page }: { page: Page }) {
   const fr = market === 'FR';
   const current = market ? labels[market] : null;
   const ready = result?.market === market && result?.page === page;
-  const docs = ready ? result.docs : [];
+  const docs = ready && result ? result.docs : [];
   const required = page === 'terms-of-service' ? ['rider_terms', 'driver_terms'] : ['privacy_policy'];
   const complete = required.every(type => docs.some(doc => doc.docType === type));
 
@@ -60,7 +58,7 @@ export function PublicLegalPage({ page }: { page: Page }) {
         <Text accessibilityRole="header" style={styles.title}>{current?.[page] ?? (page === 'support' ? 'Support / Assistance' : page === 'privacy-policy' ? 'Privacy / Confidentialité' : 'Terms / Conditions')}</Text>
         <Text style={styles.body}>{fr ? 'Pays concerné : France' : market === 'IN' ? 'Market: India' : 'Choose your market / Choisissez votre pays'}</Text>
         <View style={styles.marketRow}>
-          {(['FR', 'IN'] as const).map(code => <Pressable key={code} accessibilityRole="button" accessibilityState={{ selected: market === code }} onPress={() => { setResult(null); setMarket(code); }} style={[styles.market, market === code && styles.selected]}><Text style={[styles.marketText, market === code && styles.selectedText]}>{code === 'FR' ? 'France · Français' : 'India · English'}</Text></Pressable>)}
+          {(['FR', 'IN'] as const).map(code => <Pressable key={code} accessibilityRole="button" accessibilityState={{ selected: market === code }} onPress={() => { if (market !== code) router.replace({ pathname: ('/' + page) as '/support' | '/privacy-policy' | '/terms-of-service', params: { country: code } }); }} style={[styles.market, market === code && styles.selected]}><Text style={[styles.marketText, market === code && styles.selectedText]}>{code === 'FR' ? 'France · Français' : 'India · English'}</Text></Pressable>)}
         </View>
         {market && page === 'support' && <View style={styles.document}>
           <Text accessibilityRole="header" style={styles.heading}>{fr ? 'Assistance et sécurité' : 'Help and safety'}</Text>
