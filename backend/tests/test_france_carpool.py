@@ -123,158 +123,28 @@ def test_france_payment_operations_fail_closed_when_disabled(client, auth_header
     assert response.status_code == 503
 
 
-@pytest.mark.parametrize("missing_stripe", [False, True])
 @patch("backend.app.routers.france_carpool._get_stripe_client")
 @patch("backend.app.routers.france_carpool.httpx.Client")
-def test_france_book_creates_payment_intent(
-    mock_client_cls, mock_get_stripe_client, client, auth_headers, missing_stripe
+def test_france_legacy_advance_booking_stays_blocked_when_flag_enabled(
+    mock_client_cls, mock_get_stripe_client, client, auth_headers
 ):
-    """Booking creates Stripe PaymentIntent for 10% advance and locks seats for 15 min."""
-    mock_inner = MagicMock()
-    mock_client_cls.return_value.__enter__.return_value = mock_inner
-
-    mock_inner.get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: [
-            {
-                "id": "ride-123",
-                "driver_id": "driver-other-999",
-                "status": "active",
-                "country_code": "FR",
-                "currency": "EUR",
-                "price_per_seat": 30.0,
-                "available_seats": 3,
-                "distance_km": 150.0,
-                "departure_time": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
-            }
-        ],
-    )
-
-    mock_inner.post.return_value = MagicMock(
-        status_code=201,
-        json=lambda: [
-            {
-                "id": "book-999",
-                "ride_id": "ride-123",
-                "seats_booked": 2,
-                "total_amount": 60.0,
-                "advance_amount": 6.0,
-                "remaining_due": 54.0,
-                "booking_code": "NX-FR123",
-                "boarding_pin": "4821",
-                "status": "pending_payment",
-                "payment_status": "unpaid",
-            }
-        ],
-    )
-
-    stripe_client = mock_get_stripe_client.return_value
-    stripe_client.v1.payment_intents.create.return_value = MagicMock(
-        id="pi_test_12345",
-        client_secret="pi_test_12345_secret_abc",
-        amount=600,  # 6.00 EUR in cents
-        currency="eur",
-    )
-
+    """The retired 10% advance route must never create a PaymentIntent or hold."""
     payload = {
         "ride_id": "ride-123",
-        "seats_booked": 2,
-        "passenger_name": "Pierre Martin",
-        "passenger_phone": "+33698765432",
+        "seats_booked": 1,
+        "passenger_name": "Jean Dupont",
+        "passenger_phone": "+33612345678",
     }
-    if missing_stripe:
-        mock_get_stripe_client.return_value = None
-    response = client.post(
-        "/api/v1/france/carpool/book",
-        json=payload,
-        headers={**auth_headers, "Idempotency-Key": "test-booking-idempotency-001"},
-    )
-    if missing_stripe:
-        assert response.status_code == 503
-        mock_inner.post.assert_not_called()
-        assert "pi_mock" not in response.text
-        return
-    assert response.status_code == 200
-    data = response.json()
-
-    assert data["booking_id"] == "book-999"
-    assert data["total_amount"] == 60.0
-    assert data["advance_amount"] == 6.0
-    assert data["remaining_due"] == 54.0
-    assert data["currency"] == "EUR"
-    assert data["boarding_pin"] == "4821"
-    assert stripe_client.v1.payment_intents.create.call_args.kwargs["options"] == {
-        "idempotency_key": "france-hold:cust_test_001:test-booking-idempotency-001"
-    }
-
-
-@patch("backend.app.routers.france_carpool.httpx.Client")
-def test_france_booking_rechecks_legal_price_cap(mock_client_cls, client, auth_headers):
-    """The booking endpoint must not trust a ride row that bypassed the UI cap."""
-    mock_inner = MagicMock()
-    mock_client_cls.return_value.__enter__.return_value = mock_inner
-    mock_inner.get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: [{
-            "id": "ride-over-cap",
-            "driver_id": "driver-other-999",
-            "status": "active",
-            "country_code": "FR",
-            "currency": "EUR",
-            "price_per_seat": 25.0,
-            "available_seats": 2,
-            "distance_km": 100.0,
-        }],
-    )
-
-    response = client.post(
-        "/api/v1/france/carpool/book",
-        json={
-            "ride_id": "ride-over-cap",
-            "seats_booked": 1,
-            "passenger_name": "Jean Dupont",
-            "passenger_phone": "+33612345678",
-        },
-        headers={**auth_headers, "Idempotency-Key": "cap-check-001"},
-    )
-    assert response.status_code == 400
-    assert "configuré par YANA" in response.json()["detail"]
-    assert "plafond légal" not in response.json()["detail"]
-    mock_inner.post.assert_not_called()
-
-
-@patch("backend.app.routers.france_carpool.httpx.Client")
-def test_france_booking_rejects_stripe_subminimum_advance(mock_client_cls, client, auth_headers):
-    """A stored 10% advance must meet Stripe's EUR minimum charge."""
-    mock_inner = MagicMock()
-    mock_client_cls.return_value.__enter__.return_value = mock_inner
-    mock_inner.get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: [{
-            "id": "ride-too-cheap",
-            "driver_id": "driver-other-999",
-            "status": "active",
-            "country_code": "FR",
-            "currency": "EUR",
-            "price_per_seat": 2.0,
-            "available_seats": 2,
-            "distance_km": 100.0,
-        }],
-    )
-
-    response = client.post(
-        "/api/v1/france/carpool/book",
-        json={
-            "ride_id": "ride-too-cheap",
-            "seats_booked": 1,
-            "passenger_name": "Jean Dupont",
-            "passenger_phone": "+33612345678",
-        },
-        headers={**auth_headers, "Idempotency-Key": "minimum-advance-001"},
-    )
-    assert response.status_code == 400
-    assert "5,00" in response.json()["detail"]
-    mock_inner.post.assert_not_called()
+    with patch.object(settings, "FRANCE_PAYMENTS_ENABLED", True):
+        response = client.post(
+            "/api/v1/france/carpool/book",
+            json=payload,
+            headers={**auth_headers, "Idempotency-Key": "legacy-advance-blocked-001"},
+        )
+    assert response.status_code == 503
+    assert "paiement intégral" in response.json()["detail"]
+    mock_get_stripe_client.assert_not_called()
+    mock_client_cls.assert_not_called()
 
 
 # ==============================================================================
@@ -675,8 +545,24 @@ def test_taxi_booking_prohibited_for_french_phone(client):
     assert "L3132-1" in response.json()["detail"]
 
 
-@pytest.mark.parametrize("stripe_status, expected_status", [("succeeded", 200), ("processing", 400), ("missing", 400)])
 @patch("backend.app.routers.france_carpool._get_stripe_client")
+@patch("backend.app.routers.france_carpool.httpx.Client")
+def test_confirm_france_payment_stays_blocked_until_full_charge_connect(
+    mock_client_cls, mock_get_stripe_client, client, auth_headers
+):
+    """Client confirmation must not read Stripe or mutate booking state on the retired flow."""
+    with patch.object(settings, "FRANCE_PAYMENTS_ENABLED", True):
+        response = client.post(
+            "/api/v1/france/carpool/confirm-payment",
+            json={"booking_id": "book-legacy", "payment_intent_id": "pi_legacy"},
+            headers=auth_headers,
+        )
+    assert response.status_code == 503
+    assert "paiement intégral" in response.json()["detail"]
+    mock_get_stripe_client.assert_not_called()
+    mock_client_cls.assert_not_called()
+
+
 @patch("backend.app.routers.france_carpool.httpx.Client")
 def test_confirm_france_payment_synchronous(
     mock_client_cls, mock_get_stripe_client, client, auth_headers, stripe_status, expected_status
