@@ -35,6 +35,7 @@ FORWARD_MIGRATIONS = (
     ROOT / "supabase/migrations/20261126113000_restore_participant_ride_visibility.sql",
     ROOT / "supabase/migrations/20261205173627_yana_revoke_unneeded_anon_grants.sql",
     ROOT / "supabase/migrations/20261205173720_yana_revoke_public_function_execute.sql",
+    ROOT / "supabase/migrations/20261205175203_yana_remove_global_public_function_default.sql",
 )
 
 ADMIN_DSN = os.environ.get(
