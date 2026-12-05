@@ -1,0 +1,51 @@
+name: India Google Places Live Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_billable_requests:
+        description: "Confirm up to 240 billable Google Places API requests"
+        required: true
+        type: choice
+        default: "no"
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: india-google-places-live-benchmark
+  cancel-in-progress: false
+
+jobs:
+  live-benchmark:
+    if: ${{ inputs.confirm_billable_requests == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Google Places credential
+        env:
+          GOOGLE_MAPS_SERVER_KEY: ${{ secrets.GOOGLE_MAPS_SERVER_KEY }}
+        run: |
+          if [ -z "$GOOGLE_MAPS_SERVER_KEY" ]; then
+            echo "::error::Add GOOGLE_MAPS_SERVER_KEY as a repository Actions secret before running the live benchmark."
+            exit 1
+          fi
+
+      - name: Run 120-location live benchmark
+        env:
+          GOOGLE_MAPS_SERVER_KEY: ${{ secrets.GOOGLE_MAPS_SERVER_KEY }}
+          INDIA_BENCHMARK_APPROVED: "yes"
+        run: node scripts/check-google-india.mjs --live
