@@ -225,4 +225,5 @@ jobs:
         run: |
           PGPASSWORD=nexora_ci_password createdb --host=localhost --username=nexora nexora_canonical_fresh
           python scripts/canonical_fresh_install.py
+          python scripts/production_alignment_smoke.py
 

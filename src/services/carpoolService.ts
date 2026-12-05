@@ -222,7 +222,7 @@ export class CarpoolService {
       const maxAllowed = Math.round(distanceKm * 0.20 * 100) / 100;
       if (input.pricePerSeat > maxAllowed) {
         throw new Error(
-          `Le prix par place (${input.pricePerSeat.toFixed(2)} €) dépasse le plafond légal de partage de frais (Code des transports L3132-1). Le maximum autorisé pour ce trajet de ${Math.round(distanceKm)} km est de ${maxAllowed.toFixed(2)} €.`
+          `Le prix par place (${input.pricePerSeat.toFixed(2)} €) dépasse le plafond de partage de frais configuré par YANA. Le maximum autorisé pour ce trajet de ${Math.round(distanceKm)} km est de ${maxAllowed.toFixed(2)} €.`
         );
       }
     }

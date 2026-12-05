@@ -105,7 +105,7 @@ def calculate_france_amounts(
 @router.post(
     "/check-price-cap",
     response_model=FrancePriceCapCheckResponse,
-    summary="Validate carpool price against French legal cost-sharing cap",
+    summary="Validate carpool price against YANA configured cost-sharing cap",
 )
 def check_price_cap(payload: FrancePriceCapCheckRequest):
     """Enforces Code des transports L3132-1: Price per seat cannot exceed distance * 0.20 EUR/km."""
@@ -115,7 +115,7 @@ def check_price_cap(payload: FrancePriceCapCheckRequest):
     error_msg = None
     if not is_valid:
         error_msg = (
-            f"Le prix par place ({payload.price_per_seat:.2f} €) dépasse le plafond légal de partage de frais "
+            f"Le prix par place ({payload.price_per_seat:.2f} €) dépasse le plafond de partage de frais configuré par YANA "
             f"(Code des transports L3132-1). Pour ce trajet de {payload.distance_km:.1f} km, le montant maximum "
             f"autorisé est de {max_price:.2f} € par passager."
         )
@@ -200,7 +200,7 @@ def book_france_carpool(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond légal "
+                f"Le prix par place ({price_per_seat:.2f} €) dépasse le plafond configuré par YANA "
                 f"de partage de frais ({max_allowed_price:.2f} € maximum)."
             ),
         )
@@ -253,9 +253,10 @@ def book_france_carpool(
                 detail="Erreur lors de l'initialisation du paiement sécurisé Stripe.",
             ) from e
     else:
-        # Mock client secret for dev/testing when no Stripe API key is provided
-        stripe_intent_id = f"pi_mock_{datetime.now(UTC).timestamp()}"
-        stripe_client_secret = f"{stripe_intent_id}_secret_test"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payment provider is not configured. No booking was created.",
+        )
 
     # 3. Atomic database hold. The RPC locks the ride row, creates the hold and
     # decrements seats in one transaction. It is service-role-only in the migration.
@@ -454,8 +455,6 @@ def confirm_france_payment(
                 )
         except Exception as e:
             logger.error("Failed to retrieve Stripe PaymentIntent %s: %s", stripe_intent_id, e)
-    elif settings.ENVIRONMENT in {"development", "test"} and not stripe_client:
-        is_paid = bool(stripe_intent_id and stripe_intent_id.startswith("pi_mock_"))
 
     if not is_paid:
         raise HTTPException(

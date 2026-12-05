@@ -33,7 +33,7 @@ jobs:
         run: node scripts/security-check.js --source --client-env
 
       - name: Redacted historical exposure audit
-        if: github.head_ref == 'codex/phase7-privacy-release' || github.head_ref == 'codex/phase7-integrated-release'
+        if: github.event_name == 'pull_request' || github.ref_name == 'main'
         run: |
           python3 scripts/test-phase7-history-audit.py
           python3 scripts/phase7-history-audit.py

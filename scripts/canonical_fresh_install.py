@@ -63,6 +63,11 @@ def main() -> None:
         "20261126110000_guard_ride_market_ownership.sql",
         "20261126113000_restore_participant_ride_visibility.sql",
         "20261126190621_legacy_booking_least_privilege.sql",
+        "20261128194645_yana_launch_schema_and_consent_gates.sql",
+        "20261128194748_yana_restrict_legacy_booking_rpcs.sql",
+        "20261128194957_yana_advisor_and_legal_record_hardening.sql",
+        "20261128195145_yana_align_india_booking_and_contact_rpcs.sql",
+        "20261129080000_guard_india_booking_retry_payload_and_departure.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]
@@ -95,7 +100,7 @@ def main() -> None:
                     body = "\n".join(line for i, line in enumerate(lines) if i not in remove)
                 else:
                     assert not boundaries, f"Unexpected transaction wrapper: {stage.name}"
-                if stage.name == names[-1]:
+                if stage.name == "20261126190621_legacy_booking_least_privilege.sql":
                     cursor.execute("select has_table_privilege(\'service_role\',\'public.bookings\',\'INSERT\'), "
                                    "has_table_privilege(\'service_role\',\'public.bookings\',\'UPDATE\')")
                     service_before = cursor.fetchone()
@@ -151,6 +156,27 @@ def main() -> None:
                 "and has_table_privilege(role_name,c.oid,privilege)"
             )
             assert cursor.fetchone()[0] == 0, "Unexpected table maintenance privileges"
+            # Launch migrations must retain restricted legacy RPCs and consent writes.
+            for signature in (
+                "public.book_ride_seats(uuid,uuid,integer,numeric,text,text)",
+                "public.cancel_booking(uuid,uuid)",
+                "public.sweep_expired_payment_holds()",
+            ):
+                for role in ("anon", "authenticated"):
+                    cursor.execute("select has_function_privilege(%s,%s,'EXECUTE')", (role, signature))
+                    assert not cursor.fetchone()[0], f"Legacy RPC exposed: {signature} {role}"
+                cursor.execute("select has_function_privilege('service_role',%s,'EXECUTE')", (signature,))
+                assert cursor.fetchone()[0], f"Service RPC unavailable: {signature}"
+            for table, privileges in (
+                ("legal_documents", ("INSERT", "UPDATE", "DELETE")),
+                ("driver_consents", ("UPDATE", "DELETE")),
+            ):
+                for privilege in privileges:
+                    cursor.execute("select has_table_privilege('authenticated',%s,%s)",
+                                   (f"public.{table}", privilege))
+                    assert not cursor.fetchone()[0], f"Protected legal write: {table} {privilege}"
+            cursor.execute("select nexora_security.has_current_driver_consents('IN'), nexora_security.has_current_driver_consents('FR')")
+            assert cursor.fetchone() == (False, False), "Missing identity must not satisfy consent"
             cursor.execute("select gen_random_uuid(), gen_random_uuid(), gen_random_uuid()")
             driver, passenger, stranger = cursor.fetchone()
             for identity in (driver, passenger, stranger):
@@ -168,11 +194,29 @@ def main() -> None:
                 "values (%s,%s,100,'CI-LEGACY-BOOKING','0000') returning id", (ride, passenger)
             )
             booking = cursor.fetchone()[0]
+            cursor.execute("update auth.users set phone='+919999999991',phone_confirmed_at=now() where id=%s", (passenger,))
+            cursor.execute("insert into public.carpool_bookings (ride_id,user_id,booking_code,boarding_pin,passenger_name,passenger_phone,seats_booked,total_amount,idempotency_key,payment_status) values (%s,%s,'CI-RETRY','0000','Synthetic CI identity','+919999999991',1,100,'ci-retry','free_community') returning id", (ride, passenger))
+            retry_booking = cursor.fetchone()[0]
+            cursor.execute("update public.rides set departure_date=current_date-1 where id=%s", (ride,))
             cursor.execute("set local role authenticated")
             for identity, expected in ((driver, 1), (passenger, 1), (stranger, 0)):
                 cursor.execute("select set_config('request.jwt.claim.sub',%s,true)", (identity,))
                 cursor.execute("select count(*) from public.bookings where id=%s", (booking,))
                 assert cursor.fetchone()[0] == expected, "Legacy booking participant visibility failed"
+            cursor.execute("select set_config('request.jwt.claim.sub',%s,true)", (passenger,))
+            cursor.execute("select id from public.book_india_community_seats(%s,1,'Synthetic CI identity','+919999999991','ci-retry')", (ride,))
+            assert cursor.fetchone()[0] == retry_booking, "Identical retry must return original booking"
+            for seats, key, reason in ((2, 'ci-retry', 'Idempotency key'), (1, 'ci-new', 'already departed')):
+                cursor.execute("savepoint expected_denial")
+                try:
+                    cursor.execute("select public.book_india_community_seats(%s,%s,'Synthetic CI identity','+919999999991',%s)", (ride, seats, key))
+                except psycopg2.Error as exc:
+                    assert exc.pgcode == 'P0001' and reason in str(exc), "Unexpected denial reason"
+                    cursor.execute("rollback to savepoint expected_denial")
+                else:
+                    raise AssertionError("Unsafe booking request accepted")
+                finally:
+                    cursor.execute("release savepoint expected_denial")
             cursor.execute("reset role")
             print("PASS legacy_booking_least_privilege (isolated; not deployed)")
             connection.rollback()
