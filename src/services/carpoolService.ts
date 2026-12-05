@@ -242,7 +242,7 @@ export class CarpoolService {
     let platformSafetyFee = 0;
 
     if (isFrance) {
-      platformCommission = Math.round(price * 0.10 * 100) / 100; // 10% Advance fee
+      platformCommission = Math.round(price * 0.10 * 100) / 100; // Proposed platform fee; not collected while France is disabled
       driverPayout = Math.round((price - platformCommission) * 100) / 100; // 90% direct to driver
       platformSafetyFee = platformCommission;
     } else {
@@ -403,11 +403,13 @@ export class CarpoolService {
       throw new Error('Carpool ride not found');
     }
 
-    if (targetRide.availableSeats < seatsCount) {
-      throw new Error(`Seulement ${targetRide.availableSeats} place(s) disponible(s).`);
+    const isFrance = targetRide.country === 'FR' || targetRide.currency === 'EUR';
+    if (isFrance) {
+      throw new Error(
+        'Les réservations en France sont temporairement indisponibles jusqu’à l’activation du paiement intégral sécurisé Stripe Connect.'
+      );
     }
 
-    const isFrance = targetRide.country === 'FR' || targetRide.currency === 'EUR';
     const authenticatedUser = await authService.getCurrentUser();
     const effectiveUserId = userId || authenticatedUser?.id;
     if (!effectiveUserId || !authenticatedUser) {
@@ -428,117 +430,42 @@ export class CarpoolService {
       rideId,
       seatsCount
     );
-    let totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
+    const totalAmount = roundToCents(targetRide.pricePerSeat * seatsCount);
 
-    let advanceAmountPaid = 0;
-    let remainingAmountDue = totalAmount;
-    let platformCommission = 0;
-    let driverPayout = totalAmount;
-    let bookingStatus: CarpoolTicket['status'] = 'confirmed';
-    let stripeClientSecret: string | undefined;
-    let stripePaymentIntentId: string | undefined;
-    let stripeCheckoutUrl: string | undefined;
-    let expiresAt: string | undefined;
-
-    let bookingCode: string | undefined;
-    let boardingPin: string | undefined;
-    let bookingId: string | undefined;
-
-    if (isFrance) {
-      // 10% advance platform fee, 90% balance to driver in person
-      advanceAmountPaid = roundToCents(totalAmount * 0.10);
-      remainingAmountDue = roundToCents(totalAmount - advanceAmountPaid);
-      platformCommission = advanceAmountPaid;
-      driverPayout = remainingAmountDue;
-      bookingStatus = 'pending_payment'; // Held pending Stripe payment confirmation
-
-      // The server is the sole source of France payment-hold state.
-      const authToken = await CarpoolService.getAuthToken();
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
-      if (!backendUrl || !authToken) {
-        throw new Error('Le service de paiement France n’est pas configuré.');
-      }
-      try {
-        const res = await fetch(`${backendUrl}/api/v1/france/carpool/book`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-            'Idempotency-Key': bookingIdempotency.value,
-          },
-          body: JSON.stringify({
-            ride_id: rideId,
-            seats_booked: seatsCount,
-            passenger_name: passengerName,
-            passenger_phone: passengerPhone,
-          }),
-        });
-
-        const json = await res.json();
-        if (!res.ok || !json.booking_id || !json.booking_code || !json.boarding_pin) {
-          throw new Error(json.detail || 'La réservation France n’a pas été confirmée par le serveur.');
-        }
-        stripeClientSecret = json.stripe_client_secret;
-        stripePaymentIntentId = json.stripe_payment_intent_id;
-        stripeCheckoutUrl = json.stripe_checkout_url;
-        bookingId = json.booking_id;
-        bookingCode = json.booking_code;
-        boardingPin = json.boarding_pin;
-        expiresAt = json.expires_at;
-      } catch (error: any) {
-        throw new Error(error?.message || 'Impossible de créer une réservation France sécurisée.');
-      }
-    } else {
-      if (!isSupabaseConfigured()) {
-        throw new Error('Le service de réservation Inde n’est pas configuré.');
-      }
-      const persisted = await dbService.createBooking({
-        rideId,
-        userId: effectiveUserId,
-        bookingCode: '',
-        boardingPin: '',
-        passengerName,
-        passengerPhone,
-        seatsBooked: seatsCount,
-        totalAmount,
-        status: 'confirmed',
-      }, bookingIdempotency.value);
-      totalAmount = persisted.totalAmount;
-      remainingAmountDue = totalAmount;
-      driverPayout = totalAmount;
-      bookingStatus = persisted.status;
-      bookingId = persisted.id;
-      bookingCode = persisted.bookingCode;
-      boardingPin = persisted.boardingPin;
+    if (!isSupabaseConfigured()) {
+      throw new Error('Le service de réservation Inde n’est pas configuré.');
     }
 
-    if (!bookingId || !bookingCode || !boardingPin) {
-      throw new Error('Le serveur n’a pas confirmé la réservation.');
-    }
+    const persisted = await dbService.createBooking({
+      rideId,
+      userId: effectiveUserId,
+      bookingCode: '',
+      boardingPin: '',
+      passengerName,
+      passengerPhone,
+      seatsBooked: seatsCount,
+      totalAmount,
+      status: 'confirmed',
+    }, bookingIdempotency.value);
 
     const ticket: CarpoolTicket = {
-      bookingId,
-      bookingCode,
-      boardingPin,
+      bookingId: persisted.id,
+      bookingCode: persisted.bookingCode,
+      boardingPin: persisted.boardingPin,
       rideId,
       passengerId: effectiveUserId,
       passengerName,
       passengerPhone,
       seatsBooked: seatsCount,
-      totalAmount,
+      totalAmount: persisted.totalAmount,
       currency: targetRide.currency,
       country: targetRide.country,
-      status: bookingStatus,
-      paymentType: isFrance ? 'advance_10_percent' : undefined,
-      paymentStatus: isFrance ? 'unpaid' : 'free_community',
-      advanceAmountPaid,
-      remainingAmountDue,
-      platformCommission,
-      driverPayout,
-      stripePaymentIntentId,
-      stripeClientSecret,
-      stripeCheckoutUrl,
-      expiresAt,
+      status: persisted.status,
+      paymentStatus: 'free_community',
+      advanceAmountPaid: 0,
+      remainingAmountDue: persisted.totalAmount,
+      platformCommission: 0,
+      driverPayout: persisted.totalAmount,
       bookedAt: new Date().toISOString(),
       // Do not leak boarding credentials to an unaffiliated QR-code generator.
       qrCodeUrl: '',
@@ -722,7 +649,7 @@ function mapServerRide(raw: any): CarpoolRide {
   let driverPayout: number | undefined;
 
   if (isFrance) {
-    // France Model: 10% Advance service fee, 90% direct to driver in person
+    // Proposed France split: 10% platform fee and 90% driver allocation after trip completion
     platformCommission = Math.round(price * 0.10 * 100) / 100;
     driverPayout = Math.round((price - platformCommission) * 100) / 100;
     platformSafetyFee = platformCommission;
