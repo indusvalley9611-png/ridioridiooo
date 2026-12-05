@@ -279,7 +279,7 @@ def main() -> None:
         execute(connection, "create table public.smoke_future_anon_guard (id integer)")
         execute(connection, "alter table public.smoke_future_anon_guard enable row level security")
         execute(connection, "create sequence public.smoke_future_anon_sequence")
-        execute(connection, "create function public.smoke_future_anon_function() returns integer language sql as $ select 1 $")
+        execute(connection, "create function public.smoke_future_anon_function() returns integer language sql as 'select 1'")
         execute(connection, "reset role")
         for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
             assert execute(connection, "select has_table_privilege('anon','public.smoke_future_anon_guard',%s)", privilege) == [(False,)], privilege
