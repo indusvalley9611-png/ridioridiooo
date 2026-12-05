@@ -435,7 +435,7 @@ export default function ProfileScreen() {
         {/* ── 2. VERIFICATION CARD (HIGHEST PRIORITY ACTION) ── */}
         {authUser && <VerificationCard
           country={market}
-          hasPhone={!!displayPhone}
+          hasPhone={Boolean(authUser.isPhoneVerified)}
           hasDl={hasDl}
           hasAadhaar={hasAadhaar}
           onStartStep={(stepId) => {
