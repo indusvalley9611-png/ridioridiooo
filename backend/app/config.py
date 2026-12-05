@@ -186,6 +186,34 @@ class Settings(BaseSettings):
                 if not valid_db:
                     errors.append("Staging requires the staging PostgreSQL session connection with TLS.")
 
+            if self.ENVIRONMENT == "production":
+                production_ref = "lfwxqepehebkzsnrdfkw"
+                if self.SUPABASE_URL.rstrip("/") != f"https://{production_ref}.supabase.co":
+                    errors.append("Production requires the production Supabase URL.")
+                try:
+                    db_url = make_url(self.DATABASE_URL)
+                    direct = (
+                        db_url.host == f"db.{production_ref}.supabase.co"
+                        and db_url.username == "postgres"
+                    )
+                    pooler = (
+                        db_url.host == "aws-0-ap-south-1.pooler.supabase.com"
+                        and db_url.username == f"postgres.{production_ref}"
+                    )
+                    valid_db = (
+                        db_url.drivername == "postgresql+psycopg2"
+                        and set(db_url.query) == {"sslmode"}
+                        and (direct or pooler)
+                        and db_url.port == 5432
+                        and db_url.database == "postgres"
+                        and bool(db_url.password)
+                        and db_url.query.get("sslmode") in {"require", "verify-ca", "verify-full"}
+                    )
+                except Exception:
+                    valid_db = False
+                if not valid_db:
+                    errors.append("Production requires the production PostgreSQL session connection with TLS.")
+
             if self.ENVIRONMENT == "production" and self.STAGING_SMS_DISABLED:
                 errors.append("STAGING_SMS_DISABLED is not permitted in production.")
 
