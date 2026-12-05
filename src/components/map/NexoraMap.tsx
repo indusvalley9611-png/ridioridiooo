@@ -1,13 +1,13 @@
 /**
  * NEXORA RIDE — Interactive Map Component
  *
- * Uses react-native-maps when a Google Maps API key is configured.
- * Falls back to a styled placeholder when no key is available.
+ * Uses the platform-native map provider: Google Maps on Android and Apple Maps on iOS.
+ * SmartMap checks Android's build-time key and shows an explicit fallback when it is absent.
  */
 
 import React, { useRef, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE, Region } from 'react-native-maps';
+import MapView, { Marker, Polyline, Region } from 'react-native-maps';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import type { LatLng, RouteInfo } from '@/models/types';
@@ -100,7 +100,6 @@ export const NexoraMap: React.FC<NexoraMapProps> = ({
       <MapView
         ref={mapRef}
         style={styles.map}
-        provider={PROVIDER_GOOGLE}
         initialRegion={
           pickup
             ? { ...pickup, latitudeDelta: 0.02, longitudeDelta: 0.02 }
