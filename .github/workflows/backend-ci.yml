@@ -54,6 +54,24 @@ jobs:
       - name: Build backend container (no push)
         run: docker build --file Dockerfile --tag nexora-ride-ci:${{ github.sha }} .
 
+      - name: Verify Render containers reject development-mode fallback
+        run: |
+          set -euo pipefail
+          image="nexora-ride-ci:${GITHUB_SHA}"
+          if docker run --rm -e RENDER=true "$image"; then
+            echo "Render image unexpectedly accepted a missing ENVIRONMENT."
+            exit 1
+          fi
+          if docker run --rm -e RENDER=true -e ENVIRONMENT=development "$image"; then
+            echo "Render image unexpectedly accepted development mode."
+            exit 1
+          fi
+          if docker run --rm -e RENDER=true -e ENVIRONMENT=production "$image"; then
+            echo "Render image unexpectedly accepted incomplete production configuration."
+            exit 1
+          fi
+          echo "PASS Render image fails closed for missing, development, and incomplete production configuration"
+
       - name: Run Alembic migrations on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg2://nexora:nexora_ci_password@localhost:5432/nexora_test
