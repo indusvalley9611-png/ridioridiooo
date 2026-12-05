@@ -25,6 +25,8 @@ Production-grade, security-hardened backend service for the **NEXORA RIDE** urba
      - `DEBUG` is true
      - `DATABASE_URL` uses SQLite (PostgreSQL is required)
      - `SUPABASE_URL` does not start with `https://`
+     - production `SUPABASE_URL` and TLS `DATABASE_URL` must both target `lfwxqepehebkzsnrdfkw` (direct PostgreSQL or the Mumbai session pooler)
+     - Render must explicitly set `ENVIRONMENT=staging` or `ENVIRONMENT=production`; the container refuses to fall back to development mode on Render
      - `SUPABASE_SERVICE_ROLE_KEY` is missing
      - `CORS_ORIGINS` contains `*` or is empty
      - `ALLOWED_HOSTS` contains `*`

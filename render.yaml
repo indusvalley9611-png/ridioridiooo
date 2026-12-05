@@ -13,7 +13,7 @@ services:
     plan: free
     autoDeploy: true
     branch: main
-    healthCheckPath: /health
+    healthCheckPath: /ready
     envVars:
       - key: ENVIRONMENT
         value: production
