@@ -78,7 +78,7 @@ export interface PassengerBooking {
   seatsBooked: number;
   boardingPin: string; // 4-digit secure boarding verification PIN
   bookedAt: string;
-  paymentType?: 'full' | 'advance_10_percent';
+  paymentType?: 'full' | 'advance_10_percent' | 'full_charge_10_percent';
   bookingPriority?: 1 | 2; // 1 = Provisional (10% advance), 2 = Guaranteed Full (100%)
   status?: 'confirmed' | 'provisional' | 'bumped' | 'cancelled';
   advanceAmount?: number;
@@ -149,8 +149,8 @@ export interface CarpoolTicket {
   paymentType?: 'full' | 'advance_10_percent';
   paymentStatus?: 'unpaid' | 'paid' | 'refunded' | 'non_refundable' | 'free_community';
   bookingPriority?: 1 | 2; // Legacy fallback
-  advanceAmountPaid?: number; // 10% advance paid online
-  remainingAmountDue?: number; // 90% due directly to driver
+  advanceAmountPaid?: number; // Legacy 10% advance amount for historical tickets
+  remainingAmountDue?: number; // Legacy remaining balance for historical tickets
   platformCommission?: number; // 10%
   driverPayout?: number; // 90%
   stripePaymentIntentId?: string;
