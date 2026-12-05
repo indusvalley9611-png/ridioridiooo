@@ -10,7 +10,12 @@
 
 ## Maps
 
+- Current location search runtime uses Photon/OpenStreetMap for India, India Post PIN lookup, and the French BAN address service plus Photon for French POIs. The Google Places client currently exists for a benchmark script; it is not wired into the runtime search screen.
+- The India 120-location benchmark manifest is a candidate test set. Its offline contract test is not a live accuracy score. A live 95% result has not been measured.
+- No dedicated owner-managed India Photon endpoint or Google Places server key is currently configured. Public geocoding/routing endpoints do not provide a production SLA; secure a managed provider/host before scaling.
+
 - iOS uses the platform-native Apple Maps provider.
+- Web map display uses Leaflet with OpenStreetMap tiles.
 - Android uses the platform-native Google Maps provider.
 - Android shows an explicit setup fallback instead of silently rendering a blank map when the build has no Google Maps key.
 - Set `GOOGLE_MAPS_ANDROID_API_KEY` as a sensitive environment variable in the EAS production build environment. Do not put it in GitHub, app.json, chat, or an `EXPO_PUBLIC_` variable.
