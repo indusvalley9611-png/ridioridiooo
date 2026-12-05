@@ -146,7 +146,7 @@ export interface CarpoolTicket {
   currency: 'INR' | 'EUR';
   country?: 'IN' | 'FR';
   status: 'pending_payment' | 'confirmed' | 'provisional' | 'bumped' | 'boarded' | 'completed' | 'cancelled';
-  paymentType?: 'full' | 'advance_10_percent';
+  paymentType?: 'full' | 'advance_10_percent' | 'full_charge_10_percent';
   paymentStatus?: 'unpaid' | 'paid' | 'refunded' | 'non_refundable' | 'free_community';
   bookingPriority?: 1 | 2; // Legacy fallback
   advanceAmountPaid?: number; // Legacy 10% advance amount for historical tickets
