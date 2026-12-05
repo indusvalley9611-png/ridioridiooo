@@ -10,6 +10,7 @@ import type { RoutingProvider, RouteInfo, LatLng } from '@/models/types';
 
 /** Average city speeds in km/h for Indian peak conditions */
 const AVG_SPEED_KMH = 24;
+const OSRM_BASE_URL = (process.env.EXPO_PUBLIC_OSRM_BASE_URL?.trim() || 'https://router.project-osrm.org').replace(/\/+$/, '');
 
 export class RealRoadRoutingProvider implements RoutingProvider {
   readonly isDemo = false;
@@ -17,7 +18,7 @@ export class RealRoadRoutingProvider implements RoutingProvider {
   async getRoute(origin: LatLng, destination: LatLng): Promise<RouteInfo> {
     try {
       // Query real road network from OSRM
-      const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
+      const url = `${OSRM_BASE_URL}/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
 
