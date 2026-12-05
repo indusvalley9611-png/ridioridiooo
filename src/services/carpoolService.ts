@@ -3,10 +3,10 @@
  *
  * Rules:
  * 1. Single Source of Truth: Supabase tables (rides, carpool_bookings). AsyncStorage only caches.
- * 2. France: Code des transports L3132-1 cost-sharing carpool only (<= 0.20 EUR/km).
- *    - Passenger pays 10% advance online upon booking (NEXORA service fee).
- *    - Remaining 90% is paid directly to driver in person after the ride.
- *    - No 100% full online payment option, no priority bump, no local booking credits.
+ * 2. France: proposed full-charge marketplace model, subject to French legal/accounting approval.
+ *    - Proposed: customer pays the full amount through Nexora; the platform retains 10%.
+ *    - Proposed: 90% is transferred to the driver after trip completion and refund/dispute checks.
+ *    - New France publishing and bookings remain disabled until legal and Stripe Connect gates pass.
  * 3. India: 100% Free Community Cost-Sharing (0% fee, no advance payment).
  * 4. Zero fake ratings: hide ratings until a real review exists.
  */
@@ -418,12 +418,9 @@ export class CarpoolService {
     if (!effectiveUserId || !authenticatedUser) {
       throw new Error('Connectez-vous avant de réserver une place.');
     }
-    if (isFrance && !authenticatedUser.isPhoneVerified) {
-      throw new Error('France bookings require a verified mobile number.');
-    }
     const contact = authenticatedUser.contactPhone;
-    if (!contact || !/^\+(91[6-9]\d{9}|33[67]\d{8})$/.test(contact) || passengerPhone !== contact) {
-      throw new Error('Save a valid mobile contact number before booking.');
+    if (!contact || !/^\+91[6-9]\d{9}$/.test(contact) || passengerPhone !== contact) {
+      throw new Error('Save a valid Indian mobile contact number before booking.');
     }
     if (userId && userId !== authenticatedUser.id) {
       throw new Error('Le compte de réservation ne correspond pas à la session active.');
