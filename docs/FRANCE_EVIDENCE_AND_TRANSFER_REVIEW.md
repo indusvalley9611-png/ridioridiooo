@@ -14,7 +14,10 @@ Status: internal engineering record and legal-review brief. NOT approved terms, 
 - Confirm actual hosting regions, subprocessors, access locations, retention and data routes for all services, including backend hosting, Stripe, OTP, routing and monitoring. Do not assume provider contracts cover this specific operator.
 - CNIL references: https://www.cnil.fr/fr/transferts-de-donnees-hors-ue-le-cadre-general-prevu-par-le-rgpd ; https://www.cnil.fr/fr/analyse-dimpact-des-transferts-des-donnees-la-cnil-publie-la-version-finale-de-son-guide-aitd.
 - Determine controller/processor roles, actual recipient countries, adequacy decisions or applicable transfer safeguards; where required, conclude SCCs and complete transfer impact assessment with supplementary measures. No approval or signed contract evidenced.
-- Production privacy request table was absent. Staging queue migration 20261205131428 applied and rollback-only tests passed: own submission/read; cross-user submission/read denied; client completion/update denied; anonymous read/insert denied.
+- Production `public.privacy_requests` was created by migration `20261205132139_yana_privacy_request_queue`. Live SQL verification confirmed owner-only authenticated read/submit policies, no anonymous SELECT/INSERT, no authenticated UPDATE, and service-role UPDATE. This is an intake queue only; it does not prove that export or erasure is completed.
+- Production `public.legal_documents` currently contains zero records, so no India or France agreement is active or approved in the production database.
+- Production `nexora_backend` schema and Alembic version table are absent; the Render backend database connection and migrations remain incomplete.
+- The Supabase organisation is on the Free plan; leaked-password protection is disabled and requires Pro or above.
 - Request acknowledgement is not erasure. Pending: case handling, verified identity where needed, statutory response deadlines, export completeness, retention schedule, secure deletion, processor coordination, evidence and incident response.
 
 ## French tax/accounting review
