@@ -25,7 +25,10 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
       firstSegment === 'onboarding' ||
       firstSegment === 'welcome' ||
       firstSegment === 'location-search' ||
-      firstSegment === 'carpool-results';
+      firstSegment === 'carpool-results' ||
+      firstSegment === 'support' ||
+      firstSegment === 'privacy-policy' ||
+      firstSegment === 'terms-of-service';
 
     // Tabs are fully explorable by guests without bounce-back loops.
     // Each tab provides contextual guest-friendly state and sign-in prompts.
@@ -192,6 +195,9 @@ export default function RootLayout() {
                   <Stack.Screen name="carpool-results" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
                   <Stack.Screen name="carpool-detail" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
                   <Stack.Screen name="carpool-ticket" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
+                  <Stack.Screen name="support" options={{ headerShown: false }} />
+                  <Stack.Screen name="privacy-policy" options={{ headerShown: false }} />
+                  <Stack.Screen name="terms-of-service" options={{ headerShown: false }} />
                   <Stack.Screen name="chat" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
                 </Stack>
               </RouteGuard>

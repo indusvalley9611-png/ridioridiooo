@@ -611,14 +611,19 @@ export default function ProfileScreen() {
             iconColor="#475569"
             title={isFrance ? 'Centre d’aide' : 'Help & Support Centre'}
             subtitle={isFrance ? 'Assistance indisponible pour le moment. En cas d’urgence, appelez le 112.' : 'Support channels are not yet staffed. For emergencies, call 112.'}
-            showChevron={false}
+            onPress={() => router.push({ pathname: '/support', params: { country: market } })}
           />
+
+          <View style={styles.rowDivider} />
+          <SettingsRow icon="document-text-outline" iconBg="#F1F5F9" iconColor="#475569" title={isFrance ? 'Politique de confidentialité' : 'Privacy policy'} onPress={() => router.push({ pathname: '/privacy-policy', params: { country: market } })} />
+          <View style={styles.rowDivider} />
+          <SettingsRow icon="document-lock-outline" iconBg="#F1F5F9" iconColor="#475569" title={isFrance ? 'Conditions d’utilisation' : 'Terms of service'} onPress={() => router.push({ pathname: '/terms-of-service', params: { country: market } })} />
 
           {/* Quick Support Action Chips */}
           <View style={styles.supportChipsRow}>
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => Alert.alert('Support Chat', 'Live support chat is not available yet.')}
+              onPress={() => router.push({ pathname: '/support', params: { country: market } })}
               activeOpacity={0.8}
             >
               <Ionicons name="chatbubble-ellipses-outline" size={14} color="#0D9488" />
@@ -627,7 +632,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => Alert.alert('FAQs', 'Common questions on luggage, co-riders, and pricing.')}
+              onPress={() => router.push({ pathname: '/support', params: { country: market } })}
               activeOpacity={0.8}
             >
               <Ionicons name="document-text-outline" size={14} color="#0D9488" />
@@ -645,7 +650,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.supportChip}
-              onPress={() => Alert.alert('Report Issue', 'In-app issue submission is not available yet. For emergencies, call 112 directly.')}
+              onPress={() => router.push({ pathname: '/support', params: { country: market } })}
               activeOpacity={0.8}
             >
               <Ionicons name="flag-outline" size={14} color="#EF4444" />
