@@ -11,8 +11,8 @@ os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["SUPABASE_URL"] = "https://test.supabase.co"
 os.environ["SUPABASE_JWT_SECRET"] = "super-secret-jwt-key-for-test-suites-32-chars-long"
 os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-service-role-key-for-admin-tests"
-# Monetary endpoints are exercised only in the isolated test process. Production
-# configuration rejects this flag so a test value cannot activate live payments.
+# Keep this true in tests to prove the retired legacy route remains blocked even
+# when a feature flag is accidentally enabled. Production also rejects the flag.
 os.environ["FRANCE_PAYMENTS_ENABLED"] = "true"
 
 # Ensure project root is on sys.path
