@@ -2,8 +2,8 @@
 
 Validates:
 1. Distance-based price cap enforcement (max 0.20 EUR/km)
-2. Exact cents advance mathematics (10% advance, 90% in-person payout)
-3. Stripe PaymentIntent generation for 10% advance only
+2. Legacy 10% advance arithmetic retained only for historical compatibility
+3. The legacy booking/confirmation routes cannot create or confirm new charges
 4. Webhook signature verification and event idempotency
 5. 15-minute hold expiry and seat sweep
 6. Refund policies (>= 24h, < 24h, driver cancellation)
