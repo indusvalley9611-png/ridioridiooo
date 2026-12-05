@@ -44,7 +44,7 @@ import {
   validateVehicleRC,
   validateNationalId,
 } from '@/services/kycService';
-import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreementText } from '@/services/legalService';
+import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreementText, driverTruthDeclarationText, driverLicenceInsuranceDeclarationText } from '@/services/legalService';
 import { adminService } from '@/services/adminService';
 import { privacyService } from '@/services/privacyService';
 import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
@@ -1139,7 +1139,7 @@ export default function DriverVerificationScreen() {
                     {declarationTruth && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    {isFrance ? 'Je certifie que les informations et justificatifs fournis sont exacts et me concernent. Je comprends que toute fausse déclaration peut entraîner un refus ou une suspension définitive.' : 'I confirm that all the information and documents I have provided are true, accurate, and belong to me. I understand that false information may lead to rejection or permanent suspension.'}
+                    {driverTruthDeclarationText(selectedCountry)}
                   </Text>
                 </TouchableOpacity>
 
@@ -1174,7 +1174,7 @@ export default function DriverVerificationScreen() {
                     {declarationLicenceInsurance && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
                   </View>
                   <Text style={styles.checkboxText}>
-                    {isFrance ? 'Je confirme disposer d’un permis valable en France, d’une assurance adaptée et du contrôle technique requis, le cas échéant.' : 'I confirm I hold a valid Indian Driving Licence and valid Vehicle Insurance as required under the Motor Vehicles Act, 1988.'}
+                    {driverLicenceInsuranceDeclarationText(selectedCountry)}
                   </Text>
                 </TouchableOpacity>
               </View>
