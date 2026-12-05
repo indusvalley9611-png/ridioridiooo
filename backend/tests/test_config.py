@@ -180,6 +180,7 @@ def test_production_valid_configuration():
     )
     assert s.is_production is True
     assert s.is_development is False
+    assert s.backend_db_schema == "nexora_backend"
 
 
 def staging_settings(**overrides):
