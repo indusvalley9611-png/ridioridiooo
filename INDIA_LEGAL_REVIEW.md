@@ -65,14 +65,26 @@ marked **OPEN** must be resolved and recorded by the operator before launch.
 
 ## Technical evidence and deployment gates
 
-- The security migration is source-controlled and passes an isolated CI
-  PostgreSQL/RLS smoke test, but it has **not** been applied to production.
-- Supabase hosted staging is unavailable under the current free-plan project
-  cap; no customer data was copied. A persistent backend preview is also not
-  available from the connected Vercel project, which serves only the Expo web
-  export.
+- On 5 December 2026, the production least-privilege migrations were applied.
+  Post-deployment checks verified that anonymous users cannot read or write
+  profiles, bookings, driver profiles, consent records, vehicles, payments or
+  reviews; anonymous ride discovery remains read-only; required authenticated
+  booking RPCs remain executable.
+- The production `privacy_requests` queue now exists. Verified policies allow
+  authenticated owners to read and submit their own requests, deny anonymous
+  access and client updates, and reserve processing updates for
+  `service_role`. This is a request queue, not proof that export/deletion
+  fulfilment is complete.
+- The isolated staging Supabase project exists and was used for migration
+  testing; no customer data was copied. The organisation remains on the Free
+  plan, so additional regional project capacity and paid security features
+  require an operator billing decision.
+- The production `nexora_backend` schema and Alembic version table are still
+  absent. The production FastAPI database connection and migrations are not
+  complete; do not configure Render readiness until the database connection
+  and migration are verified.
 - India payments remain disabled. No real financial transaction was executed.
-- **OPEN — Production approval:** counsel, security owner and operations owner
-  must sign the migration, backup/rollback, monitoring and incident runbook
-  before a production database change or public launch.
+- **OPEN — Legal and operational approval:** counsel, security owner and
+  operations owner must approve the market-specific agreements, backup/rollback,
+  monitoring and incident runbook before public launch.
 
