@@ -14,7 +14,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import { storageService } from './storageService';
-import { legalService, isAcceptableLegalDocument, driverAgreementText } from './legalService';
+import { legalService, isAcceptableLegalDocument, driverAgreementText, driverTruthDeclarationText, driverLicenceInsuranceDeclarationText } from './legalService';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
 export type CountryCode = 'IN' | 'FR';
@@ -721,14 +721,14 @@ class KycService {
         documentVersion: activeTerms?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'declaration_truth',
-        checkboxTextShown: 'I confirm that all the information and documents I have provided are true, accurate, and belong to me.',
+        checkboxTextShown: driverTruthDeclarationText(data.countryCode),
       }),
       legalService.recordConsent({
         driverId: userId,
         documentVersion: activeTerms?.version || '1.0.0',
         countryCode: data.countryCode,
         consentType: 'declaration_licence_insurance',
-        checkboxTextShown: `I confirm I hold a valid driving licence and valid vehicle insurance as required by the laws of ${data.countryCode}.`,
+        checkboxTextShown: driverLicenceInsuranceDeclarationText(data.countryCode),
       }),
     ]);
 
