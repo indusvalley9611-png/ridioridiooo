@@ -33,6 +33,9 @@ FORWARD_MIGRATIONS = (
     ROOT / "supabase/migrations/20261126103000_restore_owner_scoped_payment_receipts.sql",
     ROOT / "supabase/migrations/20261126110000_guard_ride_market_ownership.sql",
     ROOT / "supabase/migrations/20261126113000_restore_participant_ride_visibility.sql",
+    ROOT / "supabase/migrations/20261128195145_yana_align_india_booking_and_contact_rpcs.sql",
+    ROOT / "supabase/migrations/20261129080000_guard_india_booking_retry_payload_and_departure.sql",
+    ROOT / "supabase/migrations/20261205155019_harden_india_booking_rpc_search_path.sql",
     ROOT / "supabase/migrations/20261205173627_yana_revoke_unneeded_anon_grants.sql",
     ROOT / "supabase/migrations/20261205173720_yana_revoke_public_function_execute.sql",
     ROOT / "supabase/migrations/20261205175203_yana_remove_global_public_function_default.sql",
@@ -274,6 +277,17 @@ def main() -> None:
             "public.get_confirmed_ride_passenger_contacts(uuid)",
         ):
             assert execute(connection, "select has_function_privilege('authenticated',%s,'EXECUTE')", signature) == [(True,)], signature
+            assert execute(connection, "select has_function_privilege('anon',%s,'EXECUTE')", signature) == [(False,)], signature
+            assert execute(
+                connection,
+                "select not exists (select 1 from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid=to_regprocedure(%s) and a.grantee=0 and a.privilege_type='EXECUTE')",
+                signature,
+            ) == [(True,)], f"PUBLIC EXECUTE remains on {signature}"
+            assert execute(
+                connection,
+                "select coalesce(proconfig, ARRAY[]::text[]) @> ARRAY['search_path=\"\"']::text[] from pg_proc where oid=to_regprocedure(%s)",
+                signature,
+            ) == [(True,)], f"SECURITY DEFINER search_path is not empty for {signature}"
 
         # Future objects created by the migration owner must not inherit anon grants.
         execute(connection, "set role postgres")
@@ -389,6 +403,13 @@ def main() -> None:
             ride,
         )[0]
         assert booked == replayed, "idempotent retry created a different booking"
+        expect_error(
+            connection,
+            "select * from public.book_india_community_seats(%s, 2, 'Different passenger', '+919999999999', 'smoke-key')",
+            ride,
+            code="P0001",
+            message="Idempotency key belongs to a different booking request.",
+        )
         assert execute(connection, "select available_seats from public.rides where id = %s", ride) == [(1,)]
         connection.commit()
         assume(connection, "authenticated", driver)
