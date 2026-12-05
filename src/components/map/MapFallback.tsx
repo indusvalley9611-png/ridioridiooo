@@ -1,7 +1,7 @@
 /**
  * NEXORA RIDE — Map Fallback Component
  *
- * Shown when Google Maps cannot load (missing API key, Expo Go, etc).
+ * Shown when a native interactive map is unavailable (missing key, Expo Go, etc).
  * Provides useful context instead of a blank area.
  */
 
@@ -53,7 +53,7 @@ export const MapFallback: React.FC<MapFallbackProps> = ({
           {message ?? 'Map Preview Unavailable'}
         </Text>
         <Text style={styles.subtitleText}>
-          Configure a Google Maps API key for interactive map display
+          Interactive maps are unavailable in this app build. Check native map setup.
         </Text>
 
         {onRetry ? (
