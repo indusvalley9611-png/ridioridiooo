@@ -45,11 +45,13 @@ export const SmartMap: React.FC<SmartMapProps> = ({
 }) => {
   const [mapError, setMapError] = useState(false);
   const isExpoGo = Constants.appOwnership === AppOwnership.Expo;
+  const androidMapsKey = Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
+  const androidMapsNotConfigured = Platform.OS === 'android' && !androidMapsKey?.trim();
 
   // On web, NexoraMap.web.tsx is auto-resolved via platform extension
   // and uses Leaflet + OpenStreetMap — no native crash possible.
   // Only fall back in Expo Go (native) or on explicit error/force.
-  if (forceFallback || mapError || isExpoGo) {
+  if (forceFallback || mapError || isExpoGo || androidMapsNotConfigured) {
     return (
       <MapFallback
         pickup={pickup}
@@ -60,6 +62,7 @@ export const SmartMap: React.FC<SmartMapProps> = ({
         routeDuration={routeInfo?.durationMinutes}
         height={height}
         onRetry={mapError ? () => setMapError(false) : undefined}
+        message={androidMapsNotConfigured ? 'Android map setup required' : undefined}
       />
     );
   }
