@@ -251,6 +251,9 @@ def approve_driver_kyc(
             if not rows:
                 raise HTTPException(status_code=404, detail="Driver application not found.")
             driver = rows[0]
+            # France requires the new evidence review and approved launch policy.
+            if driver.get("country_code") == "FR":
+                raise HTTPException(status_code=409, detail="La validation France nécessite un examen des permis, du véhicule et des règles locales.")
             if driver.get("verification_status") != "pending":
                 raise HTTPException(status_code=409, detail="Only pending applications can be approved.")
             details = driver.get("kyc_details") or {}
