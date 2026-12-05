@@ -42,7 +42,9 @@ const fetchMock = async (url) => {
     const lat = Number(parsed.searchParams.get('lat'));
     return { ok: true, json: async () => ({ display_name: '12 Main Road, Indiranagar, Bengaluru, Karnataka, India', address: { house_number: '12', road: 'Main Road', suburb: 'Indiranagar', city: 'Bengaluru', state: 'Karnataka', postcode: '560038', country_code: lat === 12.99 ? 'fr' : 'in' } }) };
   }
-  if (parsed.hostname === 'api-adresse.data.gouv.fr') {
+  if (parsed.hostname === 'data.geopf.fr') {
+    assert.equal(parsed.pathname, '/geocodage/search');
+    assert.equal(parsed.searchParams.get('index'), 'address');
     return { ok: true, json: async () => ({ features: Array.from({ length: 10 }, (_, i) => ({
       geometry: { coordinates: [2.30 + i / 1000, 48.84] },
       properties: { id: `street-${i}`, name: 'Necker Street', city: 'Paris', label: 'Necker Street, Paris', type: 'street' },
