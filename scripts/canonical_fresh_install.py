@@ -149,7 +149,7 @@ def main() -> None:
             cursor.execute("create table public.smoke_future_anon_guard (id integer)")
             cursor.execute("alter table public.smoke_future_anon_guard enable row level security")
             cursor.execute("create sequence public.smoke_future_anon_sequence")
-            cursor.execute("create function public.smoke_future_anon_function() returns integer language sql as $ select 1 $")
+            cursor.execute("create function public.smoke_future_anon_function() returns integer language sql as 'select 1'")
             cursor.execute("reset role")
             for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
                 cursor.execute("select has_table_privilege('anon','public.smoke_future_anon_guard',%s)", (privilege,))
