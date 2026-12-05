@@ -20,7 +20,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
-import { StripeService } from '@/services/stripeService';
 import { kycService } from '@/services/kycService';
 import { authService } from '@/services/authService';
 import type { CarpoolRide } from '@/models/carpool';
@@ -36,7 +35,7 @@ export default function CarpoolDetailScreen() {
     Math.max(1, parseInt(params.seats || '1', 10))
   );
   const [isLoading, setIsLoading] = useState(true);
-  // France payment: always 10% advance only (no full payment option)
+  // France bookings remain disabled until full-charge Stripe Connect is verified.
   const [isBooking, setIsBooking] = useState(false);
 
   useEffect(() => {
@@ -70,13 +69,19 @@ export default function CarpoolDetailScreen() {
   const currSymbol = isFrance ? '€' : '₹';
 
   const totalPrice = ride.pricePerSeat * selectedSeats;
-  const advanceAmount = Math.round(totalPrice * 0.10 * 100) / 100;
+  const platformFeeAmount = Math.round(totalPrice * 0.10 * 100) / 100;
   const driverPayout = Math.round(totalPrice * 0.90 * 100) / 100;
-
-  // France: always 10% advance. India: free community.
-  const finalPayableNow = isFrance ? advanceAmount : totalPrice;
+  const finalPayableNow = totalPrice;
 
   const handleBookSeat = async () => {
+    if (isFrance) {
+      Alert.alert(
+        'Réservations France indisponibles',
+        'Le paiement intégral sécurisé via Nexora et les transferts Stripe Connect ne sont pas encore activés. Aucun paiement ne sera prélevé.'
+      );
+      return;
+    }
+
     if (selectedSeats > ride.availableSeats) {
       Alert.alert('Seats Unavailable', `Only ${ride.availableSeats} seat(s) remaining on this trip.`);
       return;
@@ -108,51 +113,6 @@ export default function CarpoolDetailScreen() {
         authUser.id
       );
       triggerHaptic.success();
-
-      if (isFrance) {
-        Alert.alert(
-          'Paiement de l\'acompte (10%)',
-          `Montant à régler en ligne : ${finalPayableNow.toFixed(2)} €\n` +
-          `Solde restant dû au conducteur : ${driverPayout.toFixed(2)} € (en mains propres)\n\n` +
-          'Choisissez votre méthode de validation :',
-          [
-            {
-              text: 'Payer via Stripe',
-              onPress: async () => {
-                if (ticket.stripeCheckoutUrl) {
-                  await StripeService.openCheckout(ticket.stripeCheckoutUrl);
-                }
-                router.replace({
-                  pathname: '/carpool-ticket' as any,
-                  params: { bookingId: ticket.bookingId },
-                });
-              },
-            },
-            ...(typeof __DEV__ !== 'undefined' && __DEV__
-              ? [
-                  {
-                    text: 'Simuler Paiement (Test)',
-                    onPress: async () => {
-                      try {
-                        await StripeService.confirmPaymentWithBackend(
-                          ticket.bookingId,
-                          ticket.stripePaymentIntentId
-                        );
-                      } catch {
-                        // Test-only helper; production never exposes this path.
-                      }
-                      router.replace({
-                        pathname: '/carpool-ticket' as any,
-                        params: { bookingId: ticket.bookingId },
-                      });
-                    },
-                  },
-                ]
-              : []),
-          ]
-        );
-        return;
-      }
 
       router.replace({
         pathname: '/carpool-ticket' as any,
@@ -467,7 +427,7 @@ export default function CarpoolDetailScreen() {
           </Text>
           <Text style={styles.costSub}>
             {isFrance
-              ? 'Conforme à l’article L. 3132-1 du Code des transports (Strict partage des coûts réels sans profit) :'
+              ? 'Répartition indicative proposée, sous réserve de validation juridique et fiscale avant activation :'
               : 'Regulated non-commercial cost-sharing capped by Nexora rules:'}
           </Text>
 
@@ -488,7 +448,7 @@ export default function CarpoolDetailScreen() {
                 </Text>
               </View>
               <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Reversement net au Conducteur (90 %)</Text>
+                <Text style={styles.costItemName}>Part prévue pour le Conducteur (90 %)</Text>
                 <Text style={[styles.costItemValue, { color: '#059669' }]}>
                   €{ride.priceBreakdown?.driverPayout || (Math.round(ride.pricePerSeat * 0.90 * 100) / 100)}
                 </Text>
@@ -516,36 +476,38 @@ export default function CarpoolDetailScreen() {
           )}
         </View>
 
-        {/* ─── 6. FRANCE: 10% ADVANCE PAYMENT INFO ─── */}
+        {/* ─── 6. FRANCE: FULL-CHARGE CONNECT MODEL (NOT ACTIVE) ─── */}
         {isFrance && (
           <View style={styles.card}>
-            <Text style={styles.cardHeader}>Réservation (France)</Text>
+            <Text style={styles.cardHeader}>Paiement intégral via Nexora (modèle prévu)</Text>
             <Text style={styles.costSub}>
-              Conformément au Code des transports, le conducteur partage uniquement ses frais.
+              Le montant total sera réglé dans l'application. La part du conducteur sera transférée après la fin du trajet et les contrôles de remboursement et de litige. Ce modèle reste soumis à validation juridique et à l'activation de Stripe Connect.
             </Text>
 
-            {/* 10% Advance Info */}
             <View style={[styles.paymentOptionCard, styles.paymentOptionCardSelected]}>
               <View style={styles.paymentOptionHeader}>
                 <View style={{ flex: 1 }}>
                   <View style={styles.paymentOptionTitleRow}>
-                    <Text style={styles.paymentOptionTitle}>Acompte de réservation (10 %)</Text>
+                    <Text style={styles.paymentOptionTitle}>Montant total du trajet</Text>
                     <View style={styles.advanceBadge}>
-                      <Text style={styles.advanceBadgeText}>Frais de service</Text>
+                      <Text style={styles.advanceBadgeText}>Paiement intégral prévu</Text>
                     </View>
                   </View>
-                  <Text style={styles.paymentOptionAmount}>€{advanceAmount.toFixed(2)} maintenant</Text>
+                  <Text style={styles.paymentOptionAmount}>€{totalPrice.toFixed(2)}</Text>
                   <Text style={styles.paymentOptionRemaining}>
-                    Montant à régler directement au conducteur : €{driverPayout.toFixed(2)}
+                    Frais de service Nexora (10 %) : €{platformFeeAmount.toFixed(2)}
+                  </Text>
+                  <Text style={styles.paymentOptionRemaining}>
+                    Part prévue pour le conducteur (90 %) : €{driverPayout.toFixed(2)}
                   </Text>
                 </View>
-                <Ionicons name="shield-checkmark" size={22} color="#059669" />
+                <Ionicons name="shield-checkmark" size={22} color="#64748B" />
               </View>
 
               <View style={styles.protectionPill}>
-                <Ionicons name="information-circle" size={14} color="#059669" />
+                <Ionicons name="information-circle" size={14} color="#64748B" />
                 <Text style={styles.protectionText}>
-                  Annulation gratuite jusqu&apos;à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
+                  Réservations France temporairement indisponibles. Aucun acompte ni paiement ne sera prélevé avant l'activation du parcours complet.
                 </Text>
               </View>
             </View>
