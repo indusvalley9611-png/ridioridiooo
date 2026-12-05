@@ -17,7 +17,7 @@ from backend.app.body_limit import BodyLimitMiddleware
 from backend.app.config import settings
 from backend.app.database import Base, engine
 from backend.app.rate_limiter import rate_limit_dependency
-from backend.app.routers import admin, auth, france_carpool, health, rides, safety
+from backend.app.routers import admin, auth, france_carpool, france_review, health, rides, safety
 
 # Configure structured JSON logging
 logging.basicConfig(
@@ -129,6 +129,7 @@ app.include_router(auth.router, prefix="/api/v1", dependencies=[Depends(rate_lim
 app.include_router(safety.router, prefix="/api/v1", dependencies=[Depends(rate_limit_dependency)])
 app.include_router(admin.router, prefix="/api/v1", dependencies=[Depends(rate_limit_dependency)])
 app.include_router(france_carpool.router, dependencies=[Depends(rate_limit_dependency)])
+app.include_router(france_review.router, dependencies=[Depends(rate_limit_dependency)])
 
 
 @app.exception_handler(Exception)
