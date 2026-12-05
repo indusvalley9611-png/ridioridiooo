@@ -2,7 +2,7 @@
  * NEXORA RIDE — Smart Map Wrapper
  *
  * Web  → NexoraMap.web.tsx (Leaflet + OpenStreetMap — interactive tiles)
- * Native (dev build) → NexoraMap.tsx (Google Maps via react-native-maps)
+ * Native → NexoraMap.tsx (Google Maps on Android, Apple Maps on iOS)
  * Expo Go → MapFallback (static placeholder)
  *
  * Platform extension resolution handles web vs native automatically.
