@@ -70,6 +70,10 @@ def _private_document(client, headers, owner, path, kind):
 @router.post("/driver-evidence/{driver_id}", status_code=201)
 def record_review(driver_id: UUID, payload: ReviewInput, admin: AuthenticatedUser = Depends(require_admin)):
     """Record a manual review of the current revision. No KYC status mutation."""
+    # Real French identity documents must not enter the new review workflow
+    # until the actual processor and international-transfer safeguards are approved.
+    if settings.ENVIRONMENT not in {"development", "test", "staging"}:
+        raise HTTPException(status_code=503, detail="Revue France indisponible avant validation des garanties de transfert.")
     try:
         reviewer = str(UUID(admin.user_id))
     except (ValueError, TypeError) as exc:
