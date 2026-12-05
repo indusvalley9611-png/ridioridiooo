@@ -1,0 +1,21 @@
+name: France address provider diagnostic
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/geocoding.ts'
+      - 'scripts/check-france-address-provider.py'
+      - '.github/workflows/france-provider-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  provider-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run bounded public address diagnostic
+        run: python3 scripts/check-france-address-provider.py

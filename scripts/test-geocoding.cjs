@@ -42,7 +42,9 @@ const fetchMock = async (url) => {
     const lat = Number(parsed.searchParams.get('lat'));
     return { ok: true, json: async () => ({ display_name: '12 Main Road, Indiranagar, Bengaluru, Karnataka, India', address: { house_number: '12', road: 'Main Road', suburb: 'Indiranagar', city: 'Bengaluru', state: 'Karnataka', postcode: '560038', country_code: lat === 12.99 ? 'fr' : 'in' } }) };
   }
-  if (parsed.hostname === 'api-adresse.data.gouv.fr') {
+  if (parsed.hostname === 'data.geopf.fr') {
+    assert.equal(parsed.pathname, '/geocodage/search');
+    assert.equal(parsed.searchParams.get('index'), 'address');
     return { ok: true, json: async () => ({ features: Array.from({ length: 10 }, (_, i) => ({
       geometry: { coordinates: [2.30 + i / 1000, 48.84] },
       properties: { id: `street-${i}`, name: 'Necker Street', city: 'Paris', label: 'Necker Street, Paris', type: 'street' },
@@ -80,6 +82,26 @@ async function main() {
   assert.ok(instant.some(p => p.name === 'Presidency University Hostel'));
   assert.ok(instant.every(p => p.countryCode === 'IN' && p.coordinates));
   assert.equal(geocoder.getInstantMatches('PRESIDENCY UNIVERSITY', 'FR').length, 0);
+  const indiaPlace = instant[0].placeId;
+  assert.equal((await geocoder.getPlaceDetails(indiaPlace, 'IN')).countryCode, 'IN');
+  assert.equal(await geocoder.getPlaceDetails(indiaPlace, 'FR'), null);
+  const francePlace = geocoder.getInstantMatches('Paris', 'FR')[0].placeId;
+  assert.equal((await geocoder.getPlaceDetails(francePlace, 'FR')).countryCode, 'FR');
+  assert.equal(await geocoder.getPlaceDetails(francePlace, 'IN'), null);
+  assert.equal(await geocoder.getPlaceDetails('in-pin-560038-Indiranagar', 'FR'), null);
+  // Exercise bounded, country-scoped detail caching directly in this isolated VM.
+  const now = Date.now();
+  for (let index = 0; index < 600; index++) {
+    geocoder.rememberPlace({placeId: 'synthetic-' + index, countryCode: 'IN', name: 'Synthetic', address: 'Synthetic', coordinates: {latitude: 12.9, longitude: 77.6}, isDemo: false});
+  }
+  assert.equal(geocoder.placeCache.size, 512);
+  assert.equal(geocoder.cachedPlace('synthetic-0', 'IN'), null);
+  assert.equal(geocoder.cachedPlace('synthetic-599', 'FR'), null);
+  assert.ok(geocoder.cachedPlace('synthetic-599', 'IN'));
+  geocoder.placeCache.set('IN:synthetic-599', {value: geocoder.cachedPlace('synthetic-599', 'IN'), expiresAt: now - 1});
+  assert.equal(geocoder.cachedPlace('synthetic-599', 'IN'), null);
+  assert.equal((await geocoder.getPlaceDetails(indiaPlace, 'IN')).countryCode, 'IN');
+  console.log('PASS detail cache country isolation, eviction, expiry and seed recovery');
   providerDown = true;
   await assert.rejects(geocoder.searchPlaces('Unseeded synthetic place', 'IN'), /temporarily unavailable/);
   const offline = await geocoder.searchPlaces('PRESIDENCY', 'IN');

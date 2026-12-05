@@ -248,14 +248,35 @@ export class RealGeocodingProvider implements GeocodingProvider {
   private queryCache = new Map<string, { results: PlaceSuggestion[]; expiresAt: number }>();
   private pendingSearches = new Map<string, Promise<PlaceSuggestion[]>>();
 
-  // In-memory resolved location cache: key = placeId
-  private placeCache = new Map<string, ResolvedLocation>();
+  // Resolved places and precise pin addresses stay in bounded device memory only.
+  private placeCache = new Map<string, { value: ResolvedLocation; expiresAt: number }>();
+
+  private rememberPlace(value: ResolvedLocation): void {
+    if (!value.countryCode) return;
+    const key = `${value.countryCode}:${value.placeId}`;
+    this.placeCache.delete(key);
+    if (this.placeCache.size >= 512) {
+      const oldest = this.placeCache.keys().next().value;
+      if (oldest !== undefined) this.placeCache.delete(oldest);
+    }
+    this.placeCache.set(key, { value, expiresAt: Date.now() + 5 * 60 * 1000 });
+  }
+
+  private cachedPlace(placeId: string, country: CountryCode): ResolvedLocation | null {
+    const key = `${country}:${placeId}`;
+    const entry = this.placeCache.get(key);
+    if (!entry) return null;
+    this.placeCache.delete(key);
+    if (entry.expiresAt <= Date.now() || entry.value.countryCode !== country) return null;
+    this.placeCache.set(key, entry);
+    return entry.value;
+  }
 
   constructor() {
     // Prime cache with seed locations
     for (const item of COMPREHENSIVE_CITIES) {
       if (item.coordinates) {
-        this.placeCache.set(item.placeId, {
+        this.rememberPlace({
           placeId: item.placeId,
           name: item.name,
           address: item.address,
@@ -379,7 +400,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
   /**
    * FRANCE LOCATION SEARCH:
-   * 1. Official French BAN API (api-adresse.data.gouv.fr) — 100% communes, hamlets, streets, postal codes
+   * 1. Official IGN Géoplateforme BAN address index (data.geopf.fr)
    * 2. Photon with country filtering for named POIs and roads
    */
   private async searchFrance(query: string): Promise<PlaceSuggestion[]> {
@@ -387,12 +408,11 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
     // Provider 1: Base Adresse Nationale (BAN)
     try {
-      const banUrl = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=15&autocomplete=1`;
+      const banUrl = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(query)}&limit=15&autocomplete=1&index=address`;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3200);
 
-      const res = await fetch(banUrl, { signal: controller.signal });
-      clearTimeout(timeout);
+      const res = await fetch(banUrl, { signal: controller.signal }).finally(() => clearTimeout(timeout));
 
       if (res.ok) {
         const data = await res.json();
@@ -412,14 +432,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
             const name = props.name || props.city || props.label;
             const postcode = props.postcode || '';
-            const city = props.city || '';
             const context = props.context || ''; // e.g. "05, Hautes-Alpes, Provence-Alpes-Côte d'Azur"
             const label = props.label || `${name}, ${context}, France`;
 
             // Build clear human address: Commune, Department (Code), Region
             let displayAddress = label;
             if (context) {
-              displayAddress = `${postcode ? postcode + ' ' : ''}${city || name}, ${context}, France`;
+              displayAddress = `${label}, ${context}, France`;
             }
 
             const pId = `ban-${props.id || `${lat.toFixed(4)}_${lon.toFixed(4)}`}`;
@@ -442,7 +461,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
         }
       }
     } catch {
-      // BAN timeout or network hiccup, fallback to Nominatim FR
+      // BAN timeout or network hiccup; continue with Photon.
     }
 
     // BAN indexes addresses, not every named school, hospital or hotel. Always
@@ -834,7 +853,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
 
   private cacheResolvedLocation(item: PlaceSuggestion) {
     if (item.coordinates) {
-      this.placeCache.set(item.placeId, {
+      this.rememberPlace({
         placeId: item.placeId,
         name: item.name,
         address: item.address,
@@ -852,13 +871,13 @@ export class RealGeocodingProvider implements GeocodingProvider {
    * Retrieve full details & accurate coordinates for a place
    */
   async getPlaceDetails(placeId: string, explicitCountry?: CountryCode): Promise<ResolvedLocation | null> {
-    if (this.placeCache.has(placeId)) {
-      return this.placeCache.get(placeId)!;
-    }
+    const targetCountry = explicitCountry || (await countryService.getActiveCountry());
+    const cached = this.cachedPlace(placeId, targetCountry);
+    if (cached) return cached;
 
     // Check seed places
     const matched = COMPREHENSIVE_CITIES.find((c) => c.placeId === placeId);
-    if (matched && matched.coordinates) {
+    if (matched && matched.coordinates && matched.countryCode === targetCountry) {
       const resolved: ResolvedLocation = {
         placeId: matched.placeId,
         name: matched.name,
@@ -870,16 +889,15 @@ export class RealGeocodingProvider implements GeocodingProvider {
         state: matched.state,
         postcode: matched.postcode,
       };
-      this.placeCache.set(placeId, resolved);
+      this.rememberPlace(resolved);
       return resolved;
     }
 
     // If it's a PIN lookup without coordinates yet, resolve via Nominatim
-    if (placeId.startsWith('in-pin-')) {
+    if (targetCountry === 'IN' && placeId.startsWith('in-pin-')) {
       const parts = placeId.split('-');
       const pin = parts[2];
       const name = parts[3];
-      const targetCountry: CountryCode = explicitCountry || (await countryService.getActiveCountry());
 
       try {
         const osmResults = await this.queryNominatim(`${name} ${pin}`, 'in', 'IN');
@@ -895,7 +913,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
             state: osmResults[0].state,
             postcode: pin,
           };
-          this.placeCache.set(placeId, res);
+          this.rememberPlace(res);
           return res;
         }
       } catch {
@@ -921,9 +939,8 @@ export class RealGeocodingProvider implements GeocodingProvider {
     }
 
     const pId = `rev-${targetCountry}-${coordinates.latitude.toFixed(6)}-${coordinates.longitude.toFixed(6)}`;
-    if (this.placeCache.has(pId)) {
-      return { ...this.placeCache.get(pId)!, coordinates };
-    }
+    const cached = this.cachedPlace(pId, targetCountry);
+    if (cached) return { ...cached, coordinates };
 
     // Dedicated India service also resolves GPS/pins. Never send precise coordinates to a demo server when configured.
     if (targetCountry === 'IN' && this.indiaPhotonEndpoint()) {
@@ -932,7 +949,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
         const nearest = candidates.find(item => item.coordinates && item.name !== 'Location');
         if (nearest) {
           const resolved: ResolvedLocation = { ...nearest, placeId: pId, coordinates, isDemo: false };
-          this.placeCache.set(pId, resolved);
+          this.rememberPlace(resolved);
           return resolved;
         }
       } catch { /* A selected pin remains valid even if its label cannot be resolved. */ }
@@ -982,7 +999,7 @@ export class RealGeocodingProvider implements GeocodingProvider {
           ...(targetCountry === 'IN' && road ? { category: 'street' as const } : {}),
         };
 
-        this.placeCache.set(pId, resolved);
+        this.rememberPlace(resolved);
         return resolved;
       }
     } catch {
