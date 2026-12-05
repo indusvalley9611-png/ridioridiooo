@@ -78,12 +78,12 @@ def ensure_database() -> None:
 BASELINE = r"""
 create extension if not exists pgcrypto;
 create schema if not exists auth;
-do $ begin
+do $nexora$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
   if not exists (select 1 from pg_roles where rolname = 'postgres') then create role postgres superuser; end if;
-end $;
+end $nexora$;
 create table if not exists auth.users (id uuid primary key, phone text, phone_confirmed_at timestamptz, email text, email_confirmed_at timestamptz, is_anonymous boolean default false);
 create or replace function auth.uid() returns uuid
 language sql stable
