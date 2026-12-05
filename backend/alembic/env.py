@@ -63,7 +63,7 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         if settings.backend_db_schema:
-            # Fixed schema name, no user-controlled identifiers or public fallback.
+            # Staging and production use the fixed private namespace; never public.
             # Existing revisions remain unchanged and run in the private namespace.
             with connection.begin():
                 connection.execute(text("CREATE SCHEMA IF NOT EXISTS nexora_backend"))
