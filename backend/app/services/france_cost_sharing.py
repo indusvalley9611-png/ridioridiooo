@@ -4,7 +4,7 @@ Only trusted server-side routing and reviewed expense evidence may feed this mod
 No public endpoint, payment operation, tax determination or legal approval is implied.
 """
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from math import isfinite
 
 import httpx
