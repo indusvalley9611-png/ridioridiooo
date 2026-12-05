@@ -2,6 +2,9 @@
 from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from backend.app.config import settings
 from backend.tests.conftest import create_test_token
 
 DRIVER = "11111111-1111-4111-8111-111111111111"
@@ -9,6 +12,11 @@ OWNER = "22222222-2222-4222-8222-222222222222"
 REVIEWER = "33333333-3333-4333-8333-333333333333"
 REVISION = "2026-12-05T12:00:00+00:00"
 URL = f"/api/v1/admin/france/driver-evidence/{DRIVER}"
+
+
+@pytest.fixture(autouse=True)
+def use_isolated_staging_environment(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
 
 
 def headers():
@@ -119,9 +127,13 @@ def test_storage_failure_does_not_report_success(mock_cls, client):
 
 @patch("backend.app.routers.france_review.httpx.Client")
 def test_production_evidence_intake_remains_closed(mock_cls, client, monkeypatch):
-    from backend.app.config import settings
-
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     response = client.post(URL, json=payload(), headers=headers())
     assert response.status_code == 503
     mock_cls.assert_not_called()
+
+
+def test_development_evidence_intake_remains_closed(client, monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    response = client.post(URL, json=payload(), headers=headers())
+    assert response.status_code == 503

@@ -72,8 +72,8 @@ def record_review(driver_id: UUID, payload: ReviewInput, admin: AuthenticatedUse
     """Record a manual review of the current revision. No KYC status mutation."""
     # Real French identity documents must not enter the new review workflow
     # until the actual processor and international-transfer safeguards are approved.
-    if settings.ENVIRONMENT not in {"development", "test", "staging"}:
-        raise HTTPException(status_code=503, detail="Revue France indisponible avant validation des garanties de transfert.")
+    if settings.ENVIRONMENT != "staging":
+        raise HTTPException(status_code=503, detail="Revue France indisponible hors environnement de test isolé.")
     try:
         reviewer = str(UUID(admin.user_id))
     except (ValueError, TypeError) as exc:
