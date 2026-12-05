@@ -45,9 +45,12 @@ export default function PublishRideScreen() {
   const [kycProfile, setKycProfile] = useState<DriverKycProfile | null>(null);
 
   // Country & Currency Selection (India 🇮🇳 vs France 🇫🇷)
-  const [selectedCountry, setSelectedCountry] = useState<'IN' | 'FR'>('IN');
+  const [selectedCountry, setSelectedCountry] = useState<'IN' | 'FR'>(countryService.getActiveCountrySync());
   const isFrance = selectedCountry === 'FR';
   const currSymbol = isFrance ? '€' : '₹';
+  const [marketReady, setMarketReady] = useState(false);
+  const verifiedDriver = Boolean(isAuthenticated && marketReady && kycProfile?.countryCode === selectedCountry && (kycProfile.status === 'approved' || kycProfile.status === 'verified'));
+  const gateAction = !isAuthenticated ? (isFrance ? 'Se connecter pour vérifier mon profil' : 'Sign In to Verify Driver Account') : kycProfile?.status === 'under_review' ? (isFrance ? 'Consulter mes justificatifs' : 'View Uploaded Documents') : (isFrance ? 'Envoyer mes justificatifs' : 'Submit Documents for Verification');
 
   // Driver Identity Fields
   const [driverName, setDriverName] = useState('');
@@ -147,8 +150,8 @@ export default function PublishRideScreen() {
     setIsCheckingStatus(true);
     try {
       const fresh = await kycService.getDriverProfile();
-      setKycProfile(fresh);
-      if (fresh.status === 'approved' || fresh.status === 'verified') {
+      setKycProfile(fresh.countryCode === selectedCountry ? fresh : null);
+      if (fresh.countryCode === selectedCountry && (fresh.status === 'approved' || fresh.status === 'verified')) {
         Alert.alert('🎉 Account Verified!', 'Your driver KYC has been verified and approved by the admin! The publishing studio is now unlocked.');
       } else if (fresh.status === 'under_review' || fresh.status === 'submitted') {
         Alert.alert('Verification In Progress', 'Your documents are currently undergoing safety compliance review. Our team cross-checks every record before approving.');
@@ -162,6 +165,9 @@ export default function PublishRideScreen() {
 
   useEffect(() => {
     let isMounted = true;
+    setMarketReady(false);
+    setKycProfile(null);
+    const unsubscribe = countryService.subscribe(market => { if (isMounted) { setSelectedCountry(market); setKycProfile(null); setMarketReady(false); } });
     (async () => {
       try {
         const [kyc, user, activeCountry] = await Promise.all([
@@ -171,11 +177,12 @@ export default function PublishRideScreen() {
         ]);
         if (isMounted) {
           setSelectedCountry(activeCountry);
-          setKycProfile(isAuthenticated ? kyc : null);
+          setKycProfile(isAuthenticated && kyc.countryCode === activeCountry ? kyc : null);
+          setMarketReady(true);
           setDriverName(authUser?.fullName || (isAuthenticated ? (user.fullName || kyc.fullName || '') : ''));
           setDriverPhone(authUser?.phone || (isAuthenticated ? (user.phone || kyc.phone || '') : ''));
-          setDlNumber(kyc.drivingLicenseNumber || '');
-          if (kyc.vehicle?.registrationNumber) {
+          setDlNumber(kyc.countryCode === activeCountry && isAuthenticated ? kyc.drivingLicenseNumber || '' : '');
+          if (isAuthenticated && kyc.countryCode === activeCountry && kyc.vehicle?.registrationNumber) {
             setVehicleRegNumber(kyc.vehicle.registrationNumber);
             setCarMake(kyc.vehicle.make);
             setCarModel(kyc.vehicle.model);
@@ -189,8 +196,9 @@ export default function PublishRideScreen() {
     })();
     return () => {
       isMounted = false;
+      unsubscribe();
     };
-  }, []);
+  }, [isAuthenticated, authUser, selectedCountry]);
 
   // Platform Economics Calculation
   const seatPriceNum = Math.max(0, parseFloat(pricePerSeat) || 0);
@@ -204,7 +212,7 @@ export default function PublishRideScreen() {
 
   const handlePublish = async () => {
     // 0. Strict KYC Approval Gate
-    if (kycProfile?.status !== 'approved' && kycProfile?.status !== 'verified') {
+    if (!verifiedDriver) {
       Alert.alert(
         'Driver Verification Required',
         kycProfile?.status === 'under_review' || kycProfile?.status === 'submitted'
@@ -213,6 +221,11 @@ export default function PublishRideScreen() {
           ? 'Conformément à la réglementation française, veuillez soumettre votre Permis de Conduire et Carte Grise avant de publier un trajet.'
           : 'Under Indian Motor Vehicles Guidelines, you must submit your Driving License and Vehicle RC before publishing a ride.'
       );
+      return;
+    }
+
+    if (isFrance) {
+      Alert.alert('Publication indisponible', 'Le lancement du covoiturage en France est suspendu jusqu’à la validation des conditions, du calcul des frais et des paiements.');
       return;
     }
 
@@ -354,7 +367,7 @@ export default function PublishRideScreen() {
           <View style={styles.header}>
             <View style={{ flex: 1, paddingRight: 12 }}>
               <Text accessibilityRole="header" style={styles.headerTitle}>{t('publish_ride')}</Text>
-              <Text style={styles.headerSubtitle}>Share your journey · Split travel costs</Text>
+              <Text style={styles.headerSubtitle}>{isFrance ? 'Partagez votre trajet et vos frais' : 'Share your journey · Split travel costs'}</Text>
             </View>
             <View style={styles.iconCircle}>
               <Ionicons name="car-sport" size={24} color={colors.primary} />
@@ -362,7 +375,7 @@ export default function PublishRideScreen() {
           </View>
 
           {/* KYC Gate: Displayed when driver is NOT verified yet */}
-          {kycProfile?.status !== 'approved' && kycProfile?.status !== 'verified' ? (
+          {!marketReady ? <ActivityIndicator color={colors.primary} accessibilityLabel={isFrance ? 'Chargement' : 'Loading'} /> : !verifiedDriver ? (
             <View style={styles.gateContainer}>
               <View
                 style={[
@@ -393,14 +406,14 @@ export default function PublishRideScreen() {
 
                 <Text style={styles.gateTitle}>
                   {kycProfile?.status === 'under_review'
-                    ? 'Verification Under Review'
-                    : 'Driver Verification Required'}
+                    ? (isFrance ? 'Vérification en cours' : 'Verification Under Review')
+                    : (isFrance ? 'Vérification du conducteur requise' : 'Driver Verification Required')}
                 </Text>
 
                 <Text style={styles.gateDescription}>
                   {kycProfile?.status === 'under_review'
-                    ? 'Your driver application is pending review. Publishing remains locked until approval.'
-                    : 'Sign in and complete the required driver and vehicle document review before publishing.'}
+                    ? (isFrance ? 'Vos justificatifs sont en cours d’examen. La publication reste bloquée.' : 'Your driver application is pending review. Publishing remains locked until approval.')
+                    : (isFrance ? 'Connectez-vous et faites vérifier vos justificatifs avant de proposer un trajet.' : 'Sign in and complete the required driver and vehicle document review before publishing.')}
                 </Text>
 
                 {kycProfile?.status === 'under_review' ? (
@@ -408,49 +421,51 @@ export default function PublishRideScreen() {
                     <View style={styles.gateDetailRow}>
                       <Ionicons name="card-outline" size={16} color="#0284C7" />
                       <Text style={styles.gateDetailText}>
-                        DL: {kycProfile.drivingLicenseNumber || 'Submitted'}
+                        {isFrance ? 'Permis de conduire' : 'DL'}: {kycProfile.drivingLicenseNumber ? (isFrance ? 'Transmis' : 'Submitted') : '—'}
                       </Text>
                       <View style={styles.gateStatusBadge}>
-                        <Text style={styles.gateStatusBadgeText}>Pending Admin OK</Text>
+                        <Text style={styles.gateStatusBadgeText}>{isFrance ? 'En cours d’examen' : 'Pending Admin OK'}</Text>
                       </View>
                     </View>
                     <View style={styles.gateDetailRow}>
                       <Ionicons name="car-outline" size={16} color="#0284C7" />
                       <Text style={styles.gateDetailText}>
-                        RC: {kycProfile.vehicle?.registrationNumber || 'Submitted'}
+                        {isFrance ? 'Carte grise' : 'RC'}: {kycProfile.vehicle?.registrationNumber ? (isFrance ? 'Transmis' : 'Submitted') : '—'}
                       </Text>
                       <View style={styles.gateStatusBadge}>
-                        <Text style={styles.gateStatusBadgeText}>Pending Admin OK</Text>
+                        <Text style={styles.gateStatusBadgeText}>{isFrance ? 'En cours d’examen' : 'Pending Admin OK'}</Text>
                       </View>
                     </View>
                   </View>
                 ) : (
                   <View style={styles.gateRequirementsBox}>
-                    <Text style={styles.sectionTitle}>Required documents</Text>
-                    <View style={styles.gateReqItem}>
-                      <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                      <Text style={styles.gateReqText}>1. Government Driving License (DL)</Text>
-                    </View>
-                    <View style={styles.gateReqItem}>
-                      <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                      <Text style={styles.gateReqText}>2. Private White-Plate Vehicle (RC)</Text>
-                    </View>
-                    <View style={styles.gateReqItem}>
-                      <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                      <Text style={styles.gateReqText}>3. Driver identity selfie</Text>
-                    </View>
-                    <Text style={styles.subtext}>Other required documents and terms remain part of verification.</Text>
+                    <Text style={styles.sectionTitle}>{isFrance ? 'Justificatifs requis' : 'Required documents'}</Text>
+                    {(isFrance ? [
+                      'Permis de conduire valable en France',
+                      'Pièce d’identité acceptée (CNI, passeport ou titre de séjour)',
+                      'Certificat d’immatriculation (carte grise)',
+                      'Justificatif d’assurance automobile adaptée au covoiturage',
+                      'Photo du conducteur (selfie)',
+                      'Contrôle technique valide, le cas échéant',
+                    ] : [
+                      'Government Driving License (DL)',
+                      'Private White-Plate Vehicle (RC)',
+                      'Driver identity selfie',
+                      'Eligible identity document and valid motor insurance',
+                    ]).map((label, index) => (
+                      <View key={label} style={styles.gateReqItem}>
+                        <Ionicons name="document-text-outline" size={16} color={colors.textSecondary} />
+                        <Text style={styles.gateReqText}>{index + 1}. {label}</Text>
+                      </View>
+                    ))}
+                    <Text style={styles.subtext}>{isFrance ? 'L’examen des justificatifs et l’acceptation des conditions françaises restent obligatoires. Les inscriptions et paiements ne sont pas encore ouverts.' : 'Other required documents and terms remain part of verification.'}</Text>
                   </View>
                 )}
 
                 <TouchableOpacity
                   style={styles.gatePrimaryBtn}
                   accessibilityRole="button"
-                  accessibilityLabel={!isAuthenticated
-                    ? 'Sign In to Verify Driver Account'
-                    : kycProfile?.status === 'under_review'
-                    ? 'View Uploaded Documents'
-                    : 'Submit Documents for Verification'}
+                  accessibilityLabel={gateAction}
                   onPress={() => {
                     if (!isAuthenticated) {
                       router.push({
@@ -465,11 +480,7 @@ export default function PublishRideScreen() {
                 >
                   <Ionicons name="document-attach" size={18} color="#FFFFFF" />
                   <Text style={styles.gatePrimaryBtnText}>
-                    {!isAuthenticated
-                      ? 'Sign In to Verify Driver Account'
-                      : kycProfile?.status === 'under_review'
-                      ? 'View Uploaded Documents'
-                      : 'Submit Documents for Verification'}
+                    {gateAction}
                   </Text>
                 </TouchableOpacity>
 
@@ -488,20 +499,22 @@ export default function PublishRideScreen() {
                     ) : (
                       <>
                         <Ionicons name="refresh" size={16} color={colors.primary} />
-                        <Text style={styles.gateSecondaryBtnText}>Check if Admin Approved</Text>
+                        <Text style={styles.gateSecondaryBtnText}>{isFrance ? "Actualiser la vérification" : "Check if Admin Approved"}</Text>
                       </>
                     )}
                   </TouchableOpacity>
                 )}
               </View>
               <View style={[styles.card, { marginTop: spacing.md }]}>
-                <Text style={styles.sectionTitle}>After approval</Text>
-                <Text style={styles.gateReqText}>01  Confirm driver and vehicle details</Text>
-                <Text style={styles.gateReqText}>02  Set your route and pickup points</Text>
-                <Text style={styles.gateReqText}>03  Schedule, seats and cost contribution</Text>
-                <Text style={styles.gateReqText}>04  Review your information and publish</Text>
+                <Text style={styles.sectionTitle}>{isFrance ? "Après validation" : "After approval"}</Text>
+                <Text style={styles.gateReqText}>{isFrance ? "01  Confirmer les informations du conducteur et du véhicule" : "01  Confirm driver and vehicle details"}</Text>
+                <Text style={styles.gateReqText}>{isFrance ? "02  Définir le trajet et les points de rendez-vous" : "02  Set your route and pickup points"}</Text>
+                <Text style={styles.gateReqText}>{isFrance ? "03  Choisir les horaires, les places et la participation aux frais" : "03  Schedule, seats and cost contribution"}</Text>
+                <Text style={styles.gateReqText}>{isFrance ? "04  Vérifier les informations avant publication" : "04  Review your information and publish"}</Text>
               </View>
             </View>
+          ) : isFrance ? (
+            <View style={styles.card}><Text style={styles.sectionTitle}>Publication bientôt disponible</Text><Text style={styles.subtext}>Les conditions françaises, le calcul du partage des frais et les paiements doivent être validés avant l’ouverture du service.</Text></View>
           ) : (
             <>
               {/* Country Display (derived from verified phone, read-only) */}
