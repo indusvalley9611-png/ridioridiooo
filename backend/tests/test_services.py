@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import SecretStr
 from fastapi import HTTPException
 
 from backend.app.config import settings
@@ -26,6 +27,18 @@ def test_twilio_normalize_e164():
     # Invalid characters or length
     with pytest.raises(ValueError):
         svc.normalize_e164("12345")
+
+
+def test_twilio_feature_flag_disables_sms_even_with_credentials(monkeypatch):
+    """A disabled SMS capability must not initialize Twilio from configured secrets."""
+    monkeypatch.setattr(settings, "TWILIO_SMS_ENABLED", False)
+    monkeypatch.setattr(settings, "TWILIO_ACCOUNT_SID", SecretStr("AC00000000000000000000000000000000"))
+    monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", SecretStr("synthetic-test-token"))
+    monkeypatch.setattr(settings, "TWILIO_PHONE_NUMBER", "+15551234567")
+
+    svc = TwilioService()
+    assert svc._client is None
+    assert svc.is_configured is False
 
 
 def test_twilio_unconfigured_service():
