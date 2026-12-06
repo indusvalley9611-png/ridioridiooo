@@ -3,8 +3,8 @@
 from unittest.mock import MagicMock
 
 import pytest
-from pydantic import SecretStr
 from fastapi import HTTPException
+from pydantic import SecretStr
 
 from backend.app.config import settings
 from backend.app.pricing import calculate_authoritative_fare
