@@ -158,6 +158,7 @@ def test_production_rejects_missing_twilio():
             TWILIO_ACCOUNT_SID=None,
             TWILIO_AUTH_TOKEN=None,
             TWILIO_PHONE_NUMBER=None,
+            TWILIO_SMS_ENABLED=True,
         )
     assert "Twilio configuration" in str(exc.value)
 
@@ -178,11 +179,23 @@ def production_settings(**overrides):
         "TWILIO_ACCOUNT_SID": SecretStr("AC1234567890"),
         "TWILIO_AUTH_TOKEN": SecretStr("synthetic-twilio-test-only"),
         "TWILIO_PHONE_NUMBER": "+15551234567",
+        "TWILIO_SMS_ENABLED": True,
         "FRANCE_PAYMENTS_ENABLED": False,
         "FRANCE_CONNECT_PAYOUTS_ENABLED": False,
     }
     values.update(overrides)
     return Settings(**values)
+
+
+def test_production_allows_missing_twilio_when_sms_is_disabled():
+    """Production can start without SMS credentials only when SMS stays explicitly off."""
+    s = production_settings(
+        TWILIO_SMS_ENABLED=False,
+        TWILIO_ACCOUNT_SID=None,
+        TWILIO_AUTH_TOKEN=None,
+        TWILIO_PHONE_NUMBER=None,
+    )
+    assert s.TWILIO_SMS_ENABLED is False
 
 
 def test_production_valid_configuration():
