@@ -1,0 +1,26 @@
+name: Production readiness probe
+on:
+  push:
+    branches: [codex/production-readiness-probe]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  public-endpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe live frontend and backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for url in https://ridioridiooo.vercel.app/ https://ridioridiooo.onrender.com/health https://ridioridiooo.onrender.com/ready; do
+            if status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --connect-timeout 15 --max-time 100 --retry 1 --retry-delay 2 --proto '=https' "$url"); then
+              printf '%s returned HTTP %s\n' "$url" "$status"
+              if [[ "$status" != 200 ]]; then failed=1; fi
+            else
+              printf '%s request failed\n' "$url"
+              failed=1
+            fi
+          done
+          exit "$failed"
