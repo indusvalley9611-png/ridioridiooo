@@ -199,7 +199,10 @@ class Settings(BaseSettings):
                         and db_url.username == "postgres"
                     )
                     pooler = (
-                        db_url.host == "aws-0-ap-south-1.pooler.supabase.com"
+                        db_url.host in {
+                            "aws-0-ap-south-1.pooler.supabase.com",
+                            "aws-1-ap-south-1.pooler.supabase.com",
+                        }
                         and db_url.username == f"postgres.{production_ref}"
                     )
                     valid_db = (
