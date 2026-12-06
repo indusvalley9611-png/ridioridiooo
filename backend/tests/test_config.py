@@ -286,7 +286,7 @@ def test_staging_supabase_uri_uses_installed_driver():
         "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"},
     {"DATABASE_URL": "postgresql://postgres.sgbcfaeibbnrujoreapp:synthetic"
         "@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&host=other.invalid"},
-    {"STAGING_SMS_DISABLED": False},
+    {"TWILIO_SMS_ENABLED": True},
     {"FRANCE_PAYMENTS_ENABLED": True},
     {"FRANCE_CONNECT_PAYOUTS_ENABLED": True},
     {"SUPABASE_SERVICE_ROLE_KEY": None},
