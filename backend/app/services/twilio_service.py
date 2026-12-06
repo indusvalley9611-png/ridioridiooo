@@ -24,7 +24,11 @@ class TwilioService:
 
     def _reinitialize(self) -> None:
         """Initializes or refreshes the underlying Twilio client from settings."""
-        if settings.ENVIRONMENT == "staging" and settings.STAGING_SMS_DISABLED:
+        # Never initialize a paid SMS client unless the capability is explicitly enabled.
+        # The API endpoints already return a failure/503 when no client is configured.
+        if not settings.TWILIO_SMS_ENABLED or (
+            settings.ENVIRONMENT == "staging" and settings.STAGING_SMS_DISABLED
+        ):
             self._client = None
             self.from_phone = None
             return
