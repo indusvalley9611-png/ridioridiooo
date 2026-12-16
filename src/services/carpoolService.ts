@@ -16,7 +16,7 @@ import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { authService } from '@/services/authService';
 import { dbService } from '@/services/dbService';
 import { countryService } from '@/services/countryService';
-import { generateUUID } from '@/utils/validation';
+import { generateUUID, normalizeRideDepartureTime } from '@/utils/validation';
 import type {
   CarpoolRide,
   CarpoolTicket,
@@ -217,6 +217,8 @@ export class CarpoolService {
     // France cannot publish through the legacy client-authored distance and payment flow.
     // Re-enable only via the reviewed server-side route, cost-sharing and Connect workflow.
     if (activeCountry === 'FR') throw new Error('La publication de trajets en France n’est pas encore ouverte.');
+    const departureTime = normalizeRideDepartureTime(input.departureTime);
+    if (departureTime === null) throw new Error('Enter a valid departure time such as 07:00 AM or 19:00.');
     const isFrance = (input.country || activeCountry) === 'FR' || input.currency === 'EUR';
     const country = isFrance ? 'FR' : 'IN';
     const currency = isFrance ? 'EUR' : 'INR';
@@ -274,7 +276,7 @@ export class CarpoolService {
             destination_spot: input.destinationSpot || `${input.destinationCity} Drop Point`,
             stopovers: input.stopovers || [],
             departure_date: input.date,
-            departure_time: input.departureTime,
+            departure_time: departureTime,
             price_per_seat: price,
             total_seats: input.seatsAvailable,
             available_seats: input.seatsAvailable,
@@ -332,7 +334,7 @@ export class CarpoolService {
       },
       stopovers: input.stopovers || [],
       date: input.date,
-      departureTime: input.departureTime,
+      departureTime,
       arrivalTime: 'Estimated on arrival',
       duration: durationStr,
       distanceKm,

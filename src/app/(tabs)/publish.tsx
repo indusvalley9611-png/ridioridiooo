@@ -34,6 +34,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { countryService } from '@/services/countryService';
 import { geocoder } from '@/services/geocoding';
+import { normalizeRideDepartureTime } from '@/utils/validation';
 import type { PlaceSuggestion } from '@/models/types';
 
 export default function PublishRideScreen() {
@@ -266,8 +267,9 @@ export default function PublishRideScreen() {
       return;
     }
 
-    if (!departureTime.trim()) {
-      Alert.alert('Time Required', 'Please enter your planned departure time (e.g. 07:00 AM).');
+    const normalizedDepartureTime = normalizeRideDepartureTime(departureTime);
+    if (normalizedDepartureTime === null) {
+      Alert.alert('Invalid departure time', 'Enter a time such as 07:00 AM or 19:00.');
       return;
     }
 
@@ -321,7 +323,7 @@ export default function PublishRideScreen() {
         destinationSpot: destinationSpot.trim(),
         stopovers: stopoversList,
         date,
-        departureTime,
+        departureTime: normalizedDepartureTime,
         seatsAvailable,
         pricePerSeat: seatPriceNum,
         country: selectedCountry,
