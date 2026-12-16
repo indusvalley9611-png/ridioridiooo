@@ -112,6 +112,20 @@ export function validatePassengerName(name: string): ValidationResult {
   };
 }
 
+/** Normalize a local departure time for the India booking database. */
+export function normalizeRideDepartureTime(input: string): string | null {
+  const match = /^(\d{1,2}):([0-5]\d)(:[0-5]\d)?(?:[ \t]*(AM|PM))?$/i.exec(input.trim());
+  if (!match) return null;
+
+  const [, hours, minutes, seconds = '', period] = match;
+  const hour = Number(hours);
+  if (period && (hour < 1 || hour > 12)) return null;
+  if (!period && hour > 23) return null;
+
+  const normalizedHour = period ? (hour % 12) + (period.toUpperCase() === 'PM' ? 12 : 0) : hour;
+  return `${String(normalizedHour).padStart(2, '0')}:${minutes}${seconds}`;
+}
+
 /**
  * Standard RFC4122 v4 UUID generator compatible with Web, React Native, and Node.js
  */
