@@ -7,20 +7,27 @@ permissions: {}
 jobs:
   public-endpoints:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: Probe live frontend and backend
         shell: bash
         run: |
           set -euo pipefail
-          failed=0
-          for url in https://ridioridiooo.vercel.app/ https://ridioridiooo.onrender.com/health https://ridioridiooo.onrender.com/ready; do
-            if status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --connect-timeout 15 --max-time 100 --retry 1 --retry-delay 2 --proto '=https' "$url"); then
-              printf '%s returned HTTP %s\n' "$url" "$status"
-              if [[ "$status" != 200 ]]; then failed=1; fi
-            else
-              printf '%s request failed\n' "$url"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          curl --silent --show-error --fail --location --output /dev/null --connect-timeout 10 --max-time 25 --proto '=https' --proto-redir '=https' https://ridioridiooo.vercel.app/
+          echo 'Vercel frontend responded successfully.'
+
+          probe_backend() {
+            local path="$1" check="$2" attempt
+            for attempt in {1..12}; do
+              if curl --silent --show-error --fail --connect-timeout 8 --max-time 12 --proto '=https' "https://ridioridiooo.onrender.com/${path}" | jq -e "$check" >/dev/null 2>&1; then
+                printf '/%s returned the expected JSON on attempt %s.\n' "$path" "$attempt"
+                return 0
+              fi
+              if (( attempt < 12 )); then sleep 7; fi
+            done
+            printf '/%s did not return the expected JSON.\n' "$path" >&2
+            return 1
+          }
+
+          probe_backend health '.status == "healthy" and .environment == "production"'
+          probe_backend ready '.status == "ready" and .database == "connected"'
