@@ -190,8 +190,42 @@ async function run() {
         await leavingSearch.fill('');
         await page.getByRole('button', { name: 'Close location search', exact: true }).click();
         await leavingSearch.waitFor({ state: 'hidden' });
-        await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+        // Defer the browser GPS callback so the loader remains mounted during both checks.
+        await page.evaluate(() => {
+          const gps = navigator.geolocation;
+          const original = gps.getCurrentPosition;
+          let pending;
+          gps.getCurrentPosition = (...args) => { pending = args; };
+          window.releaseTestLocation = () => {
+            gps.getCurrentPosition = original;
+            if (pending) original.apply(gps, pending);
+            delete window.releaseTestLocation;
+          };
+        });
+        const loadingRing = page.getByTestId('yana-loading-ring-shell');
+        try {
+          await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+          await loadingRing.waitFor({ state: 'visible', timeout: 5000 });
+          assert.equal(await loadingRing.evaluate(el => getComputedStyle(el).transform), 'none');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          await page.waitForFunction(() => {
+            const ring = document.querySelector('[data-testid="yana-loading-ring-shell"]');
+            if (!ring) return false;
+            const transform = getComputedStyle(ring).transform;
+            const lift = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+            return lift < -0.1 && lift >= -2.01;
+          }, undefined, { timeout: 5000 });
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.waitForFunction(() => {
+            const ring = document.querySelector('[data-testid="yana-loading-ring-shell"]');
+            return ring && getComputedStyle(ring).transform === 'none';
+          }, undefined, { timeout: 5000 });
+          console.log('PASS subtle loading motion and reduced-motion preference at ' + viewport.width + 'px');
+        } finally {
+          await page.evaluate(() => window.releaseTestLocation?.());
+        }
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await loadingRing.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
         await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
         const goingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });
