@@ -27,7 +27,8 @@ def _verified_event(raw_body: bytes, signature: str, secret: str, environment: s
     if not isinstance(signature, str) or not signature:
         raise ValueError("Webhook signature required")
     try:
-        event = stripe.Webhook.construct_event(raw_body, signature, secret, tolerance=300)
+        signed_event = stripe.Webhook.construct_event(raw_body, signature, secret, tolerance=300)
+        event = signed_event.to_dict()
     except (ValueError, stripe.SignatureVerificationError):
         raise ValueError("Invalid webhook signature or payload") from None
     if (
