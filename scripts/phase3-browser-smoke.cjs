@@ -194,6 +194,8 @@ async function run() {
         await leavingSearch.fill('');
         await page.getByRole('button', { name: 'Close location search', exact: true }).click();
         await leavingSearch.waitFor({ state: 'hidden' });
+        // A different synthetic GPS point ensures the retry misses the initial address cache.
+        await context.setGeolocation({ latitude: 12.9726, longitude: 77.5956 });
         let finishReverseGeocode;
         reverseGeocodeGate = new Promise(resolve => { finishReverseGeocode = resolve; });
         const loadingRing = page.getByTestId('yana-loading-ring');
