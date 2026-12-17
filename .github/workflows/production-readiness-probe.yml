@@ -43,3 +43,17 @@ jobs:
           persist-credentials: false
       - name: Run bounded public address diagnostic
         run: python3 scripts/check-france-address-provider.py
+      - name: Check Lille's official square name and alias
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from urllib.parse import urlencode
+          from urllib.request import urlopen
+          base = 'https://data.geopf.fr/geocodage/search'
+          for q in ('Place du General de Gaulle Lille', "Grand'Place Lille", 'Grand Place Lille'):
+              with urlopen(f"{base}?{urlencode({'q': q, 'limit': 5, 'autocomplete': 1, 'index': 'address'})}", timeout=10) as response:
+                  features = json.load(response)['features']
+              results = [{'label': row['properties'].get('label'), 'postcode': row['properties'].get('postcode'), 'coordinates': row['geometry'].get('coordinates')} for row in features[:3]]
+              print(json.dumps({'query': q, 'results': results}, ensure_ascii=False))
+          PY
