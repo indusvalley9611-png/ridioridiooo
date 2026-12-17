@@ -9,7 +9,12 @@ from datetime import UTC, datetime
 import stripe
 
 from backend.app.services.france_accounting import JournalEntry
-from backend.app.services.france_connect import BookingPayment, _cents, _stripe_id, verify_paid_intent
+from backend.app.services.france_connect import (
+    BookingPayment,
+    _cents,
+    _stripe_id,
+    verify_paid_intent,
+)
 
 
 def _verified_event(raw_body: bytes, signature: str, secret: str, environment: str):
