@@ -551,5 +551,27 @@ for (const input of ['', '24:00', '00:30 AM', '13:30 PM', '7:5', '08:60', '09:30
 assert.ok(publishSource.includes('departureTime: normalizedDepartureTime'));
 assert.ok(carpoolServiceSource.includes('departure_time: departureTime'));
 console.log('  ✓ PASS: Valid departures reach booking in 24-hour format');
-console.log('\nALL VALIDATION TESTS (33/33) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 34: Never invent route metrics for carpool rides');
+const { normalizeRideMetrics, formatRideDuration } = validationExports;
+for (const [distance, duration, expectedDistance, expectedDuration] of [
+  [undefined, undefined, 0, 0],
+  [42.5, undefined, 42.5, 0],
+  [undefined, 65, 0, 65],
+  [250, 200, 250, 200],
+  [Infinity, -1, 0, 0],
+  [-12, 10.5, 0, 0],
+  [NaN, 2147483648, 0, 0],
+]) {
+  const result = normalizeRideMetrics(distance, duration);
+  assert.strictEqual(result.distanceKm, expectedDistance);
+  assert.strictEqual(result.durationMin, expectedDuration);
+}
+assert.strictEqual(formatRideDuration(0), 'Not available');
+assert.strictEqual(formatRideDuration(60), '1h');
+assert.strictEqual(formatRideDuration(65), '1h 5m');
+assert.ok(carpoolServiceSource.includes('normalizeRideMetrics(input.distanceKm, input.durationMin)'));
+assert.ok(carpoolServiceSource.includes('duration_min: durationMin'));
+assert.ok(carpoolServiceSource.includes('const duration = formatRideDuration(durationMin)'));
+console.log('  ✓ PASS: Missing route metrics stay unavailable and real metrics retain their values');
+console.log('\nALL VALIDATION TESTS (34/34) PASSED. Hosted E2E is separate.\n');
 

@@ -16,7 +16,12 @@ import { supabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { authService } from '@/services/authService';
 import { dbService } from '@/services/dbService';
 import { countryService } from '@/services/countryService';
-import { generateUUID, normalizeRideDepartureTime } from '@/utils/validation';
+import {
+  formatRideDuration,
+  generateUUID,
+  normalizeRideDepartureTime,
+  normalizeRideMetrics,
+} from '@/utils/validation';
 import type {
   CarpoolRide,
   CarpoolTicket,
@@ -223,8 +228,7 @@ export class CarpoolService {
     const country = isFrance ? 'FR' : 'IN';
     const currency = isFrance ? 'EUR' : 'INR';
 
-    const distanceKm = input.distanceKm || 250;
-    const durationMin = input.durationMin || Math.round((distanceKm / 75) * 60);
+    const { distanceKm, durationMin } = normalizeRideMetrics(input.distanceKm, input.durationMin);
 
     // France Price Cap Enforcement (Code des transports L3132-1)
     if (isFrance) {
@@ -255,9 +259,7 @@ export class CarpoolService {
       driverPayout = price;
     }
 
-    const hours = Math.floor(durationMin / 60);
-    const mins = durationMin % 60;
-    const durationStr = hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
+    const durationStr = formatRideDuration(durationMin);
 
     if (!isSupabaseConfigured() || !user) {
       throw new Error('Connectez-vous et réessayez lorsque le service est disponible.');
@@ -711,11 +713,8 @@ function mapServerRide(raw: any): CarpoolRide {
   const isFrance = countryCode === 'FR' || raw.currency === 'EUR';
   const currency = isFrance ? 'EUR' : 'INR';
 
-  const distanceKm = Number(raw.distance_km) || 0;
-  const durationMin = Number(raw.duration_min) || 0;
-  const hours = Math.floor(durationMin / 60);
-  const mins = durationMin % 60;
-  const duration = durationMin <= 0 ? 'Not available' : hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ''}`.trim() : `${mins}m`;
+  const { distanceKm, durationMin } = normalizeRideMetrics(Number(raw.distance_km), Number(raw.duration_min));
+  const duration = formatRideDuration(durationMin);
 
   let fuelShare = 0;
   let tollShare = 0;

@@ -112,6 +112,25 @@ export function validatePassengerName(name: string): ValidationResult {
   };
 }
 
+/** A zero route metric represents an unavailable value in the rides table. */
+export function normalizeRideMetrics(distanceKm = 0, durationMin = 0) {
+  return {
+    distanceKm: Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0,
+    durationMin: Number.isSafeInteger(durationMin) && durationMin > 0 && durationMin <= 2_147_483_647
+      ? durationMin
+      : 0,
+  };
+}
+
+export function formatRideDuration(durationMin: number): string {
+  if (durationMin <= 0) return 'Not available';
+
+  const hours = Math.floor(durationMin / 60);
+  const minutes = durationMin % 60;
+  if (hours === 0) return `${minutes}m`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+}
+
 /** Normalize a local departure time for the India booking database. */
 export function normalizeRideDepartureTime(input: string): string | null {
   const match = /^(\d{1,2}):([0-5]\d)(:[0-5]\d)?(?:[ \t]*(AM|PM))?$/i.exec(input.trim());
