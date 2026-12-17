@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     TWILIO_PHONE_NUMBER: str | None = None
     # Explicit free-tier staging mode; never substitutes for authentication.
     STAGING_SMS_DISABLED: bool = False
+    # SMS delivery is an optional capability; leave off until a staffed provider is configured.
+    TWILIO_SMS_ENABLED: bool = False
     # Test-only switch exercises the exact private schema path on disposable PostgreSQL.
     TEST_PRIVATE_DB_SCHEMA: bool = False
 
@@ -197,7 +199,10 @@ class Settings(BaseSettings):
                         and db_url.username == "postgres"
                     )
                     pooler = (
-                        db_url.host == "aws-0-ap-south-1.pooler.supabase.com"
+                        db_url.host in {
+                            "aws-0-ap-south-1.pooler.supabase.com",
+                            "aws-1-ap-south-1.pooler.supabase.com",
+                        }
                         and db_url.username == f"postgres.{production_ref}"
                     )
                     valid_db = (
@@ -225,9 +230,9 @@ class Settings(BaseSettings):
                 and self.TWILIO_PHONE_NUMBER
                 and self.TWILIO_PHONE_NUMBER.strip()
             )
-            if not has_twilio and not (self.ENVIRONMENT == "staging" and self.STAGING_SMS_DISABLED):
+            if self.TWILIO_SMS_ENABLED and not has_twilio:
                 errors.append(
-                    "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required in staging/production."
+                    "Twilio configuration (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER) is required when TWILIO_SMS_ENABLED is true."
                 )
 
             if self.FRANCE_PAYMENTS_ENABLED:

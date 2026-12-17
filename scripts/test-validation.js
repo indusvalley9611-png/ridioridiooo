@@ -525,5 +525,31 @@ assert.ok(!carpoolServiceSource.includes('input.distanceKm || (isFrance ? 120 : 
 assert.ok(kycSrc.includes('checkboxTextShown: driverLicenceInsuranceDeclarationText(data.countryCode)'));
 assert.ok(kycScreenSrc.includes('driverLicenceInsuranceDeclarationText(selectedCountry)'));
 console.log('  ✓ PASS: Real validator checks and fail-closed France publication boundaries');
-console.log('\nALL VALIDATION TESTS (32/32) PASSED. Hosted E2E is separate.\n');
+console.log('\nTest 33: Normalize ride departure times for booking');
+const validationSource = fs.readFileSync(path.join(__dirname, '..', 'src/utils/validation.ts'), 'utf8');
+const validationCompiled = kycTs.transpileModule(validationSource, {
+  compilerOptions: { module: kycTs.ModuleKind.CommonJS, target: kycTs.ScriptTarget.ES2020 },
+}).outputText;
+const validationExports = {};
+kycVm.runInNewContext(validationCompiled, { exports: validationExports });
+const normalizeRideDepartureTime = validationExports.normalizeRideDepartureTime;
+const validDepartureTimes = [
+  ['07:00 AM', '07:00'],
+  ['7:00pm', '19:00'],
+  ['12:00 AM', '00:00'],
+  ['12:00 PM', '12:00'],
+  [' 06:30 ', '06:30'],
+  ['23:59:59', '23:59:59'],
+  ['7:15:24 pm', '19:15:24'],
+];
+for (const [input, expected] of validDepartureTimes) {
+  assert.strictEqual(normalizeRideDepartureTime(input), expected, input);
+}
+for (const input of ['', '24:00', '00:30 AM', '13:30 PM', '7:5', '08:60', '09:30:60', '09:30 UTC']) {
+  assert.strictEqual(normalizeRideDepartureTime(input), null, input);
+}
+assert.ok(publishSource.includes('departureTime: normalizedDepartureTime'));
+assert.ok(carpoolServiceSource.includes('departure_time: departureTime'));
+console.log('  ✓ PASS: Valid departures reach booking in 24-hour format');
+console.log('\nALL VALIDATION TESTS (33/33) PASSED. Hosted E2E is separate.\n');
 

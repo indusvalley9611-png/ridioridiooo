@@ -78,3 +78,11 @@ The service still needs a valid production PostgreSQL session URL with TLS and t
 ## Release decision
 
 Nexora is not yet commercially launch-ready. Frontend deployment, production backend readiness, French data residency, legal approval, leaked-password protection, live location accuracy and Connect payout verification remain separate release gates. No OTP, live payment, driver payout, French identity-document upload, legal approval or new paid infrastructure was activated by this continuation.
+
+## December 6 engineering continuation — optional SMS capability
+
+- Added TWILIO_SMS_ENABLED, defaulting to false. The Twilio client does not initialize unless this flag is explicitly enabled.
+- Production configuration requires Twilio credentials only when TWILIO_SMS_ENABLED=true; partial or missing SMS credentials no longer have to block unrelated backend startup.
+- When disabled or unconfigured, SOS dispatch remains fail-closed with HTTP 503 and an audit record; booking-pass SMS reports failure. This does not make SMS safety delivery operational and is not launch approval.
+- The PostgreSQL DATABASE_URL requirement is unchanged. Render still cannot start until a valid production PostgreSQL session URL is entered and the private Alembic revision is applied. No database password or Twilio credential was created or changed.
+- This change does not enable France payments, Connect onboarding, payouts, or OTP.
