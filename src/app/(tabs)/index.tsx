@@ -33,6 +33,7 @@ import { RealGeocodingProvider, COMPREHENSIVE_CITIES } from '@/services/geocodin
 import { getRecentSearches, addRecentSearch } from '@/services/recentSearches';
 import { useAuth } from '@/context/AuthContext';
 import { useTrip } from '@/context/TripContext';
+import { useLanguage } from '@/context/LanguageContext';
 import type { PlaceSuggestion, RecentSearch, ResolvedLocation } from '@/models/types';
 import { countryService, type CountryCode } from '@/services/countryService';
 
@@ -63,7 +64,7 @@ function parseIsoDate(iso: string): Date {
   return new Date();
 }
 
-function formatDisplayDate(d: Date, showPrefix: boolean = true): string {
+function formatDisplayDate(d: Date, showPrefix = true, french = false): string {
   const now = new Date();
   const todayIso = toIsoDate(now);
   const targetIso = toIsoDate(d);
@@ -76,6 +77,14 @@ function formatDisplayDate(d: Date, showPrefix: boolean = true): string {
   const year = d.getFullYear();
   const nowYear = now.getFullYear();
   const yearSuffix = year !== nowYear ? ` ${year}` : '';
+
+  if (french) {
+    const date = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    if (showPrefix && targetIso === todayIso) return `Aujourd’hui ${date}`;
+    if (showPrefix && targetIso === tomorrowIso) return `Demain ${date}`;
+    const weekday = d.toLocaleDateString('fr-FR', { weekday: 'short' });
+    return `${weekday} ${date}${yearSuffix}`;
+  }
 
   if (targetIso === todayIso && showPrefix) {
     return `Today, ${dayNum} ${monthName}`;
@@ -123,6 +132,8 @@ const FRANCE_POPULAR_CITIES = [
 export default function HomeScreen() {
   const router = useRouter();
   const { trip, setPickup, setDestination } = useTrip();
+  const { language, t } = useLanguage();
+  const french = language === 'fr';
 
   const { isAuthenticated } = useAuth();
   const [countryInfoVisible, setCountryInfoVisible] = useState(false);
@@ -135,9 +146,7 @@ export default function HomeScreen() {
   const [fromLocation, setFromLocation] = useState<ResolvedLocation | null>(trip.pickup || null);
   const [toLocation, setToLocation] = useState<ResolvedLocation | null>(trip.destination || null);
   const [departureIso, setDepartureIso] = useState<string>(() => toIsoDate(new Date()));
-  const [departureDate, setDepartureDate] = useState<string>(() => formatDisplayDate(new Date(), true));
   const [returnIso, setReturnIso] = useState<string | null>(null);
-  const [returnDate, setReturnDate] = useState<string | null>(null);
   const [passengerCount, setPassengerCount] = useState(1);
 
   // Search Modal
@@ -152,6 +161,7 @@ export default function HomeScreen() {
 
   // Operating Country ('IN' | 'FR')
   const [activeCountry, setActiveCountry] = useState<CountryCode>(countryService.getActiveCountrySync());
+  const countryName = activeCountry === 'FR' ? 'France' : t('home_india');
 
   // Interactive Date Picker Modal
   const [dateModalVisible, setDateModalVisible] = useState(false);
@@ -221,13 +231,24 @@ export default function HomeScreen() {
     setLocationError('');
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) throw new Error('Location permission denied. Choose your pickup manually.');
+      if (request !== locationRequest.current) return;
+      if (!permission.granted) {
+        setLocationError('home_location_denied');
+        return;
+      }
       const position = await getCurrentPosition();
       if (request !== locationRequest.current) return;
       const coordinates = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-      if (!countryService.isCoordinatesInCountry(coordinates, market)) throw new Error('Your current location is outside your operating country.');
+      if (!countryService.isCoordinatesInCountry(coordinates, market)) {
+        setLocationError('home_location_outside');
+        return;
+      }
       const address = await geocoder.reverseGeocode(coordinates, market).catch(() => null);
-      if (!address) throw new Error('Choose your pickup manually. The address could not be verified.');
+      if (request !== locationRequest.current) return;
+      if (!address) {
+        setLocationError('home_location_unverified');
+        return;
+      }
       const resolved: ResolvedLocation = {
         ...address,
         coordinates,
@@ -238,8 +259,8 @@ export default function HomeScreen() {
       if (request !== locationRequest.current || currentMarket !== market) return;
       setFromLocation(resolved);
       setPickup(resolved);
-    } catch (error) {
-      if (request === locationRequest.current) setLocationError(error instanceof Error && (error.message.includes('Choose your pickup') || error.message.includes('operating country')) ? error.message : 'Current location unavailable. Choose your pickup manually.');
+    } catch {
+      if (request === locationRequest.current) setLocationError('home_location_unavailable');
     } finally {
       if (request === locationRequest.current) setLocating(false);
     }
@@ -488,14 +509,11 @@ export default function HomeScreen() {
     const iso = toIsoDate(dateObj);
     if (dateModalTarget === 'departure') {
       setDepartureIso(iso);
-      setDepartureDate(formatDisplayDate(dateObj, true));
       if (returnIso && returnIso < iso) {
         setReturnIso(null);
-        setReturnDate(null);
       }
     } else {
       setReturnIso(iso);
-      setReturnDate(formatDisplayDate(dateObj, false));
     }
     setDateModalVisible(false);
   };
@@ -549,18 +567,18 @@ export default function HomeScreen() {
           </Svg>
           <View style={styles.greetingRow}>
             <BrandLogo variant="dark" size="sm" showTagline={false} />
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={activeCountry === 'FR' ? 'Operating country, France' : 'Operating country, India'}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t('home_operating_country')}, ${countryName}`}
               onPress={() => setCountryInfoVisible(true)} style={styles.countrySwitcherPill}>
-              <Text style={styles.countrySwitcherText}>{activeCountry === 'FR' ? '🇫🇷 France' : '🇮🇳 India'}</Text>
+              <Text style={styles.countrySwitcherText}>{activeCountry === 'FR' ? '🇫🇷' : '🇮🇳'} {countryName}</Text>
               <Ionicons name="chevron-down" size={14} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
           <View style={styles.headlineContainer}>
-            <Text accessibilityRole="header" style={styles.mainHeadline}>Shared Journeys</Text>
-            <Text style={styles.mainHeadline}>for a More <Text style={styles.heroAccent}>Connected {activeCountry === 'FR' ? 'France' : 'India'}</Text></Text>
+            <Text accessibilityRole="header" style={styles.mainHeadline}>{t('home_headline')}</Text>
+            <Text style={styles.mainHeadline}>{t('home_headline_intro')} <Text style={styles.heroAccent}>{t(activeCountry === 'FR' ? 'home_connected_france' : 'home_connected_india')}</Text></Text>
             <View style={styles.heroTrust}>
               <Ionicons name="shield-checkmark-outline" size={17} color="#0C4050" />
-              <Text style={styles.heroTrustText}>Driver verification required</Text>
+              <Text style={styles.heroTrustText}>{t('home_verify_driver')}</Text>
             </View>
           </View>
         </View>
@@ -568,22 +586,22 @@ export default function HomeScreen() {
         <View style={styles.mainContent}>
           <View style={styles.searchCard}>
             <View style={styles.cardRow}>
-              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose pickup location" onPress={() => openLocationPicker('from')}>
-                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>From</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || 'City or place'}</Text></View>
+              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel={t('home_pickup')} onPress={() => openLocationPicker('from')}>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>{t('home_from')}</Text><Text style={styles.rowValue} numberOfLines={1}>{fromLocation?.name || t('home_city_place')}</Text></View>
               </TouchableOpacity>
-              {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear pickup location" onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
-              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Use current location for pickup" accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
+              {fromLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={t('home_clear_pickup')} onPress={() => { locationRequest.current++; setLocating(false); setFromLocation(null); setPickup(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={t('home_use_location')} accessibilityState={{ busy: locating, disabled: locating }} disabled={locating} onPress={handleCurrentPickup}>
                 {locating ? <LoadingRing size={22} /> : <MotionFeedback active={!!fromLocation} trigger={fromLocation?.placeId ?? ''} testID="motion-pickup"><MaterialCommunityIcons name="crosshairs-gps" size={22} color="#087D72" /></MotionFeedback>}
               </TouchableOpacity>
             </View>
-            {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
+            {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{t(locationError)}</Text>}
             <View style={styles.cardDivider} />
             <View style={styles.cardRow}>
-              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel="Choose destination location" onPress={() => openLocationPicker('to')}>
-                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>To</Text><Text style={styles.rowValue} numberOfLines={1}>{toLocation?.name || 'City or place'}</Text></View>
+              <TouchableOpacity style={styles.locationField} accessibilityRole="button" accessibilityLabel={t('home_destination')} onPress={() => openLocationPicker('to')}>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>{t('home_to')}</Text><Text style={styles.rowValue} numberOfLines={1}>{toLocation?.name || t('home_city_place')}</Text></View>
               </TouchableOpacity>
-              {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel="Clear destination location" onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
-              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={fromLocation && toLocation ? 'Swap pickup and destination' : 'Open destination search'} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
+              {toLocation && <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={t('home_clear_destination')} onPress={() => { setToLocation(null); setDestination(null); }}><Ionicons name="close-circle-outline" size={19} color="#687D85"/></TouchableOpacity>}
+              <TouchableOpacity style={styles.iconAction} accessibilityRole="button" accessibilityLabel={t(fromLocation && toLocation ? 'home_swap' : 'home_open_destination')} onPress={fromLocation && toLocation ? handleSwap : () => openLocationPicker('to')}>
                 <MotionFeedback kind={fromLocation && toLocation ? 'swap' : 'selection'} trigger={swapMotion} testID="motion-swap">
                   <MaterialCommunityIcons name={fromLocation && toLocation ? 'swap-vertical' : 'map-marker-outline'} size={22} color="#BD710B"/>
                 </MotionFeedback>
@@ -591,37 +609,37 @@ export default function HomeScreen() {
             </View>
             <View style={styles.cardDivider} />
             <View style={styles.splitRow}>
-              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel="Choose departure date"
+              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel={t('home_choose_date')}
                 onPress={() => { triggerHaptic.selection(); setDateModalTarget('departure'); setCalendarMonth(parseIsoDate(departureIso)); setDateModalVisible(true); }}>
                 <View style={styles.fieldIcon}><Ionicons name="calendar-outline" size={20} color="#075D59"/></View>
-                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>Departure</Text><Text style={styles.dateValue} numberOfLines={1}>{departureDate}</Text></View>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>{t('home_departure')}</Text><Text style={styles.dateValue} numberOfLines={1}>{formatDisplayDate(parseIsoDate(departureIso), true, french)}</Text></View>
                 <Ionicons name="chevron-down" size={15} color="#536870"/>
               </TouchableOpacity>
               <View style={styles.verticalDivider} />
-              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel="Choose number of passengers" onPress={() => { triggerHaptic.selection(); setPassengerModalVisible(true); }}>
+              <TouchableOpacity style={styles.splitCol} accessibilityRole="button" accessibilityLabel={t('home_passenger_count')} onPress={() => { triggerHaptic.selection(); setPassengerModalVisible(true); }}>
                 <View style={styles.fieldIcon}><Ionicons name="people-outline" size={20} color="#075D59"/></View>
-                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>Passengers</Text><Text style={styles.dateValue} numberOfLines={1}>{passengerCount} {passengerCount === 1 ? 'passenger' : 'passengers'}</Text></View>
+                <View style={styles.rowTextCol}><Text style={styles.rowLabel}>{t('home_passengers')}</Text><Text style={styles.dateValue} numberOfLines={1}>{passengerCount} {t(passengerCount === 1 ? 'home_passenger' : 'home_passenger_plural')}</Text></View>
                 <Ionicons name="chevron-down" size={15} color="#536870"/>
               </TouchableOpacity>
             </View>
             <View style={styles.cardDivider} />
-            <TouchableOpacity style={styles.returnRow} accessibilityRole="button" accessibilityLabel="Choose optional return date" onPress={() => { triggerHaptic.selection(); setDateModalTarget('return'); setCalendarMonth(returnIso ? parseIsoDate(returnIso) : parseIsoDate(departureIso)); setDateModalVisible(true); }}>
-              <Ionicons name="calendar-outline" size={17} color="#087D72"/><Text style={styles.returnText}>{returnDate || 'Add return date (optional)'}</Text><Ionicons name="chevron-down" size={15} color="#536870"/>
+            <TouchableOpacity style={styles.returnRow} accessibilityRole="button" accessibilityLabel={t('home_choose_return')} onPress={() => { triggerHaptic.selection(); setDateModalTarget('return'); setCalendarMonth(returnIso ? parseIsoDate(returnIso) : parseIsoDate(departureIso)); setDateModalVisible(true); }}>
+              <Ionicons name="calendar-outline" size={17} color="#087D72"/><Text style={styles.returnText}>{returnIso ? formatDisplayDate(parseIsoDate(returnIso), false, french) : t('home_add_return')}</Text><Ionicons name="chevron-down" size={15} color="#536870"/>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" accessibilityLabel="Find a Ride" onPress={handleSearch} activeOpacity={0.88}>
-              <Ionicons name="search" size={22} color="#FFFFFF" /><Text style={styles.searchCtaBtnText}>Find a Ride</Text><Ionicons name="arrow-forward" size={20} color="#FFFFFF" style={styles.searchArrow}/>
+            <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" accessibilityLabel={t('find_ride')} onPress={handleSearch} activeOpacity={0.88}>
+              <Ionicons name="search" size={22} color="#FFFFFF" /><Text style={styles.searchCtaBtnText}>{t('find_ride')}</Text><Ionicons name="arrow-forward" size={20} color="#FFFFFF" style={styles.searchArrow}/>
             </TouchableOpacity>
           </View>
 
           <View style={styles.trustStrip}>
-            <View style={styles.trustItem}><Ionicons name="shield-checkmark-outline" size={25} color="#087D72"/><Text style={styles.trustText}>Verified{'\n'}Drivers</Text></View>
+            <View style={styles.trustItem}><Ionicons name="shield-checkmark-outline" size={25} color="#087D72"/><Text style={styles.trustText}>{t('home_verified_drivers')}</Text></View>
             <View style={styles.trustDot}/>
-            <View style={styles.trustItem}><Ionicons name="card-outline" size={25} color="#087D72"/><Text style={styles.trustText}>{activeCountry === 'FR' ? 'Payment\u000Aterms' : 'Zero platform\u000Afee'}</Text></View>
+            <View style={styles.trustItem}><Ionicons name="card-outline" size={25} color="#087D72"/><Text style={styles.trustText}>{t(activeCountry === 'FR' ? 'home_payment_terms' : 'home_zero_fee')}</Text></View>
             <View style={styles.trustDot}/>
-            <View style={styles.trustItem}><MaterialCommunityIcons name="cash-multiple" size={25} color="#BD710B"/><Text style={styles.trustText}>Transparent{'\n'}Pricing</Text></View>
+            <View style={styles.trustItem}><MaterialCommunityIcons name="cash-multiple" size={25} color="#BD710B"/><Text style={styles.trustText}>{t('home_clear_prices')}</Text></View>
           </View>
 
-          <TouchableOpacity style={styles.publishBanner} accessibilityRole="button" accessibilityLabel="Publish a Ride" onPress={() => router.push('/(tabs)/publish' as any)} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.publishBanner} accessibilityRole="button" accessibilityLabel={t('publish_ride')} onPress={() => router.push('/(tabs)/publish' as any)} activeOpacity={0.85}>
             <Svg style={styles.bannerArt} width={145} height={110} viewBox="0 0 145 110" pointerEvents="none">
               <Path d="M0 110 L0 66 L40 40 L70 50 L100 18 L145 42 L145 110 Z" fill="#B4D6D3"/>
               <Path d="M0 110 L0 86 L60 64 L92 74 L145 54 L145 110 Z" fill="#87B8B4"/>
@@ -630,9 +648,9 @@ export default function HomeScreen() {
             </Svg>
             <View style={styles.publishIconCircle}><Ionicons name="car-sport-outline" size={30} color="#FFFFFF"/></View>
             <View style={styles.publishBannerCopy}>
-              <Text style={styles.publishTitle}>Offer a Ride</Text>
-              <Text style={styles.publishSub}>Share your trip, help others travel, and make the most of your journey.</Text>
-              <View style={styles.publishAction}><Text style={styles.publishActionText}>Publish a Ride</Text><Ionicons name="arrow-forward" size={17} color="#142D3D"/></View>
+              <Text style={styles.publishTitle}>{t('home_offer_ride')}</Text>
+              <Text style={styles.publishSub}>{t('home_share_trip')}</Text>
+              <View style={styles.publishAction}><Text style={styles.publishActionText}>{t('publish_ride')}</Text><Ionicons name="arrow-forward" size={17} color="#142D3D"/></View>
             </View>
           </TouchableOpacity>
         </View>
@@ -640,9 +658,9 @@ export default function HomeScreen() {
 
       <Modal visible={countryInfoVisible} transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={() => setCountryInfoVisible(false)}>
         <SafeAreaView style={styles.modalBackdrop}><View style={styles.datePickerSheet}>
-          <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>Operating country</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close country information" onPress={() => setCountryInfoVisible(false)}><Ionicons name="close" size={24} color="#0F172A"/></TouchableOpacity></View>
-          <Text style={styles.countryInfoText}>{isAuthenticated ? 'Your market is linked to your verified account.' : 'Select a country on the welcome screen to explore its rides.'}</Text>
-          <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" onPress={() => { setCountryInfoVisible(false); router.push(isAuthenticated ? '/(tabs)/profile' : '/welcome'); }}><Text style={styles.searchCtaBtnText}>{isAuthenticated ? 'View profile' : 'Choose country'}</Text></TouchableOpacity>
+          <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>{t('home_operating_country')}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t('home_close_market')} onPress={() => setCountryInfoVisible(false)}><Ionicons name="close" size={24} color="#0F172A"/></TouchableOpacity></View>
+          <Text style={styles.countryInfoText}>{t(isAuthenticated ? 'home_market_account' : 'home_market_guest')}</Text>
+          <TouchableOpacity style={styles.searchCtaBtn} accessibilityRole="button" onPress={() => { setCountryInfoVisible(false); router.push(isAuthenticated ? '/(tabs)/profile' : '/welcome'); }}><Text style={styles.searchCtaBtnText}>{t(isAuthenticated ? 'home_view_profile' : 'home_choose_country')}</Text></TouchableOpacity>
         </View></SafeAreaView>
       </Modal>
 
@@ -977,7 +995,6 @@ export default function HomeScreen() {
                   style={styles.clearReturnBtn}
                   onPress={() => {
                     setReturnIso(null);
-                    setReturnDate(null);
                     setDateModalVisible(false);
                   }}
                   activeOpacity={0.7}

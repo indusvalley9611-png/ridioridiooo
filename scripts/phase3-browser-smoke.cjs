@@ -299,6 +299,10 @@ async function run() {
         await page.getByRole('button', { name: 'France, +33', exact: true }).click();
         await page.getByText('Explore as guest', { exact: true }).first().click();
         await page.waitForURL(url => url.pathname !== '/welcome');
+        await page.getByRole('heading', { name: 'Des trajets partagés', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Rechercher un trajet', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Pays d’utilisation, France', exact: true }).waitFor({ state: 'visible' });
+        assert.equal(await page.getByRole('button', { name: 'Find a Ride', exact: true }).count(), 0);
         await page.goto(origin + '/profile');
         await page.getByText('France • Covoiturage frais partagés (€)', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByText('India • 100% Free Community (₹)', { exact: true }).count(), 0);
