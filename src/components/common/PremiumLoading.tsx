@@ -11,20 +11,33 @@ export function LoadingRing({ color = '#075D59', size = 22 }: { color?: string; 
     progress.setValue(0);
     if (reduce) return;
     const loop = Animated.loop(Animated.timing(progress, {
-      toValue: 1, duration: 950, easing: Easing.linear,
+      toValue: 1, duration: 1500, easing: Easing.linear,
       useNativeDriver: Platform.OS !== 'web', isInteraction: false,
     }));
     loop.start();
     return () => { loop.stop(); progress.setValue(0); };
   }, [reduce, progress]);
   const rotation = progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const lift = progress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, -2, 0],
+    easing: Easing.inOut(Easing.sin),
+  });
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, opacity: 0.85 }}>
+    <Animated.View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.ring,
+        { width: size, height: size, borderRadius: size / 2, borderColor: color },
+        reduce ? undefined : { transform: [{ translateY: lift }] },
+      ]}
+    >
       <Animated.View testID="yana-loading-ring" style={[{ position: 'absolute',
         top: -2, left: -2, right: -2, bottom: -2, borderRadius: size / 2, borderWidth: 2,
         borderColor: 'transparent', borderTopColor: '#9EE3D9', borderRightColor: '#9EE3D9',
       }, reduce ? undefined : { transform: [{ rotate: rotation }] }]} />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -57,6 +70,7 @@ export function LoadingPlaceholderGroup({ children }: { children: React.ReactNod
 }
 
 const styles = StyleSheet.create({
+  ring: { borderWidth: 2, opacity: 0.85 },
   screen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, backgroundColor: '#F3F7F6' },
   label: { color: '#526174', fontSize: 14, fontWeight: '500', textAlign: 'center' },
 });

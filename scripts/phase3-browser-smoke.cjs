@@ -92,11 +92,15 @@ async function run() {
         // Approved homepage: exercise actual controls, not a flattened mockup.
         await context.grantPermissions(['geolocation'], { origin });
         await context.setGeolocation({ latitude: 12.9716, longitude: 77.5946 });
-        await context.route('https://nominatim.openstreetmap.org/reverse?**', route => route.fulfill({
-          status: 200, contentType: 'application/json',
-          headers: { 'Access-Control-Allow-Origin': '*' },
-          body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
-        }));
+        let reverseGeocodeGate;
+        await context.route('https://nominatim.openstreetmap.org/reverse?**', async route => {
+          await reverseGeocodeGate;
+          await route.fulfill({
+            status: 200, contentType: 'application/json',
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            body: JSON.stringify({ address: { city: 'Bengaluru', country_code: 'in' }, display_name: 'Synthetic Bengaluru, India' })
+          });
+        });
         const welcomeStarted = Date.now();
         await page.goto(origin + '/');
         const guestEntry = page.getByText('Explore as guest', { exact: true }).first();
@@ -190,8 +194,33 @@ async function run() {
         await leavingSearch.fill('');
         await page.getByRole('button', { name: 'Close location search', exact: true }).click();
         await leavingSearch.waitFor({ state: 'hidden' });
-        await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+        let finishReverseGeocode;
+        reverseGeocodeGate = new Promise(resolve => { finishReverseGeocode = resolve; });
+        const loadingRing = page.getByTestId('yana-loading-ring');
+        try {
+          await page.getByRole('button', { name: 'Use current location for pickup' }).click();
+          await loadingRing.waitFor({ state: 'visible' });
+          assert.equal(await loadingRing.evaluate(el => getComputedStyle(el.parentElement).transform), 'none');
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          await page.waitForFunction(() => {
+            const ring = document.querySelector('[data-testid="yana-loading-ring"]');
+            if (!ring || !ring.parentElement) return false;
+            const transform = getComputedStyle(ring.parentElement).transform;
+            const lift = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+            return lift < -0.1 && lift >= -2.01;
+          });
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.waitForFunction(() => {
+            const ring = document.querySelector('[data-testid="yana-loading-ring"]');
+            return ring && ring.parentElement && getComputedStyle(ring.parentElement).transform === 'none';
+          });
+          console.log('PASS subtle loading motion and reduced-motion preference at ' + viewport.width + 'px');
+        } finally {
+          finishReverseGeocode();
+          reverseGeocodeGate = undefined;
+        }
         await pickupButton.getByText('Bengaluru', { exact: true }).waitFor({ state: 'visible' });
+        await loadingRing.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Open destination search', exact: true }).click();
         await page.getByText('Going to', { exact: true }).waitFor({ state: 'visible' });
         const goingSearch = page.getByRole('textbox', { name: 'Search locations', exact: true });

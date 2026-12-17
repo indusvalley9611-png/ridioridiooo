@@ -48,6 +48,7 @@ import { legalService, LegalDocument, isAcceptableLegalDocument, driverAgreement
 import { adminService } from '@/services/adminService';
 import { privacyService } from '@/services/privacyService';
 import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
+import { LoadingRing } from '@/components/common/PremiumLoading';
 import { triggerHaptic } from '@/utils/haptics';
 
 interface DocumentFile {
@@ -530,10 +531,11 @@ export default function DriverVerificationScreen() {
   };
 
   if (loading) {
+    const label = isFrance ? 'Chargement du statut de vérification…' : 'Loading driver verification status…';
     return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#0D9488" />
-        <Text style={styles.loadingText}>Loading driver verification status...</Text>
+      <SafeAreaView style={styles.centerContainer} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>
+        <LoadingRing color="#0D9488" size={26} />
+        <Text style={styles.loadingText}>{label}</Text>
       </SafeAreaView>
     );
   }
@@ -1192,11 +1194,16 @@ export default function DriverVerificationScreen() {
                   styles.btnDisabled,
               ]}
               onPress={handleSubmitApplication}
+              accessibilityRole="button"
+              accessibilityState={{ busy: submitting }}
               disabled={!declarationTruth || !declarationTerms || !declarationLicenceInsurance || !termsRead || !privacyRead || !isCountrySupported || submitting}
               activeOpacity={0.88}
             >
               {submitting ? (
-                <ActivityIndicator size="small" color="#0A2500" />
+                <>
+                  <LoadingRing color="#064E3B" size={18} />
+                  <Text style={styles.submitApplicationBtnText}>{isFrance ? 'Envoi en cours…' : 'Submitting…'}</Text>
+                </>
               ) : (
                 <>
                   <Ionicons name="shield-checkmark" size={20} color="#0A2500" />
