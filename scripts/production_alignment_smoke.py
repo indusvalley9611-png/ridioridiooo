@@ -70,7 +70,7 @@ def main():
             cur.execute("reset role")
             cur.execute("select has_table_privilege('anon','public.profiles','SELECT')")
             anon_before = cur.fetchone()
-            owner_read = ROOT / "supabase/migrations" / "20261218000000_yana_profiles_owner_read.sql"
+            owner_read = ROOT / "supabase/migrations" / "20261217191321_yana_profiles_owner_read.sql"
             cur.execute(owner_read.read_text())
             cur.execute("select has_table_privilege('anon','public.profiles','SELECT')")
             assert cur.fetchone() == anon_before, "Migration changed anonymous grants"
