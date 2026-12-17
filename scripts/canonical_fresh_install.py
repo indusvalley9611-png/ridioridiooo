@@ -72,6 +72,7 @@ def main() -> None:
         "20261205173627_yana_revoke_unneeded_anon_grants.sql",
         "20261205173720_yana_revoke_public_function_execute.sql",
         "20261205175203_yana_remove_global_public_function_default.sql",
+        "20261218000000_yana_profiles_owner_read.sql",
     )
     migration_dir = ROOT / "supabase/migrations"
     stages = [ROOT / "supabase/canonical_production_baseline.sql", *(migration_dir / name for name in names)]

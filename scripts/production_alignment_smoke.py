@@ -62,7 +62,21 @@ def main():
             ride = cur.fetchone()[0]
             cur.execute("insert into public.carpool_bookings(ride_id,user_id,booking_code,boarding_pin,passenger_name,passenger_phone,seats_booked,total_amount,country_code,payment_status) values(%s,%s,'ALIGN-TEST','0000','Synthetic','+919999999991',1,100,'IN','free_community') returning id", (ride, passenger))
             booking = cur.fetchone()[0]
+            cur.execute('drop policy if exists "Public profiles are readable by authenticated users" on public.profiles')
             cur.execute("set local role authenticated")
+            cur.execute("select set_config('request.jwt.claim.sub',%s,true)", (passenger,))
+            cur.execute("select id from public.profiles")
+            assert cur.fetchall() == [], "Fixture must reproduce missing owner access"
+            cur.execute("reset role")
+            cur.execute("select has_table_privilege('anon','public.profiles','SELECT')")
+            anon_before = cur.fetchone()
+            owner_read = ROOT / "supabase/migrations" / "20261218000000_yana_profiles_owner_read.sql"
+            cur.execute(owner_read.read_text())
+            cur.execute("select has_table_privilege('anon','public.profiles','SELECT')")
+            assert cur.fetchone() == anon_before, "Migration changed anonymous grants"
+            cur.execute("set local role authenticated")
+            cur.execute("select id from public.profiles")
+            assert cur.fetchall() == [(passenger,)], "Profile access must be limited to the signed-in owner"
             cur.execute("select set_config('request.jwt.claim.sub',%s,true)", (stranger,))
             cur.execute("savepoint denial")
             try:
