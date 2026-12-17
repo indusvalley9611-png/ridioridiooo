@@ -25,6 +25,7 @@ export function LoadingRing({ color = '#075D59', size = 22 }: { color?: string; 
   });
   return (
     <Animated.View
+      testID="yana-loading-ring-shell"
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       style={[
