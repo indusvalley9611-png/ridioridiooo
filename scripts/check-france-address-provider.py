@@ -20,7 +20,7 @@ CASES = [
     ("Place Kleber Strasbourg", "67000", 48.583, 7.746),
     ("Place de la Comedie Montpellier", "34000", 43.608, 3.880),
     ("Place de la Bourse Bordeaux", "33000", 44.841, -0.570),
-    ("Place du General de Gaulle Lille", "59000", 50.637, 3.064),
+    ("Place du General de Gaulle Lille", "59800", 50.637, 3.064),
     ("Place de la Republique Rennes", "35000", 48.109, -1.679),
     ("Place de Jaude Clermont Ferrand", "63000", 45.777, 3.081),
 ]
