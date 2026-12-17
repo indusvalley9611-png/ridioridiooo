@@ -31,3 +31,15 @@ jobs:
 
           probe_backend health '.status == "healthy" and .environment == "production"'
           probe_backend ready '.status == "ready" and .database == "connected"'
+
+  france-address-provider:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run bounded public address diagnostic
+        run: python3 scripts/check-france-address-provider.py
