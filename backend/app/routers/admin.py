@@ -85,7 +85,7 @@ def get_business_analytics(
     db: Session = Depends(get_db),
     admin: AuthenticatedUser = Depends(require_admin),
 ):
-    """Retrieves real aggregate platform analytics from persistent database tables."""
+    """Returns ride-request analytics and emergency-event totals."""
     # 1. Total bookings count
     total_bookings = db.query(Booking).count()
 
@@ -97,7 +97,7 @@ def get_business_analytics(
     cancelled_count = status_breakdown.get(BookingStatus.CANCELLED.value, 0)
     total_finished = completed_count + cancelled_count
     completion_rate = (
-        round((completed_count / total_finished) * 100.0, 1) if total_finished > 0 else 100.0
+        round((completed_count / total_finished) * 100.0, 1) if total_finished > 0 else None
     )
 
     # 3. Active rides currently in transit or requested
@@ -123,6 +123,7 @@ def get_business_analytics(
 
     return {
         "metrics": {
+            "booking_source": "ride_requests",
             "total_bookings": total_bookings,
             "unique_customers": total_customers,
             "active_rides": active_rides,

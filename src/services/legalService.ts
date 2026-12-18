@@ -365,53 +365,53 @@ class LegalService {
    * Record legal consent audit trail (Insert-only)
    */
   async recordConsent(consent: Omit<DriverConsentRecord, 'id' | 'acceptedAt'>): Promise<{ success: boolean; error?: string }> {
+    return this.recordConsents([consent]);
+  }
+
+  async recordConsents(
+    consents: Omit<DriverConsentRecord, 'id' | 'acceptedAt'>[],
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) return { success: false, error: 'Consent service is not configured.' };
+
     const userAgent =
       Platform.OS === 'web' && typeof navigator !== 'undefined'
         ? navigator.userAgent
         : `NEXORA Mobile App (${Platform.OS} ${Platform.Version})`;
+    const acceptedAt = new Date().toISOString();
 
-    const record: DriverConsentRecord = {
-      ...consent,
-      id: `cst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      userAgent,
-      ipAddress: 'Client-Recorded',
-      acceptedAt: new Date().toISOString(),
-    };
+    try {
+      const { error } = await supabase.from('driver_consents').insert(
+        consents.map((consent) => ({
+          driver_id: consent.driverId,
+          document_id: consent.documentId || null,
+          document_version: consent.documentVersion,
+          country_code: consent.countryCode,
+          consent_type: consent.consentType,
+          checkbox_text_shown: consent.checkboxTextShown,
+          user_agent: userAgent,
+          accepted_at: acceptedAt,
+        }))
+      );
+      if (error) return { success: false, error: 'Server consent recording failed.' };
+    } catch {
+      return { success: false, error: 'Consent service is unavailable.' };
+    }
 
-    // Save locally
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEY_LOCAL_CONSENTS);
       const list: DriverConsentRecord[] = stored ? JSON.parse(stored) : [];
-      list.push(record);
+      list.push(...consents.map((consent) => ({
+        ...consent,
+        id: `cst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        userAgent,
+        ipAddress: 'Client-Recorded',
+        acceptedAt,
+      })));
       await AsyncStorage.setItem(STORAGE_KEY_LOCAL_CONSENTS, JSON.stringify(list));
     } catch {
-      // Ignore
+      // Supabase already acknowledged the consent records.
     }
-
-    // Sync to Supabase
-    if (isSupabaseConfigured()) {
-      try {
-        const { error } = await supabase.from('driver_consents').insert([
-          {
-            driver_id: record.driverId,
-            document_id: record.documentId || null,
-            document_version: record.documentVersion,
-            country_code: record.countryCode,
-            consent_type: record.consentType,
-            checkbox_text_shown: record.checkboxTextShown,
-            user_agent: record.userAgent,
-            accepted_at: record.acceptedAt,
-          },
-        ]);
-
-        if (error) return { success: false, error: 'Server consent recording failed.' };
-        return { success: true };
-      } catch {
-        return { success: false, error: 'Consent service is unavailable.' };
-      }
-    }
-
-    return { success: false, error: 'Consent service is not configured.' };
+    return { success: true };
   }
 
   /**
