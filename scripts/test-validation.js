@@ -441,6 +441,58 @@ assert.match(kycSrc, /if \(!consentResult\.success\) return \{ success: false/);
 assert.ok(kycSrc.indexOf('storageService.validateDriverDocument') < kycSrc.indexOf('storageService.uploadDriverDocument'));
 assert.ok(kycSrc.includes('The server did not accept the driver application.'));
 assert.ok(kycScreenSrc.includes('readDocument(dlFile)'));
+
+async function testDriverUploadRetry() {
+  const ts = require('typescript');
+  const vm = require('node:vm');
+  const uploaded = new Set();
+  const calls = [];
+  const file = new ArrayBuffer(1);
+  const bucket = {
+    async exists(name) {
+      return { data: uploaded.has(name), error: null };
+    },
+    async upload(name, bytes, options) {
+      assert.strictEqual(bytes, file);
+      assert.strictEqual(options.upsert, false);
+      calls.push(name);
+      uploaded.add(name);
+      if (calls.length === 1) throw new Error('Connection lost after storage accepted the file');
+      return { data: { path: name }, error: null };
+    },
+  };
+  const module = { exports: {} };
+  const transpiled = ts.transpileModule(storageSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+  vm.runInNewContext(transpiled.outputText, {
+    exports: module.exports, Blob,
+    require(name) {
+      assert.strictEqual(name, './supabaseClient');
+      return { isSupabaseConfigured: () => true, supabase: { storage: { from(bucketName) {
+        assert.strictEqual(bucketName, 'driver-documents');
+        return bucket;
+      } } } };
+    },
+  });
+  const { storageService } = module.exports;
+  const sameFile = { id: '11111111-1111-4111-8111-111111111111' };
+  const replacement = { id: '22222222-2222-4222-8222-222222222222' };
+  const initial = await storageService.uploadDriverDocument('driver', 'license', file, 'jpg', sameFile);
+  assert.strictEqual(initial.success, true);
+  assert.strictEqual(initial.path, 'driver/license_11111111-1111-4111-8111-111111111111.jpg');
+  const retry = await storageService.uploadDriverDocument('driver', 'license', file, 'jpg', sameFile);
+  assert.strictEqual(retry.path, initial.path);
+  assert.strictEqual(calls.length, 1);
+  const next = await storageService.uploadDriverDocument('driver', 'license', file, 'jpg', replacement);
+  assert.strictEqual(next.success, true);
+  assert.notStrictEqual(next.path, initial.path);
+  assert.strictEqual(calls.length, 2);
+  console.log('  ✓ PASS: Interrupted driver upload reuses private object; replacements use distinct paths');
+}
+
+testDriverUploadRetry().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
 console.log('  ✓ PASS: No fabricated messaging or document success; KYC guards present');
 console.log('\nTest 26: Authoritative history and ticket navigation');
 const ridesScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/(tabs)/rides.tsx'), 'utf8');
