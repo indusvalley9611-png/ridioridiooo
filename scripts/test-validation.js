@@ -436,7 +436,9 @@ const kycScreenSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app/driver-
 assert.ok(!carpoolServiceSource.includes('msg-rep-'));
 assert.ok(carpoolServiceSource.includes('No message was sent.'));
 assert.ok(storageSrc.includes("success: false, error: 'Private document storage is not configured.'"));
-assert.ok(kycSrc.includes('consentResults.some'));
+assert.match(kycSrc, /await legalService\.recordConsents\(\[/);
+assert.match(kycSrc, /if \(!consentResult\.success\) return \{ success: false/);
+assert.ok(kycSrc.indexOf('storageService.validateDriverDocument') < kycSrc.indexOf('storageService.uploadDriverDocument'));
 assert.ok(kycSrc.includes('The server did not accept the driver application.'));
 assert.ok(kycScreenSrc.includes('readDocument(dlFile)'));
 console.log('  ✓ PASS: No fabricated messaging or document success; KYC guards present');
