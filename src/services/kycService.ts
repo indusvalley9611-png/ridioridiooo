@@ -13,7 +13,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { storageService } from './storageService';
+import { storageService, type DocumentType, type DriverDocumentUpload } from './storageService';
 import { legalService, isAcceptableLegalDocument, driverAgreementText, driverTruthDeclarationText, driverLicenceInsuranceDeclarationText } from './legalService';
 
 export type KycStatus = 'draft' | 'submitted' | 'under_review' | 'approved' | 'verified' | 'rejected' | 'suspended';
@@ -511,6 +511,7 @@ class KycService {
    */
   async submitKyc(data: {
     userId?: string;
+    documentUploads?: Partial<Record<DocumentType, DriverDocumentUpload>>;
     fullName: string;
     dateOfBirth: string;
     email: string;
@@ -668,7 +669,7 @@ class KycService {
     const paths: Partial<Record<(typeof documents)[number][0], string>> = {};
     for (const [type, label, file, extension = 'jpg'] of documents) {
       if (!file) continue;
-      const result = await storageService.uploadDriverDocument(userId, type, file, extension);
+      const result = await storageService.uploadDriverDocument(userId, type, file, extension, data.documentUploads?.[type]);
       if (!result.success || !result.path) {
         return { success: false, error: `${label} upload failed. Please retry.` };
       }
