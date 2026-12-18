@@ -77,38 +77,48 @@ export class CarpoolService {
   /**
    * Get all active published rides from Supabase (source of truth) with offline cache fallback
    */
-  static async getAllRides(requireLiveResult = false): Promise<CarpoolRide[]> {
+  static async getAllRides(
+    requireLiveResult = false,
+    search?: { date?: string; seats: number }
+  ): Promise<CarpoolRide[]> {
     const ridesMap = new Map<string, CarpoolRide>();
     const activeCountry = await countryService.getActiveCountry();
 
     // 1. Fetch live published rides from Supabase
     if (isSupabaseConfigured()) {
       try {
-        const { data: supaRides, error } = await supabase
-          .from('rides')
-          .select('*')
-          .eq('status', 'active')
-          .eq('country_code', activeCountry)
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(supaRides)) {
-          for (const raw of supaRides) {
+        const pageSize = 200;
+        for (let offset = 0; ; offset += pageSize) {
+          let query = supabase
+            .from('rides')
+            .select('*')
+            .eq('status', 'active')
+            .eq('country_code', activeCountry);
+          if (search) {
+            query = query.gte('available_seats', search.seats);
+            if (search.date) query = query.eq('departure_date', search.date);
+          }
+          const { data, error } = await query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(offset, offset + pageSize - 1);
+          if (error || !data) throw new Error('Unable to load rides.');
+          for (const raw of data) {
             const ride = mapServerRide(raw);
             ridesMap.set(ride.id, ride);
           }
+          if (data.length < pageSize) break;
+        }
 
-          // An empty successful server response is authoritative too.
-          // Cache fresh rides in AsyncStorage
+        const rides = Array.from(ridesMap.values());
+        if (!search) {
           try {
-            await AsyncStorage.setItem(
-              STORAGE_CARPOOL_RIDES,
-              JSON.stringify(Array.from(ridesMap.values()))
-            );
+            await AsyncStorage.setItem(STORAGE_CARPOOL_RIDES, JSON.stringify(rides));
           } catch {
             // A local cache write must not invalidate a successful live response.
           }
-          return Array.from(ridesMap.values());
         }
+        return rides;
       } catch {
         // Strict search callers distinguish a failed live request from zero matches.
       }
@@ -152,16 +162,13 @@ export class CarpoolService {
     requiredSeats: number = 1,
     timeFilter?: 'all' | 'morning' | 'afternoon' | 'evening'
   ): Promise<CarpoolRide[]> {
-    const all = await this.getAllRides(true);
-    const activeCountry = await countryService.getActiveCountry();
-
     const origClean = originQuery.trim().toLowerCase();
     const destClean = destinationQuery.trim().toLowerCase();
 
-    if (!origClean && !destClean) {
-      return [];
-    }
+    if (!origClean && !destClean) return [];
 
+    const activeCountry = await countryService.getActiveCountry();
+    const all = await this.getAllRides(true, { date: targetDate, seats: requiredSeats });
     return all.filter((ride) => {
       // Country isolation: only return rides in the active country
       const rideCountry = ride.country || (ride.currency === 'EUR' ? 'FR' : 'IN');
@@ -203,6 +210,18 @@ export class CarpoolService {
 
   /** Get single ride by ID */
   static async getRideById(rideId: string): Promise<CarpoolRide | null> {
+    if (isSupabaseConfigured()) {
+      const activeCountry = await countryService.getActiveCountry();
+      const { data, error } = await supabase
+        .from('rides')
+        .select('*')
+        .eq('id', rideId)
+        .eq('status', 'active')
+        .eq('country_code', activeCountry)
+        .maybeSingle();
+      if (error) throw new Error('Unable to load ride details.');
+      return data ? mapServerRide(data) : null;
+    }
     const all = await this.getAllRides();
     return all.find((r) => r.id === rideId) || null;
   }
@@ -597,8 +616,30 @@ export class CarpoolService {
   /** Get all rides published by the user */
   static async getMyPublishedRides(): Promise<CarpoolRide[]> {
     const user = await authService.getCurrentUser();
-    const all = await this.getAllRides();
     if (!user) return [];
+    if (isSupabaseConfigured()) {
+      const activeCountry = await countryService.getActiveCountry();
+      if (user.country !== activeCountry) return [];
+      const rides = new Map<string, CarpoolRide>();
+      const pageSize = 200;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase
+          .from('rides')
+          .select('*')
+          .eq('driver_id', user.id)
+          .eq('country_code', activeCountry)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+        if (error || !data) throw new Error('Unable to load your published rides.');
+        for (const raw of data) {
+          const ride = mapServerRide(raw);
+          rides.set(ride.id, ride);
+        }
+        if (data.length < pageSize) return Array.from(rides.values());
+      }
+    }
+    const all = await this.getAllRides();
     return all.filter((r) => r.driver.id === user.id);
   }
 
@@ -649,13 +690,13 @@ export class CarpoolService {
 
     try {
       const user = await authService.getCurrentUser();
-      if (!user) return { success: false, message: 'Connectez-vous avant d’annuler la réservation.' };
+      if (!user) return { success: false, message: 'Sign in before cancelling your booking.' };
       const cancelled = await dbService.cancelIndiaCommunityBooking(bookingId, user.id);
       ticket.status = cancelled.status as CarpoolTicket['status'];
       tickets[ticketIndex] = ticket;
-      return { success: true, message: 'Réservation annulée avec succès.' };
+      return { success: true, message: 'Your booking has been cancelled.' };
     } catch (error: any) {
-      return { success: false, message: error?.message || 'La réservation n’a pas été annulée.' };
+      return { success: false, message: error?.message || 'Unable to cancel your booking.' };
     }
   }
 

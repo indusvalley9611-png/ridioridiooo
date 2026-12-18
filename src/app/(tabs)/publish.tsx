@@ -203,15 +203,8 @@ export default function PublishRideScreen() {
     };
   }, [isAuthenticated, authUser, selectedCountry]);
 
-  // Platform Economics Calculation
   const seatPriceNum = Math.max(0, parseFloat(pricePerSeat) || 0);
-  const platformFee = isFrance
-    ? Math.round(seatPriceNum * 0.10 * 100) / 100 // 10% commission in France
-    : 0; // 0% commission in India (100% Free Community)
-  const driverNetPerSeat = isFrance
-    ? Math.round(seatPriceNum * 0.90 * 100) / 100 // 90% payout in France
-    : seatPriceNum;
-  const totalNetEarnings = Math.round(driverNetPerSeat * seatsAvailable * 100) / 100;
+  const totalContribution = Math.round(seatPriceNum * seatsAvailable * 100) / 100;
 
   const handlePublish = async () => {
     // 0. Strict KYC Approval Gate
@@ -342,7 +335,7 @@ export default function PublishRideScreen() {
 
       Alert.alert(
         '🎉 Ride Published Live!',
-        `Your ride from ${createdRide.origin.city} to ${createdRide.destination.city} is live.\n\n${isFrance ? `💰 Montant à régler directement au conducteur : ${currSymbol}${totalNetEarnings}` : `💰 Expected Earnings: ${currSymbol}${totalNetEarnings}`}\n🚗 Vehicle: ${vehicleRegNumber.toUpperCase()}`,
+        `Your ride from ${createdRide.origin.city} to ${createdRide.destination.city} is live.\n\nTotal trip cost contribution: ₹${totalContribution}\nVehicle: ${vehicleRegNumber.toUpperCase()}`,
         [
           {
             text: 'View My Rides',
@@ -873,45 +866,21 @@ export default function PublishRideScreen() {
               </View>
             </View>
 
-            {/* Economics Breakdown Card (Money-Making Model) */}
             <View style={styles.economicsCard}>
-              <Text style={styles.economicsTitle}>
-                {isFrance ? '💶 Répartition des Revenus (France)' : '💵 Revenue Breakdown'}
-              </Text>
+              <Text style={styles.economicsTitle}>Trip cost contribution</Text>
               <View style={styles.econRow}>
-                <Text style={styles.econLabel}>
-                  {isFrance ? 'Prix par passager :' : 'Passenger Fare (per seat):'}
-                </Text>
-                <Text style={styles.econVal}>{currSymbol}{seatPriceNum}</Text>
+                <Text style={styles.econLabel}>Contribution per seat</Text>
+                <Text style={styles.econVal}>₹{seatPriceNum}</Text>
               </View>
               <View style={styles.econRow}>
-                <Text style={styles.econLabel}>
-                  {isFrance ? 'Frais de service Nexora (10 %) :' : `${t('platform_commission')} :`}
-                </Text>
-                <Text style={styles.econFee}>- {currSymbol}{platformFee}</Text>
+                <Text style={styles.econLabel}>Nexora platform fee (0%)</Text>
+                <Text style={styles.econFee}>₹0</Text>
               </View>
               <View style={styles.econDivider} />
               <View style={styles.econRow}>
-                <Text style={styles.econLabelBold}>
-                  {isFrance ? 'Montant à percevoir directement des passagers (90 %) :' : `${t('driver_net_earnings')} (per seat):`}
-                </Text>
-                <Text style={styles.econValBold}>{currSymbol}{driverNetPerSeat}</Text>
+                <Text style={styles.econLabelBold}>Total for {seatsAvailable} seats</Text>
+                <Text style={styles.econValBold}>₹{totalContribution}</Text>
               </View>
-              <View style={styles.payoutHighlight}>
-                <Ionicons name="wallet-outline" size={18} color="#059669" />
-                <Text style={styles.payoutHighlightText}>
-                  {isFrance ? `Montant total à percevoir en direct (${seatsAvailable} places) : ` : `Total Payout for ${seatsAvailable} Seats: `}
-                  <Text style={styles.payoutAmount}>{currSymbol}{totalNetEarnings}</Text>
-                </Text>
-              </View>
-
-              {isFrance && (
-                <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
-                  <Text style={{ fontSize: 11, color: '#0F766E', lineHeight: 16 }}>
-                    ℹ️ Vos passagers réservent avec un acompte de 10 % (€{Math.round(seatPriceNum * 0.10 * 100) / 100}), frais de service Nexora. Le solde de 90 % (€{Math.round(seatPriceNum * 0.90 * 100) / 100}) est à régler directement au conducteur en personne.
-                  </Text>
-                </View>
-              )}
             </View>
           </View>
 

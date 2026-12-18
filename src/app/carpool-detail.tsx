@@ -20,7 +20,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
-import { StripeService } from '@/services/stripeService';
 import { kycService } from '@/services/kycService';
 import { authService } from '@/services/authService';
 import type { CarpoolRide } from '@/models/carpool';
@@ -32,32 +31,41 @@ export default function CarpoolDetailScreen() {
   const rideId = params.rideId;
 
   const [ride, setRide] = useState<CarpoolRide | null>(null);
+  const requestedSeats = Number(params.seats || '1');
   const [selectedSeats, setSelectedSeats] = useState(
-    Math.max(1, parseInt(params.seats || '1', 10))
+    Number.isSafeInteger(requestedSeats) && requestedSeats > 0 ? requestedSeats : 1
   );
   const [isLoading, setIsLoading] = useState(true);
-  // France payment: always 10% advance only (no full payment option)
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [isBooking, setIsBooking] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
     (async () => {
-      if (!rideId) return;
-      setIsLoading(true);
-      const data = await CarpoolService.getRideById(rideId);
-      if (isMounted) {
-        setRide(data);
-        setIsLoading(false);
+      try {
+        const data = rideId ? await CarpoolService.getRideById(rideId) : null;
+        if (isMounted) setRide(data);
+      } catch {
+        if (isMounted) {
+          setRide(null);
+          setLoadError(true);
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
-
-      // Check available booking credits removed — France uses 10% advance only
     })();
     return () => {
       isMounted = false;
     };
-  }, [rideId]);
+  }, [rideId, attempt]);
 
-  if (isLoading || !ride) {
+  const handleBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  };
+
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -66,17 +74,34 @@ export default function CarpoolDetailScreen() {
     );
   }
 
+  if (!ride || ride.id !== rideId) {
+    return (
+      <SafeAreaView style={styles.centerContainer}>
+        <Text style={styles.loadingText} accessibilityRole="alert">
+          {loadError ? 'Unable to load ride details.' : 'This ride is no longer available.'}
+        </Text>
+        {loadError && (
+          <TouchableOpacity accessibilityRole="button" onPress={() => {
+            setLoadError(false);
+            setIsLoading(true);
+            setAttempt((current) => current + 1);
+          }}>
+            <Text style={styles.loadingText}>Try again</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity onPress={handleBack} accessibilityRole="button">
+          <Text style={styles.loadingText}>Back to search</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   const isFrance = ride.country === 'FR' || ride.currency === 'EUR';
   const currSymbol = isFrance ? '€' : '₹';
 
   const totalPrice = ride.pricePerSeat * selectedSeats;
-  const advanceAmount = Math.round(totalPrice * 0.10 * 100) / 100;
-  const driverPayout = Math.round(totalPrice * 0.90 * 100) / 100;
-
-  // France: always 10% advance. India: free community.
-  const finalPayableNow = isFrance ? advanceAmount : totalPrice;
-
   const handleBookSeat = async () => {
+    if (isFrance || isBooking) return;
     if (selectedSeats > ride.availableSeats) {
       Alert.alert('Seats Unavailable', `Only ${ride.availableSeats} seat(s) remaining on this trip.`);
       return;
@@ -109,51 +134,6 @@ export default function CarpoolDetailScreen() {
       );
       triggerHaptic.success();
 
-      if (isFrance) {
-        Alert.alert(
-          'Paiement de l\'acompte (10%)',
-          `Montant à régler en ligne : ${finalPayableNow.toFixed(2)} €\n` +
-          `Solde restant dû au conducteur : ${driverPayout.toFixed(2)} € (en mains propres)\n\n` +
-          'Choisissez votre méthode de validation :',
-          [
-            {
-              text: 'Payer via Stripe',
-              onPress: async () => {
-                if (ticket.stripeCheckoutUrl) {
-                  await StripeService.openCheckout(ticket.stripeCheckoutUrl);
-                }
-                router.replace({
-                  pathname: '/carpool-ticket' as any,
-                  params: { bookingId: ticket.bookingId },
-                });
-              },
-            },
-            ...(typeof __DEV__ !== 'undefined' && __DEV__
-              ? [
-                  {
-                    text: 'Simuler Paiement (Test)',
-                    onPress: async () => {
-                      try {
-                        await StripeService.confirmPaymentWithBackend(
-                          ticket.bookingId,
-                          ticket.stripePaymentIntentId
-                        );
-                      } catch {
-                        // Test-only helper; production never exposes this path.
-                      }
-                      router.replace({
-                        pathname: '/carpool-ticket' as any,
-                        params: { bookingId: ticket.bookingId },
-                      });
-                    },
-                  },
-                ]
-              : []),
-          ]
-        );
-        return;
-      }
-
       router.replace({
         pathname: '/carpool-ticket' as any,
         params: { bookingId: ticket.bookingId },
@@ -166,21 +146,6 @@ export default function CarpoolDetailScreen() {
     }
   };
 
-  const handleOpenChat = () => {
-    router.push({
-      pathname: '/chat' as any,
-      params: { rideId: ride.id },
-    });
-  };
-
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)');
-    }
-  };
-
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Top Header */}
@@ -189,9 +154,7 @@ export default function CarpoolDetailScreen() {
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Ride Itinerary</Text>
-        <TouchableOpacity style={styles.chatHeaderBtn} accessibilityRole="button" accessibilityLabel="Message driver" onPress={handleOpenChat}>
-          <Ionicons name="chatbubbles-outline" size={20} color={colors.primary} />
-        </TouchableOpacity>
+        <View style={styles.chatHeaderBtn} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -472,32 +435,10 @@ export default function CarpoolDetailScreen() {
           </Text>
 
           {isFrance ? (
-            <>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Part Carburant & Entretien</Text>
-                <Text style={styles.costItemValue}>€{ride.priceBreakdown?.fuelShare || Math.round(ride.pricePerSeat * 0.70)}</Text>
-              </View>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Part Péages Autoroute</Text>
-                <Text style={styles.costItemValue}>€{ride.priceBreakdown?.tollShare || Math.round(ride.pricePerSeat * 0.20)}</Text>
-              </View>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Frais de service Nexora (10 % Commission)</Text>
-                <Text style={[styles.costItemValue, { color: '#0284C7' }]}>
-                  €{ride.priceBreakdown?.platformCommission || (Math.round(ride.pricePerSeat * 0.10 * 100) / 100)}
-                </Text>
-              </View>
-              <View style={styles.costBreakdownRow}>
-                <Text style={styles.costItemName}>Reversement net au Conducteur (90 %)</Text>
-                <Text style={[styles.costItemValue, { color: '#059669' }]}>
-                  €{ride.priceBreakdown?.driverPayout || (Math.round(ride.pricePerSeat * 0.90 * 100) / 100)}
-                </Text>
-              </View>
-              <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
-                <Text style={styles.costTotalName}>Contribution Totale par Siège</Text>
-                <Text style={styles.costTotalValue}>€{ride.pricePerSeat}</Text>
-              </View>
-            </>
+            <View style={[styles.costBreakdownRow, styles.costTotalRow]}>
+              <Text style={styles.costTotalName}>Contribution indiquée par place</Text>
+              <Text style={styles.costTotalValue}>€{ride.pricePerSeat}</Text>
+            </View>
           ) : (
             <>
               <View style={styles.costBreakdownRow}>
@@ -516,39 +457,10 @@ export default function CarpoolDetailScreen() {
           )}
         </View>
 
-        {/* ─── 6. FRANCE: 10% ADVANCE PAYMENT INFO ─── */}
         {isFrance && (
           <View style={styles.card}>
             <Text style={styles.cardHeader}>Réservation (France)</Text>
-            <Text style={styles.costSub}>
-              Conformément au Code des transports, le conducteur partage uniquement ses frais.
-            </Text>
-
-            {/* 10% Advance Info */}
-            <View style={[styles.paymentOptionCard, styles.paymentOptionCardSelected]}>
-              <View style={styles.paymentOptionHeader}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.paymentOptionTitleRow}>
-                    <Text style={styles.paymentOptionTitle}>Acompte de réservation (10 %)</Text>
-                    <View style={styles.advanceBadge}>
-                      <Text style={styles.advanceBadgeText}>Frais de service</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.paymentOptionAmount}>€{advanceAmount.toFixed(2)} maintenant</Text>
-                  <Text style={styles.paymentOptionRemaining}>
-                    Montant à régler directement au conducteur : €{driverPayout.toFixed(2)}
-                  </Text>
-                </View>
-                <Ionicons name="shield-checkmark" size={22} color="#059669" />
-              </View>
-
-              <View style={styles.protectionPill}>
-                <Ionicons name="information-circle" size={14} color="#059669" />
-                <Text style={styles.protectionText}>
-                  Annulation gratuite jusqu&apos;à 24h avant le départ. Le solde de €{driverPayout.toFixed(2)} est à remettre au conducteur en personne.
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.costSub}>Les réservations et les paiements en ligne sont indisponibles.</Text>
           </View>
         )}
 
@@ -605,7 +517,7 @@ export default function CarpoolDetailScreen() {
               : `Total Price (${selectedSeats} seats)`}
           </Text>
           <Text style={styles.totalPriceText}>
-            {isFrance ? '—' : `${currSymbol}${finalPayableNow.toFixed(2)}`}
+            {isFrance ? '—' : `${currSymbol}${totalPrice.toFixed(2)}`}
           </Text>
         </View>
 

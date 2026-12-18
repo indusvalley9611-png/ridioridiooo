@@ -27,6 +27,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LoadingPlaceholderGroup, LoadingRing } from '@/components/common/PremiumLoading';
 import { colors, spacing, borderRadius, typography, shadows } from '@/theme/tokens';
 import { CarpoolService } from '@/services/carpoolService';
+import { countryService } from '@/services/countryService';
 import type { CarpoolRide } from '@/models/carpool';
 
 // ─── Avatar colour palette (derived from name) ───────────────────────────────
@@ -309,13 +310,19 @@ const cardStyles = StyleSheet.create({
 
 // ─── Filter Tab definitions ───────────────────────────────────────────────────
 type SortFilter = 'all' | 'earliest' | 'cheapest' | 'toprated' | 'instant';
-const FILTER_TABS: Array<{ key: SortFilter; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'earliest', label: '🕐 Earliest' },
-  { key: 'cheapest', label: '💰 Cheapest' },
-  { key: 'toprated', label: '⭐ Top Rated' },
-  { key: 'instant', label: '⚡ Instant' },
+const FILTER_TABS: Array<{ key: SortFilter; label: string; french: string }> = [
+  { key: 'all', label: 'All', french: 'Tous' },
+  { key: 'earliest', label: '🕐 Earliest', french: '🕐 Départ au plus tôt' },
+  { key: 'cheapest', label: '💰 Cheapest', french: '💰 Prix le plus bas' },
+  { key: 'toprated', label: '⭐ Top Rated', french: '⭐ Mieux notés' },
+  { key: 'instant', label: '⚡ Instant', french: '⚡ Réservation immédiate' },
 ];
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function CarpoolResultsScreen() {
@@ -324,46 +331,49 @@ export default function CarpoolResultsScreen() {
     origin?: string;
     destination?: string;
     date?: string;
+    returnDate?: string;
     seats?: string;
     filter?: 'all' | 'instant' | 'max2' | 'ladies';
   }>();
 
-  const originQuery = params.origin || 'Bangalore';
-  const destinationQuery = params.destination || 'Chennai';
+  const originQuery = typeof params.origin === 'string' ? params.origin.trim() : '';
+  const destinationQuery = typeof params.destination === 'string' ? params.destination.trim() : '';
+  const hasRoute = Boolean(originQuery && destinationQuery);
+  const french = countryService.getActiveCountrySync() === 'FR';
   const requestedSeats = Number(params.seats || '1');
   const seatsCount = Number.isSafeInteger(requestedSeats) && requestedSeats > 0 ? requestedSeats : 1;
 
   // ── Date options (next 14 days + dynamic selected date) ──
   const dateOptions = useMemo(() => {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const locale = french ? 'fr-FR' : 'en-IN';
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+    const shortDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
     const list = [];
     const now = new Date();
     for (let i = 0; i < 14; i++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12);
       list.push({
-        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`,
-        shortDay: i === 0 ? 'Today' : i === 1 ? 'Tmrw' : days[d.getDay()],
-        shortDate: `${d.getDate()} ${months[d.getMonth()]}`,
+        shortDay: i === 0 ? (french ? 'Auj.' : 'Today') : i === 1 ? (french ? 'Demain' : 'Tmrw') : weekday.format(d),
+        shortDate: shortDate.format(d),
         iso: [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'),
       });
     }
     // If params.date is provided and outside the default 14 days, add it
-    if (params.date && !list.some((o) => o.iso === params.date)) {
-      const parsed = new Date(params.date);
-      if (!isNaN(parsed.getTime())) {
+    if (isCalendarDate(params.date) && !list.some((o) => o.iso === params.date)) {
+      const parsed = new Date(`${params.date}T12:00:00`);
+      if (params.date >= list[0].iso) {
         list.push({
-          label: `${days[parsed.getDay()]}, ${parsed.getDate()} ${months[parsed.getMonth()]}`,
-          shortDay: days[parsed.getDay()],
-          shortDate: `${parsed.getDate()} ${months[parsed.getMonth()]}`,
+          shortDay: weekday.format(parsed),
+          shortDate: shortDate.format(parsed),
           iso: params.date,
         });
       }
     }
     return list;
-  }, [params.date]);
+  }, [french, params.date]);
 
-  const [selectedDate, setSelectedDate] = useState(params.date || dateOptions[0].iso);
+  const selectedDate = dateOptions.some((option) => option.iso === params.date) ? params.date! : dateOptions[0].iso;
+  const returnDate = isCalendarDate(params.returnDate) && params.returnDate >= selectedDate ? params.returnDate : undefined;
   const [sortFilter, setSortFilter] = useState<SortFilter>('all');
   const [rides, setRides] = useState<CarpoolRide[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -379,6 +389,7 @@ export default function CarpoolResultsScreen() {
       setIsLoading(!refreshing);
       setLoadError(false);
       try {
+        if (!hasRoute) return;
         await CarpoolService.init();
         const results = await CarpoolService.searchRides(
           originQuery,
@@ -400,7 +411,7 @@ export default function CarpoolResultsScreen() {
         }
       }
     },
-    [originQuery, destinationQuery, selectedDate, seatsCount]
+    [hasRoute, originQuery, destinationQuery, selectedDate, seatsCount]
   );
 
   useEffect(() => {
@@ -438,11 +449,25 @@ export default function CarpoolResultsScreen() {
     else router.replace('/(tabs)');
   };
 
+  const editSearch = () => router.replace('/(tabs)');
+  if (!hasRoute) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>{french ? 'Choisissez un départ et une destination' : 'Choose a pickup and destination'}</Text>
+          <TouchableOpacity style={styles.changeDateBtn} onPress={editSearch} accessibilityRole="button">
+            <Text style={styles.changeDateText}>{french ? 'Rechercher un trajet' : 'Search rides'}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Go back">
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel={french ? "Retour" : "Go back"}>
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
@@ -450,14 +475,31 @@ export default function CarpoolResultsScreen() {
             {originQuery} → {destinationQuery}
           </Text>
           <Text style={styles.headerDate}>
-            {seatsCount} {seatsCount === 1 ? 'passenger' : 'passengers'} •{' '}
-            {isLoading ? 'Loading…' : loadError ? 'Search unavailable' : `${filteredAndSortedRides.length} rides`}
+            {seatsCount} {french
+              ? (seatsCount === 1 ? 'passager' : 'passagers')
+              : (seatsCount === 1 ? 'passenger' : 'passengers')} •{' '}
+            {isLoading ? (french ? 'Chargement…' : 'Loading…')
+              : loadError ? (french ? 'Recherche indisponible' : 'Search unavailable')
+              : `${filteredAndSortedRides.length} ${french ? 'trajets' : 'rides'}`}
           </Text>
         </View>
-        <TouchableOpacity style={styles.searchEditBtn} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Edit search">
+        <TouchableOpacity style={styles.searchEditBtn} onPress={editSearch} accessibilityRole="button" accessibilityLabel={french ? "Modifier la recherche" : "Edit search"}>
           <Ionicons name="options-outline" size={20} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
+
+      {returnDate !== undefined && (
+        <TouchableOpacity
+          style={styles.changeDateBtn}
+          accessibilityRole="button"
+          onPress={() => router.push({
+            pathname: '/carpool-results',
+            params: { origin: destinationQuery, destination: originQuery, date: returnDate, seats: String(seatsCount) },
+          })}
+        >
+          <Text style={styles.changeDateText}>{french ? 'Rechercher le retour' : 'Find return rides'}</Text>
+        </TouchableOpacity>
+      )}
 
       {/* ── Date Strip ── */}
       <View style={styles.dateStripContainer}>
@@ -469,7 +511,7 @@ export default function CarpoolResultsScreen() {
                 key={opt.iso}
                 style={[styles.dateChip, isSelected && styles.dateChipActive]}
                 accessibilityRole="button" accessibilityState={{ selected: isSelected }}
-                onPress={() => setSelectedDate(opt.iso)}
+                onPress={() => router.setParams({ date: opt.iso })}
               >
                 <Text style={[styles.dateChipDay, isSelected && styles.dateChipDayActive]}>
                   {opt.shortDay}
@@ -496,7 +538,7 @@ export default function CarpoolResultsScreen() {
                 onPress={() => setSortFilter(tab.key)}
               >
                 <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
-                  {tab.label}
+                  {french ? tab.french : tab.label}
                 </Text>
               </TouchableOpacity>
             );
@@ -508,16 +550,16 @@ export default function CarpoolResultsScreen() {
       <View style={styles.safetyPill}>
         <Ionicons name="shield-checkmark" size={13} color="#059669" />
         <Text style={styles.safetyText}>
-          Driver approval required · Check ride details before booking
+          {french ? 'Conducteur approuvé requis · Vérifiez les détails du trajet' : 'Driver approval required · Check ride details before booking'}
         </Text>
       </View>
 
       {/* ── Main Content ── */}
       {isLoading ? (
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-          <View accessibilityRole="progressbar" accessibilityLabel="Finding available rides" accessibilityState={{ busy: true }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+          <View accessibilityRole="progressbar" accessibilityLabel={french ? "Recherche de trajets" : "Finding available rides"} accessibilityState={{ busy: true }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
             <LoadingRing size={20} />
-            <Text style={{ color: '#526174', fontSize: 14 }}>Finding available rides</Text>
+            <Text style={{ color: '#526174', fontSize: 14 }}>{french ? 'Recherche de trajets' : 'Finding available rides'}</Text>
           </View>
           <LoadingPlaceholderGroup>
             <RideCardSkeleton />
@@ -527,23 +569,23 @@ export default function CarpoolResultsScreen() {
         </ScrollView>
       ) : loadError ? (
         <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle} accessibilityRole="alert">Unable to load rides.</Text>
-          <Text style={styles.emptySub}>Check your connection and try again.</Text>
+          <Text style={styles.emptyTitle} accessibilityRole="alert">{french ? 'Impossible de charger les trajets.' : 'Unable to load rides.'}</Text>
+          <Text style={styles.emptySub}>{french ? 'Vérifiez votre connexion et réessayez.' : 'Check your connection and try again.'}</Text>
           <TouchableOpacity style={styles.changeDateBtn} onPress={() => void fetchRides()} accessibilityRole="button">
-            <Text style={styles.changeDateText}>Try again</Text>
+            <Text style={styles.changeDateText}>{french ? 'Réessayer' : 'Try again'}</Text>
           </TouchableOpacity>
         </View>
       ) : filteredAndSortedRides.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>🚗</Text>
-          <Text style={styles.emptyTitle}>No rides found on this route.</Text>
-          <Text style={styles.emptySub}>Try a nearby date or change your search.</Text>
+          <Text style={styles.emptyTitle}>{french ? 'Aucun trajet trouvé sur cet itinéraire.' : 'No rides found on this route.'}</Text>
+          <Text style={styles.emptySub}>{french ? 'Essayez une autre date ou modifiez votre recherche.' : 'Try a nearby date or change your search.'}</Text>
           <TouchableOpacity
             style={styles.changeDateBtn}
-            onPress={handleBack}
+            onPress={editSearch}
             accessibilityRole="button"
           >
-            <Text style={styles.changeDateText}>Change search</Text>
+            <Text style={styles.changeDateText}>{french ? 'Modifier la recherche' : 'Change search'}</Text>
           </TouchableOpacity>
         </View>
       ) : (

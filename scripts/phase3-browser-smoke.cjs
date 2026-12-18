@@ -259,6 +259,15 @@ async function run() {
         await page.getByRole('button', { name: 'Find a Ride', exact: true }).click();
         await page.waitForURL(url => url.pathname === '/carpool-results' && url.searchParams.get('origin') === 'Chennai' && url.searchParams.get('destination') === 'Bengaluru' && url.searchParams.get('seats') === '2');
         console.log('PASS approved home GPS fixture, destination picker, swap, calendar, passenger count and route at ' + viewport.width + 'px');
+        await page.goto(origin + '/carpool-results?origin=Chennai&destination=Bengaluru&seats=2&returnDate=2099-12-20');
+        await page.getByRole('button', { name: 'Find return rides', exact: true }).click();
+        await page.waitForURL(url => url.pathname === '/carpool-results'
+          && url.searchParams.get('origin') === 'Bengaluru'
+          && url.searchParams.get('destination') === 'Chennai'
+          && url.searchParams.get('date') === '2099-12-20'
+          && url.searchParams.get('seats') === '2'
+          && !url.searchParams.has('returnDate'));
+        console.log('PASS return route and selected return date at ' + viewport.width + 'px');
         await page.goto(origin + '/onboarding');
         await guestEntry.waitFor({ state: 'visible' });
         await page.waitForURL(url => url.pathname === '/welcome');
@@ -284,8 +293,8 @@ async function run() {
         await page.getByRole('button', { name: 'France, +33', exact: true }).waitFor({ state: 'visible' });
         if (process.env.AXE_SCRIPT) await capture('country-picker');
         await page.getByRole('button', { name: 'France, +33', exact: true }).click();
-        await page.getByRole('button', { name: 'Country, France', exact: true }).waitFor({ state: 'visible' });
-        await page.getByRole('button', { name: 'Close country selection', exact: true }).waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Pays, France', exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: 'Fermer la sélection du pays', exact: true }).waitFor({ state: 'hidden' });
         await capture('registration-france');
         const meta = await page.locator('meta[name=viewport]').getAttribute('content');
         assert.ok(!/user-scalable=no|maximum-scale=1(?:[, ]|$)/.test(meta), 'browser zoom disabled');
@@ -310,6 +319,10 @@ async function run() {
         await page.getByRole('button', { name: 'Try again', exact: true }).click();
         await page.getByText('Unable to load rides.', { exact: true }).waitFor({ state: 'visible' });
         await capture('results-outage');
+        await page.goto(origin + '/carpool-results');
+        await page.getByText('Choose a pickup and destination', { exact: true }).waitFor({ state: 'visible' });
+        await page.goto(origin + '/carpool-detail');
+        await page.getByText('This ride is no longer available.', { exact: true }).waitFor({ state: 'visible' });
         await page.goto(origin + '/publish');
         await page.getByText('Driver Verification Required', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Sign In to Verify Driver Account', exact: true }).waitFor({ state: 'visible' });
@@ -331,7 +344,7 @@ async function run() {
         await page.goto(origin + '/welcome');
         await page.getByRole('button', { name: 'Country, India', exact: true }).click();
         await page.getByRole('button', { name: 'France, +33', exact: true }).click();
-        await page.getByText('Explore as guest', { exact: true }).first().click();
+        await page.getByText('Explorer en mode invité', { exact: true }).first().click();
         await page.waitForURL(url => url.pathname !== '/welcome');
         await page.getByRole('heading', { name: 'Des trajets partagés', exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Rechercher un trajet', exact: true }).waitFor({ state: 'visible' });

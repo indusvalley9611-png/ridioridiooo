@@ -67,6 +67,8 @@ export default function WelcomeScreen() {
   // Country Selection (Default: India, selectable from modal)
   const [selectedCountryCode, setSelectedCountryCode] = useState<'IN' | 'FR'>('IN');
   const selectedCountry = COUNTRIES.find((c) => c.code === selectedCountryCode) || COUNTRIES[0];
+  const local = (english: string, french: string) => selectedCountryCode === 'FR' ? french : english;
+  const countryName = (country: typeof selectedCountry) => country.code === 'IN' ? local('India', 'Inde') : 'France';
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
 
   // Form Fields
@@ -159,14 +161,14 @@ export default function WelcomeScreen() {
   // Submit Details -> Send Real OTP
   const handleSaveAndContinue = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
-      setError('Please enter your full name (at least 2 characters)');
+      setError(local('Please enter your full name (at least 2 characters)', 'Saisissez votre nom complet (au moins 2 caractères).'));
       triggerHaptic.error();
       return;
     }
 
     if (channel === 'email') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
-        setError('Please enter a valid email address.');
+        setError(local('Please enter a valid email address.', 'Saisissez une adresse e-mail valide.'));
         return;
       }
     }
@@ -208,7 +210,7 @@ export default function WelcomeScreen() {
   // Verify Real OTP
   const handleVerifyOtp = async () => {
     if (otpCode.length < 6) {
-      setError('Please enter the 6-digit verification code.');
+      setError(local('Please enter the 6-digit verification code.', 'Saisissez le code de vérification à six chiffres.'));
       triggerHaptic.error();
       return;
     }
@@ -249,7 +251,7 @@ export default function WelcomeScreen() {
         router.replace('/(tabs)');
       }
     } else {
-      setError(res.error || 'Invalid or expired code. Please try again.');
+      setError(res.error || local('Invalid or expired code. Please try again.', 'Code invalide ou expiré. Veuillez réessayer.'));
       triggerHaptic.error();
     }
   };
@@ -289,9 +291,9 @@ export default function WelcomeScreen() {
               <>
                 {/* Title */}
                 <View style={styles.titleSection}>
-                  <Text style={styles.headline} accessibilityRole="header">Welcome to YANA</Text>
+                  <Text style={styles.headline} accessibilityRole="header">{local('Welcome to YANA', 'Bienvenue sur YANA')}</Text>
                   <Text style={styles.subheadline}>
-                    {EMAIL_OTP_ENABLED ? 'Sign in or create your account with a verification code.' : 'Sign in or create your account.'}
+                    {EMAIL_OTP_ENABLED ? local('Sign in or create your account with a verification code.', 'Connectez-vous ou créez un compte avec un code de vérification.') : local('Sign in or create your account.', 'Connectez-vous ou créez un compte.')}
                   </Text>
                 </View>
 
@@ -304,7 +306,7 @@ export default function WelcomeScreen() {
 
                 {/* 1. Full name */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Full name *</Text>
+                  <Text style={styles.fieldLabel}>{local('Full name *', 'Nom complet *')}</Text>
                   <View
                     testID="rounded-input-shell"
                     style={[
@@ -316,7 +318,7 @@ export default function WelcomeScreen() {
                       style={styles.textInput}
                       placeholder={selectedCountryCode === 'FR' ? 'ex. Jean Dupont' : 'e.g. Rahul Sharma'}
                       placeholderTextColor="#526174"
-                      accessibilityLabel="Full name"
+                      accessibilityLabel={local('Full name', 'Nom complet')}
                       value={fullName}
                       onChangeText={(t) => {
                         setFullName(t);
@@ -331,11 +333,11 @@ export default function WelcomeScreen() {
 
                 {/* 2. Country Dropdown Selector */}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Country *</Text>
+                  <Text style={styles.fieldLabel}>{local('Country *', 'Pays *')}</Text>
                   <TouchableOpacity
                     style={styles.countryPickerBtn}
                     accessibilityRole="button"
-                    accessibilityLabel={`Country, ${selectedCountry.name}`}
+                    accessibilityLabel={`${local("Country", "Pays")}, ${countryName(selectedCountry)}`}
                     accessibilityState={{ expanded: isCountryModalOpen }}
                     onPress={() => {
                       setIsCountryModalOpen(true);
@@ -345,7 +347,7 @@ export default function WelcomeScreen() {
                   >
                     <View style={styles.countryPickerLeft}>
                       <Text style={styles.countryPickerFlag}>{selectedCountry.flag}</Text>
-                      <Text style={styles.countryPickerName}>{selectedCountry.name}</Text>
+                      <Text style={styles.countryPickerName}>{countryName(selectedCountry)}</Text>
                     </View>
                     <Ionicons name="chevron-down" size={18} color="#64748B" />
                   </TouchableOpacity>
@@ -365,11 +367,11 @@ export default function WelcomeScreen() {
                   >
                     <View style={styles.modalCard} onStartShouldSetResponder={() => true}>
                       <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>Select Country</Text>
+                        <Text style={styles.modalTitle}>{local('Select Country', 'Sélectionner un pays')}</Text>
                         <TouchableOpacity
                           onPress={() => setIsCountryModalOpen(false)}
                           accessibilityRole="button"
-                          accessibilityLabel="Close country selection"
+                          accessibilityLabel={local('Close country selection', 'Fermer la sélection du pays')}
                           style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
                           hitSlop={10}
                         >
@@ -384,7 +386,7 @@ export default function WelcomeScreen() {
                             <TouchableOpacity
                               key={c.code}
                               accessibilityRole="button"
-                              accessibilityLabel={`${c.name}, ${c.phoneCode}`}
+                              accessibilityLabel={`${countryName(c)}, ${c.phoneCode}`}
                               accessibilityState={{ selected: isSelected }}
                               style={[
                                 styles.countryModalItem,
@@ -405,7 +407,7 @@ export default function WelcomeScreen() {
                                   isSelected && styles.countryModalNameActive,
                                 ]}
                               >
-                                {c.name} ({c.phoneCode})
+                                {countryName(c)} ({c.phoneCode})
                               </Text>
                               {isSelected && (
                                 <Ionicons name="checkmark-circle" size={20} color="#10B981" />
@@ -420,21 +422,21 @@ export default function WelcomeScreen() {
 
                 {EMAIL_OTP_ENABLED && <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
                   {(['email', 'sms'] as const).map(method => <TouchableOpacity key={method} disabled={isLoading} accessibilityRole="button" accessibilityState={{ selected: channel === method }} onPress={() => { setChannel(method); setError(null); }} style={{ flex: 1, padding: 12, borderWidth: 1, borderColor: channel === method ? '#0284C7' : '#CBD5E1', borderRadius: 12 }}>
-                    <Text style={{ color: '#0F172A', textAlign: 'center', fontWeight: channel === method ? '700' : '400' }}>{method === 'email' ? 'Email OTP' : 'Mobile OTP'}</Text>
+                    <Text style={{ color: '#0F172A', textAlign: 'center', fontWeight: channel === method ? '700' : '400' }}>{method === 'email' ? local('Email OTP', 'Code par e-mail') : local('Mobile OTP', 'Code par SMS')}</Text>
                   </TouchableOpacity>)}
                 </View>}
                 {channel === 'email' ? (
                   <View style={styles.fieldGroup}>
-                    <Text style={styles.fieldLabel}>Email address *</Text>
+                    <Text style={styles.fieldLabel}>{local('Email address *', 'Adresse e-mail *')}</Text>
                     <View testID="rounded-input-shell" style={[styles.inputWrapper, focusedField === 'email' && styles.inputWrapperFocused]}>
-                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#526174" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel="Email address" />
+                      <TextInput style={styles.textInput} value={emailAddress} onChangeText={setEmailAddress} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} placeholder="you@example.com" placeholderTextColor="#526174" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} accessibilityLabel={local('Email address', 'Adresse e-mail')} />
                     </View>
-                    <Text style={styles.privacyNote}>Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.</Text>
+                    <Text style={styles.privacyNote}>{local('Email verifies account access. Your mobile number is needed to coordinate confirmed rides; it is not SMS-verified. Drivers still need mobile verification.', 'L’e-mail vérifie l’accès au compte. Votre numéro sert à organiser les trajets confirmés. Il reste à vérifier par SMS pour les conducteurs.')}</Text>
                   </View>
                 ) : null}
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Mobile number *</Text>
-                  {channel === 'email' && <Text style={styles.privacyNote}>Use your own reachable number. Your booked ride&apos;s driver can see it for trip coordination.</Text>}
+                  <Text style={styles.fieldLabel}>{local('Mobile number *', 'Numéro de mobile *')}</Text>
+                  {channel === 'email' && <Text style={styles.privacyNote}>{local('Use your own reachable number. The driver can see it to coordinate a booked ride.', 'Utilisez un numéro où l’on peut vous joindre. Le conducteur y a accès pour organiser un trajet réservé.')}</Text>}
                   <View
                     testID="rounded-input-shell"
                     style={[
@@ -454,7 +456,7 @@ export default function WelcomeScreen() {
                       onFocus={() => setFocusedField('phone')}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="phone-pad"
-                      accessibilityLabel="Mobile contact number"
+                      accessibilityLabel={local('Mobile contact number', 'Numéro de mobile')}
                       maxLength={selectedCountryCode === 'FR' ? 12 : 10}
                     />
                   </View>
@@ -463,7 +465,7 @@ export default function WelcomeScreen() {
 
                 {inviteExpanded ? (
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Invite code (optional)</Text>
+                  <Text style={styles.fieldLabel}>{local('Invite code (optional)', 'Code d’invitation (facultatif)')}</Text>
                   <View
                     testID="rounded-input-shell"
                     style={[
@@ -473,9 +475,9 @@ export default function WelcomeScreen() {
                   >
                     <TextInput
                       style={styles.textInput}
-                      placeholder="Enter invite code"
+                      placeholder={local('Enter invite code', 'Saisissez le code d’invitation')}
                       placeholderTextColor="#526174"
-                      accessibilityLabel="Invite code (optional)"
+                      accessibilityLabel={local('Invite code (optional)', 'Code d’invitation (facultatif)')}
                       value={inviteCode}
                       onChangeText={setInviteCode}
                       onFocus={() => setFocusedField('invite')}
@@ -485,9 +487,9 @@ export default function WelcomeScreen() {
                   </View>
                 </View>
                 ) : (
-                  <TouchableOpacity style={styles.inviteToggle} accessibilityRole="button" accessibilityLabel="Add invite code (optional)" accessibilityState={{ expanded: false }} onPress={() => setInviteExpanded(true)}>
+                  <TouchableOpacity style={styles.inviteToggle} accessibilityRole="button" accessibilityLabel={local('Add invite code (optional)', 'Ajouter un code d’invitation (facultatif)')} accessibilityState={{ expanded: false }} onPress={() => setInviteExpanded(true)}>
                     <Ionicons name="add-circle-outline" size={18} color="#075D59" />
-                    <Text style={styles.inviteToggleText}>Add invite code (optional)</Text>
+                    <Text style={styles.inviteToggleText}>{local('Add invite code (optional)', 'Ajouter un code d’invitation (facultatif)')}</Text>
                   </TouchableOpacity>
                 )}
 
@@ -496,20 +498,20 @@ export default function WelcomeScreen() {
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleSaveAndContinue}
                   accessibilityRole="button"
-                  accessibilityLabel={isLoading ? "Sending verification" : "Send verification code"}
+                  accessibilityLabel={isLoading ? local('Sending verification', 'Envoi du code') : local('Send verification code', 'Envoyer le code de vérification')}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
                   <Text style={styles.saveBtnText}>
-                    {isLoading ? 'Sending verification...' : 'Send verification code'}
+                    {isLoading ? local('Sending verification...', 'Envoi du code…') : local('Send verification code', 'Envoyer le code de vérification')}
                   </Text>
                   {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
 
                 {/* Privacy Reassurance Note */}
                 <Text style={styles.privacyNote}>
-                  {channel === 'email' ? 'Your email is used to verify access to your account.' : 'Your number is used for verification.'}
+                  {channel === 'email' ? local('Your email is used to verify access to your account.', 'Votre adresse e-mail sert à vérifier l’accès à votre compte.') : local('Your number is used for verification.', 'Votre numéro sert à la vérification.')}
                 </Text>
 
                 {/* Explore Instead */}
@@ -519,16 +521,16 @@ export default function WelcomeScreen() {
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.signOutLinkText}>Explore as guest</Text>
+                  <Text style={styles.signOutLinkText}>{local('Explore as guest', 'Explorer en mode invité')}</Text>
                 </TouchableOpacity>
               </>
             ) : (
               /* ─── Step 2: OTP Verification Screen ─── */
               <>
                 <View style={styles.titleSection}>
-                  <Text style={styles.headline} accessibilityRole="header">Verify your account</Text>
+                  <Text style={styles.headline} accessibilityRole="header">{local('Verify your account', 'Vérifiez votre compte')}</Text>
                   <Text style={styles.subheadline}>
-                    {channel === 'email' ? `Check your email: ${emailAddress.trim()}` : `Code sent via SMS to ${selectedCountry.phoneCode} ${phoneNumber}`}
+                    {channel === 'email' ? `${local("Check your email", "Consultez votre boîte e-mail")}: ${emailAddress.trim()}` : `${local("Code sent via SMS to", "Code envoyé par SMS au")} ${selectedCountry.phoneCode} ${phoneNumber}`}
                   </Text>
                 </View>
 
@@ -545,7 +547,7 @@ export default function WelcomeScreen() {
                         digit ? styles.otpBoxFilled : null,
                         error ? styles.otpBoxError : null,
                       ]}
-                      accessibilityLabel={`Verification code digit ${index + 1} of ${OTP_LENGTH}`}
+                      accessibilityLabel={`${local("Verification code digit", "Chiffre du code de vérification")} ${index + 1} / ${OTP_LENGTH}`}
                       value={digit}
                       onChangeText={(text) => handleOtpChange(text, index)}
                       onKeyPress={(e) => handleOtpKeyPress(e, index)}
@@ -565,13 +567,13 @@ export default function WelcomeScreen() {
                   style={[styles.saveBtn, isLoading && styles.btnDisabled]}
                   onPress={handleVerifyOtp}
                   accessibilityRole="button"
-                  accessibilityLabel={isLoading ? "Verifying" : "Verify & Continue"}
+                  accessibilityLabel={isLoading ? local('Verifying', 'Vérification') : local('Verify & Continue', 'Vérifier et continuer')}
                   accessibilityState={{ disabled: isLoading, busy: isLoading }}
                   disabled={isLoading}
                   activeOpacity={0.88}
                 >
                   <Text style={styles.saveBtnText}>
-                    {isLoading ? 'Verifying...' : 'Verify & Continue'}
+                    {isLoading ? local('Verifying...', 'Vérification…') : local('Verify & Continue', 'Vérifier et continuer')}
                   </Text>
                   {isLoading ? <LoadingRing color="#FFFFFF" size={18} /> : <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />}
                 </TouchableOpacity>
@@ -585,14 +587,14 @@ export default function WelcomeScreen() {
                       setError(null);
                     }}
                   >
-                    <Text style={styles.resendLink}>← Edit details</Text>
+                    <Text style={styles.resendLink}>{local('← Edit details', '← Modifier les informations')}</Text>
                   </TouchableOpacity>
 
                   {resendTimer > 0 ? (
-                    <Text style={styles.resendTimer}>Resend in {formatTimer(resendTimer)}</Text>
+                    <Text style={styles.resendTimer}>{local('Resend in', 'Renvoyer dans')} {formatTimer(resendTimer)}</Text>
                   ) : (
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: isLoading }} disabled={isLoading} onPress={handleSaveAndContinue}>
-                      <Text style={[styles.resendLink, { color: '#0284C7' }]}>Resend OTP</Text>
+                      <Text style={[styles.resendLink, { color: '#0284C7' }]}>{local('Resend OTP', 'Renvoyer le code')}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -604,7 +606,7 @@ export default function WelcomeScreen() {
                   onPress={handleQuickExplore}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.signOutLinkText}>Explore as guest</Text>
+                  <Text style={styles.signOutLinkText}>{local('Explore as guest', 'Explorer en mode invité')}</Text>
                 </TouchableOpacity>
               </>
             )}

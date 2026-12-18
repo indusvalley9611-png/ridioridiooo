@@ -81,11 +81,9 @@ function getStatusInfo(status: CarpoolTicket['status']): {
 interface TicketCardProps {
   ticket: CarpoolTicket;
   onViewTicket: () => void;
-  onChat: () => void;
-  onCancel: () => void;
 }
 
-function TicketCard({ ticket, onViewTicket, onChat, onCancel }: TicketCardProps) {
+function TicketCard({ ticket, onViewTicket }: TicketCardProps) {
   const { ride } = ticket;
   const statusInfo = getStatusInfo(ticket.status);
   const initials = ride.driver.name
@@ -153,20 +151,9 @@ function TicketCard({ ticket, onViewTicket, onChat, onCancel }: TicketCardProps)
       <View style={styles.actionsRow}>
         <TouchableOpacity style={styles.actionBtn} accessibilityRole="button" onPress={onViewTicket}>
           <Ionicons name="ticket-outline" size={13} color={colors.info} />
-          <Text style={[styles.actionBtnText, { color: colors.info }]}>View Ticket</Text>
+          <Text style={[styles.actionBtnText, { color: colors.info }]}>{ticket.status === 'confirmed' || ticket.status === 'pending_payment' ? 'Manage booking' : 'View ticket'}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn} accessibilityRole="button" onPress={onChat}>
-          <Ionicons name="chatbubble-ellipses-outline" size={13} color={colors.textSecondary} />
-          <Text style={styles.actionBtnText}>Chat</Text>
-        </TouchableOpacity>
-
-        {(ticket.status === 'confirmed' || ticket.status === 'boarded') && (
-          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnDanger]} accessibilityRole="button" onPress={onCancel}>
-            <Ionicons name="close-circle-outline" size={13} color={colors.error} />
-            <Text style={[styles.actionBtnText, { color: colors.error }]}>Cancel</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </TouchableOpacity>
   );
@@ -446,15 +433,6 @@ export default function MyRidesScreen() {
                     params: { bookingId: ticket.bookingId },
                   })
                 }
-                onChat={() =>
-                  router.push({
-                    pathname: '/chat' as any,
-                    params: { rideId: ticket.rideId },
-                  })
-                }
-                onCancel={() => {
-                  // Cancel action — extend with confirmation dialog as needed
-                }}
               />
             ))
           )
@@ -477,13 +455,6 @@ export default function MyRidesScreen() {
                     params: { bookingId: ticket.bookingId },
                   })
                 }
-                onChat={() =>
-                  router.push({
-                    pathname: '/chat' as any,
-                    params: { rideId: ticket.rideId },
-                  })
-                }
-                onCancel={() => {}}
               />
             ))
           )

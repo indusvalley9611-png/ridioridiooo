@@ -546,6 +546,7 @@ export default function HomeScreen() {
         destination: toLocation.name,
         seats: String(passengerCount),
         date: departureIso,
+        ...(returnIso ? { returnDate: returnIso } : {}),
       },
     });
   };
