@@ -5,7 +5,7 @@
  * Highway Stopovers Timeline, In-App Driver Chat, and Safety Hub.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -33,6 +33,10 @@ export default function CarpoolTicketScreen() {
   const [ticket, setTicket] = useState<CarpoolTicket | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSafetyVisible, setIsSafetyVisible] = useState(false);
+  const [confirmCancellation, setConfirmCancellation] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancellationNotice, setCancellationNotice] = useState('');
+  const cancellationInProgress = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -85,35 +89,25 @@ export default function CarpoolTicketScreen() {
     }
   };
 
-  const handleOpenChat = () => {
-    router.push({
-      pathname: '/chat' as any,
-      params: { rideId: ticket.rideId },
-    });
-  };
-
-  const handleCancelBooking = () => {
-    Alert.alert(
-      'Cancel Booking',
-      'Are you sure you want to cancel this carpool seat? The seat will be released back to other travelers.',
-      [
-        { text: 'Keep Booking', style: 'cancel' },
-        {
-          text: 'Cancel Ride',
-          style: 'destructive',
-          onPress: async () => {
-            const result = await CarpoolService.cancelBooking(ticket.bookingId);
-            if (!result.success) {
-              Alert.alert('Cancellation failed', result.message || 'Your booking is still active.');
-              return;
-            }
-            Alert.alert('Booking Cancelled', result.message || 'Your booking has been cancelled.', [
-              { text: 'OK', onPress: () => router.replace('/(tabs)/rides') },
-            ]);
-          },
-        },
-      ]
-    );
+  const canCancel = ticket.status === 'confirmed' || ticket.status === 'pending_payment';
+  const handleCancelBooking = async () => {
+    if (!canCancel || cancellationInProgress.current) return;
+    cancellationInProgress.current = true;
+    setIsCancelling(true);
+    setCancellationNotice('');
+    try {
+      const result = await CarpoolService.cancelBooking(ticket.bookingId);
+      if (result.success) {
+        setTicket({ ...ticket, status: 'cancelled' });
+        setConfirmCancellation(false);
+      }
+      setCancellationNotice(result.message || (result.success ? 'Your booking has been cancelled.' : 'Unable to cancel your booking. Please try again.'));
+    } catch {
+      setCancellationNotice('Unable to confirm the cancellation. Open My Rides to check your booking before retrying.');
+    } finally {
+      cancellationInProgress.current = false;
+      setIsCancelling(false);
+    }
   };
 
   return (
@@ -326,13 +320,7 @@ export default function CarpoolTicketScreen() {
               </View>
             </View>
 
-            {/* In-App Chat & Call Buttons */}
             <View style={styles.contactRow}>
-              <TouchableOpacity style={styles.contactBtn} accessibilityRole="button" onPress={handleOpenChat}>
-                <Ionicons name="chatbubbles" size={16} color={colors.primary} />
-                <Text style={styles.contactBtnText}>Message Driver</Text>
-              </TouchableOpacity>
-
               <TouchableOpacity style={styles.contactBtn} accessibilityRole="button" onPress={handleCallDriver}>
                 <Ionicons name="call" size={16} color="#059669" />
                 <Text style={styles.contactBtnText}>Call Driver</Text>
@@ -423,9 +411,39 @@ export default function CarpoolTicketScreen() {
           <Text style={styles.primaryBtnText}>View All My Rides</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.cancelBtn} accessibilityRole="button" onPress={handleCancelBooking}>
-          <Text style={styles.cancelBtnText}>Cancel Booking</Text>
-        </TouchableOpacity>
+        {canCancel && (
+          <View>
+            {confirmCancellation ? (
+              <>
+                <Text style={styles.loadingText}>Cancel this booking and release your seats?</Text>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isCancelling, busy: isCancelling }}
+                  disabled={isCancelling}
+                  onPress={() => void handleCancelBooking()}
+                >
+                  <Text style={styles.cancelBtnText}>{isCancelling ? 'Cancelling…' : 'Confirm cancellation'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  accessibilityRole="button"
+                  disabled={isCancelling}
+                  onPress={() => setConfirmCancellation(false)}
+                >
+                  <Text style={styles.loadingText}>Keep booking</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity style={styles.cancelBtn} accessibilityRole="button" onPress={() => setConfirmCancellation(true)}>
+                <Text style={styles.cancelBtnText}>Cancel booking</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+        {!!cancellationNotice && (
+          <Text accessibilityRole="alert" style={styles.loadingText}>{cancellationNotice}</Text>
+        )}
       </ScrollView>
 
       {/* Safety Hub Modal */}
