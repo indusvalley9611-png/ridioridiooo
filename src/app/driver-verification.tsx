@@ -10,7 +10,7 @@
  * Lifecycle: draft -> submitted -> under_review -> approved / rejected -> suspended
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -50,6 +50,8 @@ import { privacyService } from '@/services/privacyService';
 import { LegalDocumentModal } from '@/components/legal/LegalDocumentModal';
 import { LoadingRing } from '@/components/common/PremiumLoading';
 import { triggerHaptic } from '@/utils/haptics';
+import { generateUUID } from '@/utils/validation';
+import type { DriverDocumentUpload } from '@/services/storageService';
 
 interface DocumentFile {
   uri: string;
@@ -65,6 +67,9 @@ export default function DriverVerificationScreen() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
+  const documentUploads = useRef(new WeakMap<DocumentFile, DriverDocumentUpload>());
+  const [submissionError, setSubmissionError] = useState('');
   const [profile, setProfile] = useState<DriverKycProfile | null>(null);
 
   // Flow Step: 1 = Personal, 2 = Documents, 3 = Vehicle, 4 = Review & Confirm
@@ -381,6 +386,8 @@ export default function DriverVerificationScreen() {
 
   // ─── Submit Application ────────────────────────────────────────────────────
   const handleSubmitApplication = async () => {
+    if (submissionInProgress.current) return;
+    setSubmissionError('');
     if (!isCountrySupported) {
       Alert.alert(
         'Country Not Supported',
@@ -399,6 +406,7 @@ export default function DriverVerificationScreen() {
       return;
     }
 
+    submissionInProgress.current = true;
     setSubmitting(true);
     triggerHaptic.impactMedium();
 
@@ -418,7 +426,23 @@ export default function DriverVerificationScreen() {
         readDocument(dlFile), readDocument(idFile), readDocument(rcFile), readDocument(insuranceFile), readDocument(selfieFile),
         vehiclePhotoFile ? readDocument(vehiclePhotoFile) : Promise.resolve(undefined),
       ]);
+      const getUpload = (file: DocumentFile): DriverDocumentUpload => {
+        const existing = documentUploads.current.get(file);
+        if (existing) return existing;
+        const attempt = { id: generateUUID() };
+        documentUploads.current.set(file, attempt);
+        return attempt;
+      };
+
       const res = await kycService.submitKyc({
+        documentUploads: {
+          license: getUpload(dlFile),
+          aadhaar: getUpload(idFile),
+          rc: getUpload(rcFile),
+          insurance: getUpload(insuranceFile),
+          selfie: getUpload(selfieFile),
+          vehicle_photo: vehiclePhotoFile ? getUpload(vehiclePhotoFile) : undefined,
+        },
         licenseDocBlob, licenseDocExt: dlFile.ext,
         identityDocBlob, identityDocExt: idFile.ext,
         rcDocBlob, rcDocExt: rcFile.ext,
@@ -462,13 +486,14 @@ export default function DriverVerificationScreen() {
           'Your application has been received for review. Approval is required before you can publish rides.'
         );
       } else {
-        Alert.alert('Submission Error', res.error || 'Failed to submit application. Please check your data.');
+        setSubmissionError(res.error || 'Unable to submit the application. Please check your details and retry.');
         triggerHaptic.error();
       }
-    } catch (err: any) {
-      Alert.alert('Submission Error', err.message || 'An error occurred during verification submission.');
+    } catch (error: unknown) {
+      setSubmissionError(error instanceof Error ? error.message : 'Unable to submit the application. Please retry.');
       triggerHaptic.error();
     } finally {
+      submissionInProgress.current = false;
       setSubmitting(false);
     }
   };
@@ -1187,6 +1212,11 @@ export default function DriverVerificationScreen() {
             )}
 
             {/* Final Submit Button */}
+            {!!submissionError && (
+              <Text accessibilityRole="alert" style={{ color: colors.error, marginVertical: spacing.sm }}>
+                {submissionError}
+              </Text>
+            )}
             <TouchableOpacity
               style={[
                 styles.submitApplicationBtn,
