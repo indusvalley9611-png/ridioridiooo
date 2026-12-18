@@ -25,6 +25,11 @@ export interface UploadResult {
   error?: string;
 }
 
+export interface DriverDocumentUpload {
+  id: string;
+  started?: boolean;
+}
+
 export type DocumentType = 'license' | 'rc' | 'aadhaar' | 'selfie' | 'insurance' | 'vehicle_photo';
 
 // ---------------------------------------------------------------------------
@@ -107,7 +112,8 @@ class StorageService {
     userId: string,
     docType: DocumentType,
     fileBody: ArrayBuffer | Blob | Uint8Array,
-    fileExt = 'jpg'
+    fileExt = 'jpg',
+    attempt?: DriverDocumentUpload,
   ): Promise<UploadResult> {
     if (!isSupabaseConfigured()) {
       return { success: false, error: 'Private document storage is not configured.' };
@@ -118,7 +124,18 @@ class StorageService {
 
     try {
       const extension = fileExt.toLowerCase();
-      const filePath = `${userId}/${docType}_${Date.now()}.${extension}`;
+      if (attempt && !/^[a-f0-9-]{36}$/i.test(attempt.id)) return { success: false, error: 'Invalid upload reference.' };
+      const filePath = `${userId}/${docType}_${attempt?.id ?? Date.now()}.${extension}`;
+      const bucket = supabase.storage.from(this.DOCUMENTS_BUCKET);
+      const alreadyUploaded = async () => {
+        try {
+          const { data, error } = await bucket.exists(filePath);
+          return !error && data === true;
+        } catch {
+          return false;
+        }
+      };
+      if (attempt?.started && await alreadyUploaded()) return { success: true, path: filePath };
       const contentType =
         extension === 'pdf'
           ? 'application/pdf'
@@ -126,31 +143,34 @@ class StorageService {
           ? 'image/png'
           : 'image/jpeg';
 
-      const { data, error } = await supabase.storage
-        .from(this.DOCUMENTS_BUCKET)
-        .upload(filePath, fileBody, {
-          contentType,
-          upsert: false,
-        });
-
-      if (error) {
-        return { success: false, error: `Upload failed: ${error.message}` };
+      if (attempt) attempt.started = true;
+      try {
+        const { data, error } = await bucket.upload(filePath, fileBody, { contentType, upsert: false });
+        if (error || data?.path !== filePath) {
+          if (attempt && await alreadyUploaded()) return { success: true, path: filePath };
+          return { success: false, error: 'Storage did not confirm the upload.' };
+        }
+      } catch (error) {
+        if (attempt && await alreadyUploaded()) return { success: true, path: filePath };
+        throw error;
       }
+
+      if (attempt) return { success: true, path: filePath };
 
       // Generate a temporary signed URL (valid for 1 hour) since this bucket is private
       const { data: signedData, error: signError } = await supabase.storage
         .from(this.DOCUMENTS_BUCKET)
-        .createSignedUrl(data.path, SIGNED_URL_EXPIRY);
+        .createSignedUrl(filePath, SIGNED_URL_EXPIRY);
 
       if (signError) {
         // Upload succeeded but signed URL failed — still return path for later retrieval
-        return { success: true, path: data.path };
+        return { success: true, path: filePath };
       }
 
       return {
         success: true,
         url: signedData.signedUrl,
-        path: data.path,
+        path: filePath,
       };
     } catch (err: any) {
       return { success: false, error: err.message || 'Document upload failed — check network' };
