@@ -164,12 +164,14 @@ export default function CarpoolDetailScreen() {
             <Ionicons name="calendar-outline" size={15} color="#0284C7" />
             <Text style={styles.dateBannerText}>{ride.date}</Text>
           </View>
-          <View style={styles.ecoBanner}>
-            <Ionicons name="leaf" size={14} color="#059669" />
-            <Text style={styles.ecoBannerText}>
-              {ride.priceBreakdown?.co2SavedKg || 25} kg CO₂ Saved
-            </Text>
-          </View>
+          {Boolean(ride.priceBreakdown?.co2SavedKg) && (
+            <View style={styles.ecoBanner}>
+              <Ionicons name="leaf" size={14} color="#059669" />
+              <Text style={styles.ecoBannerText}>
+                {ride.priceBreakdown?.co2SavedKg} kg CO₂ Saved
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* ─── 1. ROUTE TIMELINE & STOPOVERS ─── */}
@@ -331,11 +333,6 @@ export default function CarpoolDetailScreen() {
             </View>
           ) : null}
 
-          {/* Message Driver Button */}
-          <TouchableOpacity style={styles.askDriverBtn} accessibilityRole="button" onPress={handleOpenChat}>
-            <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
-            <Text style={styles.askDriverBtnText}>Have a question? Message {ride.driver.name}</Text>
-          </TouchableOpacity>
         </View>
 
         {/* ─── 3. RECENT PASSENGER REVIEWS ─── */}
