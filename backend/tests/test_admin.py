@@ -43,6 +43,13 @@ def test_admin_endpoints_require_admin_role(client: TestClient, auth_headers):
     assert res4.status_code == 403
 
 
+def test_admin_analytics_does_not_report_a_completion_rate_without_finished_rides(client: TestClient, admin_headers):
+    response = client.get("/api/v1/admin/analytics", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert response.json()["metrics"]["funnel"]["completion_rate_percentage"] is None
+
+
 def test_admin_analytics_aggregates_from_database(client: TestClient, admin_headers, db_session):
     """Analytics retrieves real aggregated metrics and writes an audit log."""
     # Seed bookings
@@ -90,6 +97,7 @@ def test_admin_analytics_aggregates_from_database(client: TestClient, admin_head
     res = client.get("/api/v1/admin/analytics", headers=admin_headers)
     assert res.status_code == 200
     data = res.json()["metrics"]
+    assert data["booking_source"] == "ride_requests"
     assert data["total_bookings"] == 2
     assert data["unique_customers"] == 2
     assert data["active_rides"] == 1

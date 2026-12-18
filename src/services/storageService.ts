@@ -91,6 +91,15 @@ class StorageService {
     }
   }
 
+  validateDriverDocument(fileBody: ArrayBuffer | Blob | Uint8Array, fileExt: string): string | undefined {
+    const size = fileBody instanceof Blob ? fileBody.size : fileBody.byteLength;
+    if (!['jpg', 'jpeg', 'png', 'pdf'].includes(fileExt.toLowerCase()) || size === 0) {
+      return 'Unsupported or empty document.';
+    }
+    if (size > MAX_DOCUMENT_SIZE) return 'Document exceeds the 10 MB limit.';
+    return undefined;
+  }
+
   /**
    * Upload driver verification document (DL, RC, Aadhaar) to private 'driver-documents' bucket.
    */
@@ -104,15 +113,11 @@ class StorageService {
       return { success: false, error: 'Private document storage is not configured.' };
     }
 
-    // Validate file size before uploading
-    const size = fileBody instanceof Blob ? fileBody.size : fileBody.byteLength;
-    if (size > MAX_DOCUMENT_SIZE) {
-      return { success: false, error: `Document exceeds 10 MB limit (${(size / 1024 / 1024).toFixed(1)} MB)` };
-    }
+    const validationError = this.validateDriverDocument(fileBody, fileExt);
+    if (validationError) return { success: false, error: validationError };
 
     try {
       const extension = fileExt.toLowerCase();
-      if (!['jpg', 'jpeg', 'png', 'pdf'].includes(extension) || size === 0) return { success: false, error: 'Unsupported or empty document.' };
       const filePath = `${userId}/${docType}_${Date.now()}.${extension}`;
       const contentType =
         extension === 'pdf'

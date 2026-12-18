@@ -650,43 +650,29 @@ class KycService {
     }
 
     const userId = identity.id;
-    let licensePath = '';
-    let identityPath = '';
-    let rcPath = '';
-    let insurancePath = '';
-    let selfiePath = '';
-    let vehiclePhotoPath = '';
+    const documents = [
+      ['license', 'Driving licence', data.licenseDocBlob, data.licenseDocExt],
+      ['aadhaar', 'Identity', data.identityDocBlob, data.identityDocExt],
+      ['rc', 'Vehicle registration', data.rcDocBlob, data.rcDocExt],
+      ['insurance', 'Insurance', data.insuranceDocBlob, data.insuranceDocExt],
+      ['selfie', 'Selfie', data.selfieBlob, data.selfieExt],
+      ['vehicle_photo', 'Vehicle photo', data.vehiclePhotoBlob, data.vehiclePhotoExt],
+    ] as const;
 
-    // 7. Secure Upload of Document Files to Supabase Private Bucket `driver-documents`
-    if (data.licenseDocBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'license', data.licenseDocBlob, data.licenseDocExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Driving licence upload failed. Please retry.' };
-      licensePath = res.path;
+    for (const [, label, file, extension = 'jpg'] of documents) {
+      if (!file) continue;
+      const fileError = storageService.validateDriverDocument(file, extension);
+      if (fileError) return { success: false, error: `${label}: ${fileError}` };
     }
-    if (data.identityDocBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'aadhaar', data.identityDocBlob, data.identityDocExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Identity upload failed. Please retry.' };
-      identityPath = res.path;
-    }
-    if (data.rcDocBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'rc', data.rcDocBlob, data.rcDocExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Vehicle registration upload failed. Please retry.' };
-      rcPath = res.path;
-    }
-    if (data.insuranceDocBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'insurance', data.insuranceDocBlob, data.insuranceDocExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Insurance upload failed. Please retry.' };
-      insurancePath = res.path;
-    }
-    if (data.selfieBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'selfie', data.selfieBlob, data.selfieExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Selfie upload failed. Please retry.' };
-      selfiePath = res.path;
-    }
-    if (data.vehiclePhotoBlob) {
-      const res = await storageService.uploadDriverDocument(userId, 'vehicle_photo', data.vehiclePhotoBlob, data.vehiclePhotoExt || 'jpg');
-      if (!res.success || !res.path) return { success: false, error: 'Vehicle photo upload failed. Please retry.' };
-      vehiclePhotoPath = res.path;
+
+    const paths: Partial<Record<(typeof documents)[number][0], string>> = {};
+    for (const [type, label, file, extension = 'jpg'] of documents) {
+      if (!file) continue;
+      const result = await storageService.uploadDriverDocument(userId, type, file, extension);
+      if (!result.success || !result.path) {
+        return { success: false, error: `${label} upload failed. Please retry.` };
+      }
+      paths[type] = result.path;
     }
 
     // 8. Record Legal Consents (Audit Proof)
@@ -699,40 +685,40 @@ class KycService {
         latestPrivacy.id !== activePrivacy.id || latestPrivacy.version !== activePrivacy.version) {
       return { success: false, error: 'Legal documents changed during submission. Review and confirm again.' };
     }
-    const consentResults = await Promise.all([
-      legalService.recordConsent({
+    const consentResult = await legalService.recordConsents([
+      {
         driverId: userId,
-        documentId: activeTerms?.id,
-        documentVersion: activeTerms?.version || '1.0.0',
+        documentId: activeTerms.id,
+        documentVersion: activeTerms.version,
         countryCode: data.countryCode,
         consentType: 'driver_terms',
         checkboxTextShown: driverAgreementText(data.countryCode),
-      }),
-      legalService.recordConsent({
+      },
+      {
         driverId: userId,
-        documentId: activePrivacy?.id,
-        documentVersion: activePrivacy?.version || '1.0.0',
+        documentId: activePrivacy.id,
+        documentVersion: activePrivacy.version,
         countryCode: data.countryCode,
         consentType: 'privacy_policy',
         checkboxTextShown: driverAgreementText(data.countryCode),
-      }),
-      legalService.recordConsent({
+      },
+      {
         driverId: userId,
-        documentVersion: activeTerms?.version || '1.0.0',
+        documentVersion: activeTerms.version,
         countryCode: data.countryCode,
         consentType: 'declaration_truth',
         checkboxTextShown: driverTruthDeclarationText(data.countryCode),
-      }),
-      legalService.recordConsent({
+      },
+      {
         driverId: userId,
-        documentVersion: activeTerms?.version || '1.0.0',
+        documentVersion: activeTerms.version,
         countryCode: data.countryCode,
         consentType: 'declaration_licence_insurance',
         checkboxTextShown: driverLicenceInsuranceDeclarationText(data.countryCode),
-      }),
+      },
     ]);
 
-    if (consentResults.some((result) => !result.success)) return { success: false, error: 'The server did not confirm all legal consents.' };
+    if (!consentResult.success) return { success: false, error: 'The server did not confirm all legal consents.' };
 
     // 9. Construct Final Under-Review Profile
     const newProfile: DriverKycProfile = {
@@ -747,11 +733,11 @@ class KycService {
       status: 'under_review',
       drivingLicenseNumber: dlResult.normalized,
       drivingLicenseExpiry: data.drivingLicenseExpiry,
-      licenseDocPath: licensePath,
+      licenseDocPath: paths.license,
       nationalIdType: data.nationalIdType,
       nationalIdMasked: idResult.masked,
-      identityDocPath: identityPath,
-      selfieDocPath: selfiePath,
+      identityDocPath: paths.aadhaar,
+      selfieDocPath: paths.selfie,
       vehicle: {
         registrationNumber: rcResult.normalized,
         make: data.make.trim(),
@@ -759,10 +745,10 @@ class KycService {
         year: data.year,
         color: data.color.trim() || 'White',
         fuelType: data.fuelType,
-        rcDocPath: rcPath,
-        insuranceDocPath: insurancePath,
+        rcDocPath: paths.rc,
+        insuranceDocPath: paths.insurance,
         insuranceValidUntil: data.insuranceExpiry,
-        vehiclePhotoPath: vehiclePhotoPath,
+        vehiclePhotoPath: paths.vehicle_photo,
         seatingCapacity: data.seatingCapacity,
         isCommercial: false,
       },
@@ -778,7 +764,7 @@ class KycService {
       const { data: saved, error } = await supabase.from('driver_profiles').upsert({
         user_id: userId,
         license_number: newProfile.drivingLicenseNumber,
-        license_doc_url: licensePath,
+        license_doc_url: newProfile.licenseDocPath,
         country_code: data.countryCode,
         verification_status: 'pending',
         aadhaar_masked: newProfile.nationalIdMasked,
@@ -799,15 +785,18 @@ class KycService {
       return { success: false, error: 'Unable to reach the driver verification service.' };
     }
 
-    // 11. Clear draft & persist under-review profile locally
-    await this.clearDraft();
-    await this.saveProfile(newProfile);
-
-    await this.saveUserProfile({
-      fullName: data.fullName.trim(),
-      phone: data.phone.trim(),
-      email: data.email.trim(),
-    });
+    this.cachedProfile = newProfile;
+    try {
+      await this.clearDraft();
+      await this.saveProfile(newProfile);
+      await this.saveUserProfile({
+        fullName: data.fullName.trim(),
+        phone: data.phone.trim(),
+        email: data.email.trim(),
+      });
+    } catch {
+      // The application was accepted. Local storage errors must not ask the driver to resubmit.
+    }
 
     return { success: true, profile: newProfile };
   }
