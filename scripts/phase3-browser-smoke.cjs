@@ -351,12 +351,12 @@ async function run() {
         await page.getByRole('button', { name: 'Pays d’utilisation, France', exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByRole('button', { name: 'Find a Ride', exact: true }).count(), 0);
         await page.getByRole('button', { name: 'Choisir la date de départ', exact: true }).click();
-        await page.getByText('Date de départ', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('dialog').getByText('Date de départ', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: 'Mois suivant', exact: true }).click();
         await page.getByRole('button', { name: 'Fermer le calendrier', exact: true }).click();
         await page.getByRole('button', { name: 'Choisir le nombre de passagers', exact: true }).click();
-        await page.getByText('Nombre de passagers', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByText('2 passagers', { exact: true }).click();
+        await page.getByRole('dialog').getByText('Nombre de passagers', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByRole('dialog').getByText('2 passagers', { exact: true }).click();
         await page.goto(origin + '/profile');
         await page.getByText('France • Covoiturage frais partagés (€)', { exact: true }).waitFor({ state: 'visible' });
         assert.equal(await page.getByText('India • 100% Free Community (₹)', { exact: true }).count(), 0);
