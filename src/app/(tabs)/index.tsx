@@ -474,19 +474,18 @@ export default function HomeScreen() {
       list.push({
         iso,
         dateObj: d,
-        display: formatDisplayDate(d, true),
         shortDay:
           i === 0 && dateModalTarget === 'departure'
-            ? 'Today'
+            ? (french ? 'Auj.' : 'Today')
             : i === 1 && dateModalTarget === 'departure'
-            ? 'Tmrw'
-            : DAY_SHORT_NAMES[d.getDay()],
+            ? (french ? 'Demain' : 'Tmrw')
+            : french ? d.toLocaleDateString('fr-FR', { weekday: 'short' }) : DAY_SHORT_NAMES[d.getDay()],
         dayNum: d.getDate(),
-        month: MONTH_NAMES[d.getMonth()],
+        month: french ? d.toLocaleDateString('fr-FR', { month: 'short' }) : MONTH_NAMES[d.getMonth()],
       });
     }
     return list;
-  }, [dateModalTarget, departureIso]);
+  }, [dateModalTarget, departureIso, french]);
 
   const isPrevMonthDisabled = useMemo(() => {
     return (
@@ -835,18 +834,20 @@ export default function HomeScreen() {
             <View style={styles.sheetHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.sheetTitle}>
-                  {dateModalTarget === 'departure' ? 'Select Departure Date' : 'Select Return Date'}
+                  {dateModalTarget === 'departure'
+                    ? (french ? 'Date de départ' : 'Select Departure Date')
+                    : (french ? 'Date de retour' : 'Select Return Date')}
                 </Text>
                 <Text style={styles.sheetSubtitle}>
                   {dateModalTarget === 'departure'
-                    ? 'Pick your exact travel date'
-                    : 'Choose your return trip date'}
+                    ? (french ? 'Choisissez le jour de votre départ' : 'Pick your exact travel date')
+                    : (french ? 'Choisissez le jour de votre retour' : 'Choose your return trip date')}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setDateModalVisible(false)}
                 accessibilityRole="button"
-                accessibilityLabel="Close date picker"
+                accessibilityLabel={french ? "Fermer le calendrier" : "Close date picker"}
                 hitSlop={8}
                 style={styles.closeBtnCircle}
               >
@@ -855,7 +856,7 @@ export default function HomeScreen() {
             </View>
 
             {/* Quick Date Chips Bar */}
-            <Text style={styles.sectionMiniLabel}>QUICK SELECT</Text>
+            <Text style={styles.sectionMiniLabel}>{french ? 'Dates proposées' : 'Quick select'}</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -868,6 +869,8 @@ export default function HomeScreen() {
                   <TouchableOpacity
                     key={opt.iso}
                     style={[styles.quickDateChip, isSelected && styles.quickDateChipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => handleSelectDate(opt.dateObj)}
                     activeOpacity={0.7}
                   >
@@ -896,6 +899,8 @@ export default function HomeScreen() {
             <View style={styles.calendarNavRow}>
               <TouchableOpacity
                 onPress={handlePrevMonth}
+                accessibilityRole="button"
+                accessibilityLabel={french ? 'Mois précédent' : 'Previous month'}
                 disabled={isPrevMonthDisabled}
                 style={[styles.monthNavBtn, isPrevMonthDisabled && styles.monthNavBtnDisabled]}
                 hitSlop={8}
@@ -908,11 +913,15 @@ export default function HomeScreen() {
               </TouchableOpacity>
 
               <Text style={styles.monthNavTitle}>
-                {MONTH_FULL_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
+                {french
+                  ? calendarMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+                  : `${MONTH_FULL_NAMES[calendarMonth.getMonth()]} ${calendarMonth.getFullYear()}`}
               </Text>
 
               <TouchableOpacity
                 onPress={handleNextMonth}
+                accessibilityRole="button"
+                accessibilityLabel={french ? 'Mois suivant' : 'Next month'}
                 style={styles.monthNavBtn}
                 hitSlop={8}
               >
@@ -922,7 +931,7 @@ export default function HomeScreen() {
 
             {/* Weekday Column Headers (Mon - Sun) */}
             <View style={styles.weekdayHeaderRow}>
-              {WEEKDAY_HEADERS.map((day, idx) => (
+              {(french ? ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] : WEEKDAY_HEADERS).map((day, idx) => (
                 <View key={idx} style={styles.weekdayHeaderCol}>
                   <Text style={styles.weekdayHeaderText}>{day}</Text>
                 </View>
@@ -959,6 +968,11 @@ export default function HomeScreen() {
                     key={iso}
                     style={styles.calendarDayCell}
                     disabled={isDisabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={dayDate.toLocaleDateString(french ? 'fr-FR' : 'en-IN', {
+                      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+                    })}
+                    accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                     onPress={() => handleSelectDate(dayDate)}
                     activeOpacity={0.7}
                   >
@@ -1001,7 +1015,7 @@ export default function HomeScreen() {
                   activeOpacity={0.7}
                 >
                   <Ionicons name="trash-outline" size={16} color="#64748B" style={{ marginRight: 6 }} />
-                  <Text style={styles.clearReturnBtnText}>No Return Trip (One-Way)</Text>
+                  <Text style={styles.clearReturnBtnText}>{french ? 'Aller simple' : 'No Return Trip (One-Way)'}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1019,8 +1033,8 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.datePickerSheet}>
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Number of Passengers</Text>
-              <TouchableOpacity onPress={() => setPassengerModalVisible(false)} accessibilityRole="button" accessibilityLabel="Close passenger picker">
+              <Text style={styles.sheetTitle}>{french ? 'Nombre de passagers' : 'Number of Passengers'}</Text>
+              <TouchableOpacity onPress={() => setPassengerModalVisible(false)} accessibilityRole="button" accessibilityLabel={french ? "Fermer le sélecteur de passagers" : "Close passenger picker"}>
                 <Ionicons name="close" size={24} color="#0F172A" />
               </TouchableOpacity>
             </View>
@@ -1037,7 +1051,7 @@ export default function HomeScreen() {
               >
                 <Ionicons name="person" size={20} color="#0284C7" style={{ marginRight: 12 }} />
                 <Text style={styles.dateOptionText}>
-                  {count} {count === 1 ? 'passenger' : 'passengers'}
+                  {count} {count === 1 ? t('home_passenger') : t('home_passenger_plural')}
                 </Text>
                 {passengerCount === count && (
                   <Ionicons name="checkmark-circle" size={22} color="#0284C7" />
